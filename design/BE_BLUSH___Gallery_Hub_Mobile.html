@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&amp;family=Roboto+Flex:wght@400;500;600&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-secondary-container": "#3a703b", "on-error": "#ffffff", "tertiary-fixed-dim": "#feb4ab", "on-error-container": "#93000a", "tertiary": "#854d46", "surface-variant": "#e8e1e2", "inverse-primary": "#ffb2bc", "on-tertiary": "#ffffff", "secondary-fixed-dim": "#9ad595", "surface-container-lowest": "#ffffff", "on-tertiary-fixed": "#360e0b", "surface-container-low": "#f9f2f3", "secondary-container": "#b5f2af", "surface-container-highest": "#e8e1e2", "on-surface-variant": "#524345", "primary": "#8a4853", "primary-fixed": "#ffd9dd", "tertiary-container": "#a1645d", "tertiary-fixed": "#ffdad5", "secondary-fixed": "#b5f2af", "secondary": "#346a35", "on-secondary-fixed-variant": "#1b5120", "on-secondary": "#ffffff", "on-primary": "#ffffff", "surface": "#fff8f8", "primary-fixed-dim": "#ffb2bc", "on-primary-fixed-variant": "#70343e", "on-surface": "#1e1b1c", "surface-container": "#f4eced", "surface-tint": "#8c4b55", "on-tertiary-container": "#fffbff", "surface-container-high": "#eee6e7", "background": "#fff8f8", "on-tertiary-fixed-variant": "#6c3832", "error": "#ba1a1a", "inverse-surface": "#332f30", "error-container": "#ffdad6", "surface-dim": "#dfd8d9", "on-background": "#1e1b1c", "outline-variant": "#d7c1c3", "outline": "#857374", "surface-bright": "#fff8f8", "on-secondary-fixed": "#002204", "primary-container": "#a6606b", "on-primary-container": "#fffbff", "on-primary-fixed": "#3a0915", "inverse-on-surface": "#f7eff0" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-sm": "0.5rem", "margin-mobile": "1.25rem", "gutter": "1.5rem", "space-lg": "1.5rem", "space-xl": "2.5rem", "gutter-mobile": "1rem", "margin": "3rem", "space-xxl": "4rem", "space-xs": "0.25rem", "space-md": "1rem" }, "fontFamily": { "display-lg-mobile": ["Playfair Display"], "headline-md": ["Playfair Display"], "body-md": ["Roboto Flex"], "title-lg": ["Playfair Display"], "body-lg": ["Roboto Flex"], "label-sm": ["Roboto Flex"], "headline-lg-mobile": ["Playfair Display"], "body-sm": ["Roboto Flex"], "headline-lg": ["Playfair Display"], "label-md": ["Roboto Flex"], "display-lg": ["Playfair Display"], "headline-sm": ["Playfair Display"], "label-lg": ["Roboto Flex"], "title-md": ["Roboto Flex"] }, "fontSize": { "display-lg-mobile": ["38px", {"lineHeight": "44px", "letterSpacing": "-0.01em", "fontWeight": "600"}], "headline-md": ["24px", {"lineHeight": "30px", "letterSpacing": "0.01em", "fontWeight": "500"}], "body-md": ["14px", {"lineHeight": "22px", "letterSpacing": "0.015em", "fontWeight": "400"}], "title-lg": ["18px", {"lineHeight": "24px", "letterSpacing": "0.02em", "fontWeight": "600"}], "body-lg": ["16px", {"lineHeight": "26px", "letterSpacing": "0.01em", "fontWeight": "400"}], "label-sm": ["11px", {"lineHeight": "14px", "letterSpacing": "0.06em", "fontWeight": "500"}], "headline-lg-mobile": ["26px", {"lineHeight": "32px", "letterSpacing": "0em", "fontWeight": "600"}], "body-sm": ["12px", {"lineHeight": "18px", "letterSpacing": "0.02em", "fontWeight": "400"}], "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "0em", "fontWeight": "600"}], "label-md": ["12px", {"lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "500"}], "display-lg": ["56px", {"lineHeight": "64px", "letterSpacing": "-0.02em", "fontWeight": "600"}], "headline-sm": ["20px", {"lineHeight": "26px", "letterSpacing": "0.01em", "fontWeight": "500"}], "label-lg": ["14px", {"lineHeight": "20px", "letterSpacing": "0.04em", "fontWeight": "600"}], "title-md": ["16px", {"lineHeight": "22px", "letterSpacing": "0.01em", "fontWeight": "500"}] } } } };</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface font-body-md text-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-margin-mobile flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm"><button aria-label="Navigation Menu" class="w-11 h-11 flex items-center justify-center text-on-surface hover:text-primary transition-colors"><span class="material-symbols-outlined text-[24px]">menu</span></button><img alt="BE BLUSH Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrCOXo7fyAQW8BNNCEN7GLFhyHw5cYHil2MyFCtzk_nOF-sKWtHmJ1t8TmOP-UtGeFhKu6hIIcSOQg4IOO3q2MV6hOg7tCR5rrahakrF9MP3hAYwjX76fLNLfaNmzXzDqe4CwDwRK64Wpg-qKtQcW3Yrvxqkg7nkQCf8fgVoK0LuV0aTIqTnvLe_x8O86pE5nnEu8YrbTNQhB9OIVLCcYjA7DxCUshILKWtrAu_8LskhLQ"/><div class="flex flex-col justify-center"><span class="font-headline-sm text-headline-sm text-primary leading-none">BE BLUSH</span><span class="font-label-sm text-label-sm text-on-surface-variant tracking-wider uppercase leading-tight">Ambur</span></div></div><div class="flex items-center gap-space-sm"><a class="h-9 px-space-md rounded-full bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg flex items-center justify-center shadow-[0_2px_12px_rgba(138,72,83,0.25)] transition-all" data-path="book-appointment" href="#">Book Now</a><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full pt-16 bg-surface"><div class="flex flex-col w-full pb-10">
+<!-- Search & Filter Controls -->
+<div class="px-margin-mobile pt-space-sm pb-space-sm flex flex-col gap-space-sm">
+<div class="flex items-center gap-space-sm w-full">
+<div class="relative flex-1 flex items-center bg-surface-container rounded-full px-space-md py-space-sm shadow-sm">
+<span class="material-symbols-outlined text-outline text-[20px] mr-space-xs">search</span>
+<input class="w-full bg-transparent text-on-surface placeholder:text-outline font-body-md text-body-md focus:outline-none min-w-0" id="gallery-search" placeholder="Search makeup looks, courses, or styles" type="text"/>
+<button aria-label="Clear search" class="hidden text-outline hover:text-on-surface transition-colors p-1" id="clear-search">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+<button aria-label="Filter category selection" class="relative flex-shrink-0 w-11 h-11 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center transition-colors shadow-sm" id="filter-trigger">
+<span class="material-symbols-outlined text-[22px] text-primary">tune</span>
+<span class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-primary text-on-primary font-label-sm text-[10px] flex items-center justify-center font-semibold ring-2 ring-surface shadow-sm">3</span>
+</button>
+</div>
+<!-- Active Filter Indicator / Context -->
+<div class="flex items-center justify-between px-space-xs text-on-surface-variant">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-outline">Selected Filter</span>
+<div class="flex items-center gap-1 font-label-sm text-label-sm text-primary font-semibold">
+<span class="material-symbols-outlined text-[16px]">auto_awesome</span>
+<span>Ambur Bridal &amp; Academy Works</span>
+</div>
+</div>
+</div>
+<!-- Filter Chips (Horizontal Scrollable Strip) -->
+<div class="w-full overflow-x-auto no-scrollbar py-space-xs px-margin-mobile flex items-center gap-space-xs">
+<button class="filter-chip active flex-shrink-0 px-space-md py-space-xs rounded-full bg-primary text-on-primary font-label-lg text-label-lg shadow-sm transition-all flex items-center gap-1.5" data-category="all">
+<span>All Styles</span>
+<span class="w-1.5 h-1.5 rounded-full bg-on-primary"></span>
+</button>
+<button class="filter-chip flex-shrink-0 px-space-md py-space-xs rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high font-label-lg text-label-lg transition-all" data-category="bridal">
+      Bridal Makeup
+    </button>
+<button class="filter-chip flex-shrink-0 px-space-md py-space-xs rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high font-label-lg text-label-lg transition-all" data-category="reception">
+      Reception Looks
+    </button>
+<button class="filter-chip flex-shrink-0 px-space-md py-space-xs rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high font-label-lg text-label-lg transition-all" data-category="academy">
+      Academy Work
+    </button>
+<button class="filter-chip flex-shrink-0 px-space-md py-space-xs rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high font-label-lg text-label-lg transition-all" data-category="skin-hair">
+      Skin &amp; Hair
+    </button>
+</div>
+<!-- Gallery Feed Mobile Grid -->
+<div class="px-margin-mobile pt-space-md flex flex-col gap-space-lg" id="gallery-container">
+<!-- Card 1: Royal Gold Silk Saree -->
+<article class="gallery-card flex flex-col bg-surface-container-low rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow" data-category="bridal">
+<div class="relative w-full aspect-[4/3] overflow-hidden bg-surface-container">
+<img alt="Royal Gold Silk Saree Reception Makeup" class="w-full h-full object-cover transition-transform duration-500 hover:scale-105" data-alt="Editorial portrait of an Indian bride draped in an authentic royal gold silk Kanchipuram saree adorned with heritage South Indian temple jewelry. Her makeup is flawless warm matte with soft rose gold undertones, subtle winged eyeliner, fresh jasmine flowers in traditional braided hair, capturing a serene opulent bridal ambiance." src="https://lh3.googleusercontent.com/aida-public/AB6AXuADxCgSn5GydEsgRHn71dykFAXdomz8hpJVy3UkchzkofJ_obH_G5sQ_G7oCrgZQlYMqoIZKTmzmAQh272kpI-cewsDn1vPv21HaV9aUdJMfUXEkcKbdr3OIqacr6DRPCldfCFqMzzEM6JW1HWmVtoaBeJ6XCkNIySw_WcHaazk74ZPA0iZd2hjgKS6eqBPUC4rDbbGmhDXok6HfU1j3uWEH17tuxTkQgSd93jRJ-sa"/>
+<div class="absolute inset-0 bg-gradient-to-t from-inverse-surface/80 via-transparent to-black/20 pointer-events-none"></div>
+<div class="absolute top-3 left-3 flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface/90 backdrop-blur-md text-primary font-label-sm text-label-sm font-semibold shadow-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+<span>Bridal</span>
+</div>
+<button aria-label="Save look" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-surface/85 backdrop-blur-md text-on-surface-variant hover:text-primary flex items-center justify-center transition-colors shadow-sm">
+<span class="material-symbols-outlined text-[18px]">favorite</span>
+</button>
+<div class="absolute bottom-3 left-3 right-3 flex items-center justify-between text-on-primary">
+<div class="flex items-center gap-1 bg-surface-container-lowest/20 backdrop-blur-md px-2.5 py-1 rounded-full text-surface">
+<span class="material-symbols-outlined text-[15px] text-amber-300" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-label-sm text-label-sm font-semibold">4.9</span>
+<span class="text-surface/80 font-label-sm text-[10px]">(84)</span>
+</div>
+<div class="flex items-center gap-1 text-surface/90 font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">location_on</span>
+<span>S.K. Road Studio</span>
+</div>
+</div>
+</div>
+<div class="p-space-md flex flex-col gap-space-xs">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-semibold leading-snug">
+          Royal Gold Silk Saree Reception Makeup
+        </h2>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+          South Indian Traditional Bridal Look featuring authentic Temple Jewellery Styling, HD base, and waterproof rose gold finish.
+        </p>
+<div class="pt-space-sm mt-space-xs flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Package Price</span>
+<span class="font-title-lg text-title-lg text-primary font-bold">₹25,000</span>
+</div>
+<button class="px-space-md py-2.5 rounded-full bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg font-medium shadow-sm transition-all flex items-center gap-1">
+<span>View Details</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 2: Modern Pastel Christian Wedding -->
+<article class="gallery-card flex flex-col bg-surface-container-low rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow" data-category="bridal">
+<div class="relative w-full aspect-[4/3] overflow-hidden bg-surface-container">
+<img alt="Modern Pastel Christian Wedding Makeover" class="w-full h-full object-cover transition-transform duration-500 hover:scale-105" data-alt="Dreamy modern Christian bride wearing an intricately embroidered blush pink and champagne gown with soft cathedral veil. Dewy glass-skin airbrush bridal makeup, subtle rosy glossy lip, soft smokey hazel eyes, and understated pearl hair accessories under warm diffused morning light." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBI4m_YY3Xk5NjL0IgxHLDW-I28u9VEFFwz9s_0lVFbD5gg7afbi46L-GOJ_iI5h0-jQBL9Zj6Kj0rU_lTVs9pbQMKDDTsoyuGkmBX_lJl9vr_8F-O83Zz5tKn7muqAjSU1N7SR3eGEG8ncjyaHt2EGry8BWK8Uyw_ozDGE54MJm6IY5hVt2dPACPnDE-j2JBRE8qpw0ECO9qGJmrO8mgGW1WAzKYCVkw4SJu_WMKzI"/>
+<div class="absolute inset-0 bg-gradient-to-t from-inverse-surface/80 via-transparent to-black/20 pointer-events-none"></div>
+<div class="absolute top-3 left-3 flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface/90 backdrop-blur-md text-primary font-label-sm text-label-sm font-semibold shadow-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+<span>Bridal</span>
+</div>
+<button aria-label="Save look" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-surface/85 backdrop-blur-md text-on-surface-variant hover:text-primary flex items-center justify-center transition-colors shadow-sm">
+<span class="material-symbols-outlined text-[18px]">favorite</span>
+</button>
+<div class="absolute bottom-3 left-3 right-3 flex items-center justify-between text-on-primary">
+<div class="flex items-center gap-1 bg-surface-container-lowest/20 backdrop-blur-md px-2.5 py-1 rounded-full text-surface">
+<span class="material-symbols-outlined text-[15px] text-amber-300" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-label-sm text-label-sm font-semibold">5.0</span>
+<span class="text-surface/80 font-label-sm text-[10px]">(96)</span>
+</div>
+<div class="flex items-center gap-1 text-surface/90 font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">location_on</span>
+<span>Ambur Studio</span>
+</div>
+</div>
+</div>
+<div class="p-space-md flex flex-col gap-space-xs">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-semibold leading-snug">
+          Modern Pastel Christian Wedding Makeover
+        </h2>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+          Contemporary Pastel Lehengas and White Gown couture with long-wear luminous Airbrush Finish and soft romantic textures.
+        </p>
+<div class="pt-space-sm mt-space-xs flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Package Price</span>
+<span class="font-title-lg text-title-lg text-primary font-bold">₹28,000</span>
+</div>
+<button class="px-space-md py-2.5 rounded-full bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg font-medium shadow-sm transition-all flex items-center gap-1">
+<span>View Details</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 3: Professional Bridal Artistry Portfolio Shoot -->
+<article class="gallery-card flex flex-col bg-surface-container-low rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow" data-category="academy">
+<div class="relative w-full aspect-[4/3] overflow-hidden bg-surface-container">
+<img alt="Professional Bridal Artistry Portfolio Shoot" class="w-full h-full object-cover transition-transform duration-500 hover:scale-105" data-alt="Behind the scenes at a high-end beauty academy studio in Tamil Nadu. Cosmetology students learning precision bridal airbrushing under warm vanity studio ring lights, surrounded by luxury professional cosmetic palettes and live bridal model styling." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB8zGJJuFd_cia4EnH6-IUq1mkBOv78IJCoCx3ptUJDspKFRtOyWA_g3fcal8_s0UUOyXzSjRvV-rQy3IxSvWsX9IXLY8PPB6VGM9M4oetgYt0IZd1Q1_pE7DH9aaGWwkA3VbPDuQpNdiAoMmXIzUhblflXhzuG5kZ-p4vBwtK01dRxoLWPjJIWxYqs37A6BIvUUNcbH5NtjWYVz5bGZWXib8iGu0s6f5qWAaOs6qIM"/>
+<div class="absolute inset-0 bg-gradient-to-t from-inverse-surface/80 via-transparent to-black/20 pointer-events-none"></div>
+<div class="absolute top-3 left-3 flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface/90 backdrop-blur-md text-secondary font-label-sm text-label-sm font-semibold shadow-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span>Academy</span>
+</div>
+<button aria-label="Save look" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-surface/85 backdrop-blur-md text-on-surface-variant hover:text-primary flex items-center justify-center transition-colors shadow-sm">
+<span class="material-symbols-outlined text-[18px]">favorite</span>
+</button>
+<div class="absolute bottom-3 left-3 right-3 flex items-center justify-between text-on-primary">
+<div class="flex items-center gap-1 bg-surface-container-lowest/20 backdrop-blur-md px-2.5 py-1 rounded-full text-surface">
+<span class="material-symbols-outlined text-[15px] text-amber-300" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-label-sm text-label-sm font-semibold">4.9</span>
+<span class="text-surface/80 font-label-sm text-[10px]">(62)</span>
+</div>
+<div class="flex items-center gap-1 text-surface/90 font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">school</span>
+<span>16-Day Masterclass</span>
+</div>
+</div>
+</div>
+<div class="p-space-md flex flex-col gap-space-xs">
+<div class="flex items-center gap-2">
+<span class="px-2 py-0.5 rounded bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">Government Certified</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-semibold leading-snug">
+          Professional Bridal Artistry Portfolio Shoot
+        </h2>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+          Live Model Training mentored by Senior Cosmetology Educators with 100% practical focus, studio lighting techniques, and vanity setup.
+        </p>
+<div class="pt-space-sm mt-space-xs flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Tuition Fee</span>
+<span class="font-title-lg text-title-lg text-primary font-bold">₹45,000</span>
+</div>
+<button class="px-space-md py-2.5 rounded-full bg-secondary hover:bg-on-secondary-fixed-variant text-on-secondary font-label-lg text-label-lg font-medium shadow-sm transition-all flex items-center gap-1">
+<span>View Details</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 4: Signature Korean HydraFacial Treatment -->
+<article class="gallery-card flex flex-col bg-surface-container-low rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow" data-category="skin-hair">
+<div class="relative w-full aspect-[4/3] overflow-hidden bg-surface-container">
+<img alt="Signature Korean HydraFacial Treatment" class="w-full h-full object-cover transition-transform duration-500 hover:scale-105" data-alt="Serene luxury spa aesthetic capturing a bride receiving a radiant Korean HydraFacial treatment. Glass skincare vials, gentle dermal infuser, soft steam glow, warm rose-toned plush towels and tranquil botanical salon interior in Ambur." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBYCj4KftxPe0Pe3cv8DCbe6bn-bPG0Pl5whzjHqH8-IPnikaMcjOFxGAqkG_s5EroLUqa5ckZ-3dFGI0XH4PwtF9RwQ85ZunbqSa1lvF9m7TKjOd4xdf_T0ux-tSqAdKp-EVQph1NaprObQzbr0l4CcviD21-48YqhpoTc-mKEbXUT_YTiTpaVrDzi4k7iIBw6lVPHS_Gfw9b-OzEPUeD6dItsriStvbhtBBxrUKQY"/>
+<div class="absolute inset-0 bg-gradient-to-t from-inverse-surface/80 via-transparent to-black/20 pointer-events-none"></div>
+<div class="absolute top-3 left-3 flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface/90 backdrop-blur-md text-tertiary font-label-sm text-label-sm font-semibold shadow-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span>Glow</span>
+</div>
+<button aria-label="Save look" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-surface/85 backdrop-blur-md text-on-surface-variant hover:text-primary flex items-center justify-center transition-colors shadow-sm">
+<span class="material-symbols-outlined text-[18px]">favorite</span>
+</button>
+<div class="absolute bottom-3 left-3 right-3 flex items-center justify-between text-on-primary">
+<div class="flex items-center gap-1 bg-surface-container-lowest/20 backdrop-blur-md px-2.5 py-1 rounded-full text-surface">
+<span class="material-symbols-outlined text-[15px] text-amber-300" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-label-sm text-label-sm font-semibold">4.8</span>
+<span class="text-surface/80 font-label-sm text-[10px]">(51)</span>
+</div>
+<div class="flex items-center gap-1 text-surface/90 font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">location_on</span>
+<span>Krishnapuram Branch</span>
+</div>
+</div>
+</div>
+<div class="p-space-md flex flex-col gap-space-xs">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-semibold leading-snug">
+          Signature Korean HydraFacial Treatment
+        </h2>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+          Multi-Step Deep Cleansing, mild peeling and intense electrolyte hydration facial tailored for instant pre-bridal luminescence.
+        </p>
+<div class="pt-space-sm mt-space-xs flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Service Fee</span>
+<span class="font-title-lg text-title-lg text-primary font-bold">₹3,500</span>
+</div>
+<button class="px-space-md py-2.5 rounded-full bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg font-medium shadow-sm transition-all flex items-center gap-1">
+<span>View Details</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 5: Reception Floral Bun and Hair Extensions -->
+<article class="gallery-card flex flex-col bg-surface-container-low rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow" data-category="reception">
+<div class="relative w-full aspect-[4/3] overflow-hidden bg-surface-container">
+<img alt="Reception Floral Bun and Hair Extensions" class="w-full h-full object-cover transition-transform duration-500 hover:scale-105" data-alt="Exquisite detailed rear profile of bridal hair couture: voluminous soft textured bun entwined with baby's breath, blush carnations and fresh exotic orchids. Cascading soft glossy waves woven with seamless luxury hair extensions." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDGWZcup9W9FnODGh0s_BeQwW5Riae3ncI2ZM9WG0oFnEbPAPCnVt-VCHCLq3OyUYTri-SqGed8UqdKO22_K3xTPX4wt8CyDQT_oE6V5otOxzS8b8c-yPiZHGfoUFPJox4UJ0Y1gPaUCOzixV5qjMkmkEuTOA4crgGde7rn19dPYw5MaZgPfLQyZQyruMTcvjZHuIPr-8SD_HWcj89WtP6vdSnv3b-P8kIjRZMCk9lU"/>
+<div class="absolute inset-0 bg-gradient-to-t from-inverse-surface/80 via-transparent to-black/20 pointer-events-none"></div>
+<div class="absolute top-3 left-3 flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface/90 backdrop-blur-md text-primary font-label-sm text-label-sm font-semibold shadow-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+<span>Hair</span>
+</div>
+<button aria-label="Save look" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-surface/85 backdrop-blur-md text-on-surface-variant hover:text-primary flex items-center justify-center transition-colors shadow-sm">
+<span class="material-symbols-outlined text-[18px]">favorite</span>
+</button>
+<div class="absolute bottom-3 left-3 right-3 flex items-center justify-between text-on-primary">
+<div class="flex items-center gap-1 bg-surface-container-lowest/20 backdrop-blur-md px-2.5 py-1 rounded-full text-surface">
+<span class="material-symbols-outlined text-[15px] text-amber-300" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-label-sm text-label-sm font-semibold">4.9</span>
+<span class="text-surface/80 font-label-sm text-[10px]">(47)</span>
+</div>
+<div class="flex items-center gap-1 text-surface/90 font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">location_on</span>
+<span>Ambur Studio</span>
+</div>
+</div>
+</div>
+<div class="p-space-md flex flex-col gap-space-xs">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-semibold leading-snug">
+          Reception Floral Bun and Hair Extensions
+        </h2>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+          Long-Lasting Soft Curls, voluminous bridal updos and cascading fresh floral bun styling for grand evening wedding receptions.
+        </p>
+<div class="pt-space-sm mt-space-xs flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Styling Rate</span>
+<span class="font-title-lg text-title-lg text-primary font-bold">₹6,500</span>
+</div>
+<button class="px-space-md py-2.5 rounded-full bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg font-medium shadow-sm transition-all flex items-center gap-1">
+<span>View Details</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 6: HD Cut Crease Eye Makeup Student Workshop -->
+<article class="gallery-card flex flex-col bg-surface-container-low rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow" data-category="academy">
+<div class="relative w-full aspect-[4/3] overflow-hidden bg-surface-container">
+<img alt="HD Cut Crease Eye Makeup Student Workshop" class="w-full h-full object-cover transition-transform duration-500 hover:scale-105" data-alt="Intense close-up macro of an immaculate cut crease eye makeup with ultra-fine rose gold glitter, razor-sharp eyeliner, and feathered natural brows created during an academy student masterclass workshop at BE BLUSH Ambur." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB8yA5M9nZ_mTLVnyJfK4oqTCSWzjVGk9oFiZkwJNc3DE4Lpl94TuUssATCu14AQYYOgCORPL0uJhXQzcuPz7r2e1T_qQ4CbXI3pHBP9duF8WiSp_W_6zyZN-LYOISUlrIZad0akkBzd8DLhAqdnYoXwsltSkIrf9qQvEW-NN_EwBPLzV9Xb_NTOLijAChMqi1tMtHDpAula345X9gBGNZFswpqiomvAy0jn0sX7aJD"/>
+<div class="absolute inset-0 bg-gradient-to-t from-inverse-surface/80 via-transparent to-black/20 pointer-events-none"></div>
+<div class="absolute top-3 left-3 flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface/90 backdrop-blur-md text-secondary font-label-sm text-label-sm font-semibold shadow-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span>Academy</span>
+</div>
+<button aria-label="Save look" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-surface/85 backdrop-blur-md text-on-surface-variant hover:text-primary flex items-center justify-center transition-colors shadow-sm">
+<span class="material-symbols-outlined text-[18px]">favorite</span>
+</button>
+<div class="absolute bottom-3 left-3 right-3 flex items-center justify-between text-on-primary">
+<div class="flex items-center gap-1 bg-surface-container-lowest/20 backdrop-blur-md px-2.5 py-1 rounded-full text-surface">
+<span class="material-symbols-outlined text-[15px] text-amber-300" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-label-sm text-label-sm font-semibold">5.0</span>
+<span class="text-surface/80 font-label-sm text-[10px]">(39)</span>
+</div>
+<div class="flex items-center gap-1 text-surface/90 font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">school</span>
+<span>Advanced Course</span>
+</div>
+</div>
+</div>
+<div class="p-space-md flex flex-col gap-space-xs">
+<div class="flex items-center gap-2">
+<span class="px-2 py-0.5 rounded bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">Easy 0% EMI Available</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-semibold leading-snug">
+          HD Cut Crease Eye Makeup Student Workshop
+        </h2>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+          Student Hands-On Practice Session covering international color theory, glitter pigments, lash application, and portfolio shoots.
+        </p>
+<div class="pt-space-sm mt-space-xs flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Tuition Fee</span>
+<span class="font-title-lg text-title-lg text-primary font-bold">₹35,000</span>
+</div>
+<button class="px-space-md py-2.5 rounded-full bg-secondary hover:bg-on-secondary-fixed-variant text-on-secondary font-label-lg text-label-lg font-medium shadow-sm transition-all flex items-center gap-1">
+<span>View Details</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+</div>
+</div>
+</article>
+</div>
+<!-- Empty State (Hidden by default, triggered on no search results) -->
+<div class="hidden px-margin-mobile py-space-xl flex-col items-center justify-center text-center" id="gallery-empty-state">
+<div class="w-16 h-16 rounded-full bg-surface-container flex items-center justify-center text-primary mb-space-sm">
+<span class="material-symbols-outlined text-[32px]">auto_fix_high</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface font-semibold">No looks found</h3>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-xs mt-space-xs">
+      Try searching for bridal, reception, airbrush, or explore our complete academy catalog.
+    </p>
+<button class="mt-space-md px-space-md py-2 rounded-full bg-primary text-on-primary font-label-lg text-label-lg" id="reset-filters">
+      Reset Filters
+    </button>
+</div>
+<!-- Consultation Banner Strip -->
+<div class="mx-margin-mobile mt-space-lg p-space-md rounded-xl bg-surface-container flex items-center justify-between gap-space-sm shadow-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-full bg-primary-fixed flex items-center justify-center text-primary flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">calendar_month</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg font-semibold text-on-surface">Need a custom package?</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Free 15-min bridal trial consultation in Ambur</span>
+</div>
+</div>
+<a class="px-3 py-1.5 rounded-full bg-primary text-on-primary font-label-sm text-label-sm font-semibold flex-shrink-0" href="#">
+      Book
+    </a>
+</div>
+</div>
+<script>
+  (function initGallery() {
+    const searchInput = document.getElementById('gallery-search');
+    const clearBtn = document.getElementById('clear-search');
+    const filterChips = document.querySelectorAll('.filter-chip');
+    const cards = document.querySelectorAll('.gallery-card');
+    const emptyState = document.getElementById('gallery-empty-state');
+    const resetBtn = document.getElementById('reset-filters');
+    
+    let activeFilter = 'all';
+
+    function applyFilterAndSearch() {
+      const query = (searchInput.value || '').toLowerCase().trim();
+      let visibleCount = 0;
+
+      cards.forEach(card => {
+        const category = card.getAttribute('data-category');
+        const textContent = card.innerText.toLowerCase();
+
+        const matchesFilter = (activeFilter === 'all') || (category === activeFilter);
+        const matchesSearch = !query || textContent.includes(query);
+
+        if (matchesFilter && matchesSearch) {
+          card.classList.remove('hidden');
+          visibleCount++;
+        } else {
+          card.classList.add('hidden');
+        }
+      });
+
+      if (visibleCount === 0) {
+        emptyState.classList.remove('hidden');
+        emptyState.classList.add('flex');
+      } else {
+        emptyState.classList.add('hidden');
+        emptyState.classList.remove('flex');
+      }
+
+      if (query.length > 0) {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
+    }
+
+    // Filter Chips Click
+    filterChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        filterChips.forEach(c => {
+          c.classList.remove('bg-primary', 'text-on-primary', 'shadow-sm', 'active');
+          c.classList.add('bg-surface-container', 'text-on-surface');
+          const dot = c.querySelector('span:last-child');
+          if (dot && dot.classList.contains('bg-on-primary')) {
+            dot.remove();
+          }
+        });
+
+        chip.classList.remove('bg-surface-container', 'text-on-surface');
+        chip.classList.add('bg-primary', 'text-on-primary', 'shadow-sm', 'active');
+        
+        // Add subtle indicator dot
+        if (!chip.querySelector('.bg-on-primary')) {
+          const dot = document.createElement('span');
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-on-primary inline-block ml-1';
+          chip.appendChild(dot);
+        }
+
+        activeFilter = chip.getAttribute('data-category');
+        applyFilterAndSearch();
+      });
+    });
+
+    // Search Input Events
+    searchInput.addEventListener('input', applyFilterAndSearch);
+
+    clearBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      applyFilterAndSearch();
+      searchInput.focus();
+    });
+
+    resetBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      if (filterChips[0]) {
+        filterChips[0].click();
+      } else {
+        activeFilter = 'all';
+        applyFilterAndSearch();
+      }
+    });
+
+    // Heart toggle micro-interaction
+    const heartButtons = document.querySelectorAll('button[aria-label="Save look"]');
+    heartButtons.forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const icon = btn.querySelector('.material-symbols-outlined');
+        if (icon) {
+          const isFilled = icon.style.fontVariationSettings?.includes("'FILL' 1");
+          if (isFilled) {
+            icon.style.fontVariationSettings = "'FILL' 0";
+            btn.classList.remove('text-primary');
+            btn.classList.add('text-on-surface-variant');
+          } else {
+            icon.style.fontVariationSettings = "'FILL' 1";
+            btn.classList.remove('text-on-surface-variant');
+            btn.classList.add('text-primary');
+          }
+        }
+      });
+    });
+  })();
+</script><footer class="w-full bg-surface-container-low mt-space-xl pt-space-lg pb-space-xxl px-margin-mobile rounded-t-xl"><div class="flex flex-col gap-space-md"><div class="flex items-center gap-space-xs"><span class="font-title-lg text-title-lg text-primary">BE BLUSH</span><span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest pl-space-xs">Beauty Salon &amp; Academy</span></div><p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">Premier bridal couture, luxury aesthetics, and accredited cosmetology academy in Ambur.</p><div class="flex flex-col gap-space-xs pt-space-xs"><a class="flex items-center gap-space-sm text-on-surface hover:text-primary py-space-xs min-h-[44px]" href="tel:+918825438080"><span class="material-symbols-outlined text-primary text-[20px]">call</span><span class="font-body-md text-body-md font-medium">+91 88254 38080</span></a><div class="flex items-start gap-space-sm text-on-surface-variant py-space-xs"><span class="material-symbols-outlined text-primary text-[20px] mt-0.5">location_on</span><span class="font-body-sm text-body-sm leading-normal">S.K. Road, Krishnapuram, Ambur, Tamil Nadu</span></div><a class="flex items-center gap-space-sm text-secondary hover:text-on-secondary-container py-space-xs min-h-[44px]" href="https://wa.me/918825438080" target="_blank"><span class="material-symbols-outlined text-secondary text-[20px]">chat</span><span class="font-label-lg text-label-lg font-semibold">WhatsApp Quick Consultation</span></a></div><div class="pt-space-md flex flex-col gap-space-xs"><p class="font-label-sm text-label-sm text-outline">© 2024 BE BLUSH Beauty Salon &amp; Academy. All rights reserved.</p></div></div></footer></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/90 backdrop-blur-xl shadow-[0_-2px_12px_rgba(0,0,0,0.04)]" data-active-classes="text-primary font-semibold"><div class="flex justify-around items-center h-16 px-gutter-mobile"><a class="flex flex-col items-center justify-center gap-space-xs min-w-[56px] min-h-[44px] text-on-surface-variant hover:text-on-surface transition-colors" data-path="salon-services" href="#"><span class="material-symbols-outlined text-[22px]">spa</span><span class="font-label-sm text-label-sm">Salon</span></a><a class="flex flex-col items-center justify-center gap-space-xs min-w-[56px] min-h-[44px] text-on-surface-variant hover:text-on-surface transition-colors" data-path="academy-courses" href="#"><span class="material-symbols-outlined text-[22px]">school</span><span class="font-label-sm text-label-sm">Academy</span></a><a aria-current="page" class="flex flex-col items-center justify-center gap-space-xs min-w-[56px] min-h-[44px] transition-colors text-primary font-semibold" data-path="bridal-gallery" href="#"><span class="material-symbols-outlined text-[22px]">photo_camera</span><span class="font-label-sm text-label-sm">Gallery</span></a><a class="flex flex-col items-center justify-center gap-space-xs min-w-[56px] min-h-[44px] text-on-surface-variant hover:text-on-surface transition-colors" data-path="contact-and-location" href="#"><span class="material-symbols-outlined text-[22px]">storefront</span><span class="font-label-sm text-label-sm">Contact</span></a></div></nav></body></html>

@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+@theme {
+  --color-surface: #fff8f8;
+  --color-background: #fff8f8;
+  --color-surface-bright: #fff8f8;
+  --color-surface-dim: #dfd8d9;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #f9f2f3;
+  --color-surface-container: #f4eced;
+  --color-surface-container-high: #eee6e7;
+  --color-surface-container-highest: #e8e1e2;
+  --color-surface-variant: #e8e1e2;
+
+  --color-primary: #8a4853;
+  --color-primary-container: #a6606b;
+  --color-primary-fixed: #ffd9dd;
+  --color-primary-fixed-dim: #ffb2bc;
+  --color-on-primary: #ffffff;
+  --color-on-primary-container: #fffbff;
+  --color-on-primary-fixed: #3a0915;
+  --color-on-primary-fixed-variant: #70343e;
+
+  --color-secondary: #346a35;
+  --color-secondary-container: #b5f2af;
+  --color-secondary-fixed: #b5f2af;
+  --color-secondary-fixed-dim: #9ad595;
+  --color-on-secondary: #ffffff;
+  --color-on-secondary-container: #3a703b;
+  --color-on-secondary-fixed: #002204;
+  --color-on-secondary-fixed-variant: #1b5120;
+
+  --color-tertiary: #854d46;
+  --color-tertiary-container: #a1645d;
+  --color-tertiary-fixed: #ffdad5;
+  --color-tertiary-fixed-dim: #feb4ab;
+  --color-on-tertiary: #ffffff;
+  --color-on-tertiary-container: #fffbff;
+  --color-on-tertiary-fixed: #360e0b;
+  --color-on-tertiary-fixed-variant: #6c3832;
+
+  --color-on-surface: #1e1b1c;
+  --color-on-background: #1e1b1c;
+  --color-on-surface-variant: #524345;
+  --color-outline: #857374;
+  --color-outline-variant: #d7c1c3;
+  --color-inverse-surface: #332f30;
+  --color-inverse-on-surface: #f7eff0;
+  --color-error: #ba1a1a;
+  --color-error-container: #ffdad6;
+
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    overscroll-behavior: none;
+  }
+
+  h1, h2, h3, .font-serif-display {
+    font-family: var(--font-display);
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

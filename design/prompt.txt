@@ -1,0 +1,23 @@
+Build this multi-screen app with the following navigation flow.
+
+## Prototype Navigation Spec
+
+### Screens
+1. BE BLUSH — Home Landing Page — Initial Screen
+2. BE BLUSH — Gallery Hub Desktop
+3. BE BLUSH — Gallery Hub Mobile
+
+### Navigation Flow
+- BE BLUSH — Gallery Hub Mobile:
+  - Element (xpath: `//nav[contains(@class, 'fixed bottom-0')]//a[@data-path='salon-services']`) → BE BLUSH — Home Landing Page (none transition)
+  - Element (xpath: `//header//img[@alt='BE BLUSH Logo']/ancestor::div[1]`) → BE BLUSH — Home Landing Page (none transition)
+  - Element (xpath: `//nav[contains(@class, 'fixed bottom-0')]//a[@data-path='bridal-gallery']`) → BE BLUSH — Gallery Hub Desktop (none transition)
+- BE BLUSH — Home Landing Page:
+  - Element (xpath: `//header//nav//a[@data-path='gallery']`) → BE BLUSH — Gallery Hub Desktop (none transition)
+  - Element (xpath: `//footer//a[@data-path='gallery']`) → BE BLUSH — Gallery Hub Desktop (none transition)
+- BE BLUSH — Gallery Hub Desktop:
+  - Element (xpath: `//header//nav//a[@data-path='salon-services']`) → BE BLUSH — Home Landing Page (none transition)
+  - Element (xpath: `//header//div[contains(@class, 'flex')]/img[@alt='BE BLUSH Logo']/ancestor::div[1]`) → BE BLUSH — Home Landing Page (none transition)
+  - Element (xpath: `//footer//a[@data-path='salon-services']`) → BE BLUSH — Home Landing Page (none transition)
+
+Make sure the screen are connected as defined in the navigation flow.

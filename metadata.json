@@ -1,0 +1,6 @@
+{
+  "name": "BE BLUSH — Beauty Salon & Academy",
+  "description": "Luxury bridal artistry, clinical skincare treatments, and certified cosmetology academy in Ambur, Tamil Nadu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
