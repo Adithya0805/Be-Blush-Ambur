@@ -76,6 +76,26 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenBooking }) => 
                 </a>
               </li>
               <li>
+                <a
+                  href="#slots"
+                  data-path="live-slots"
+                  onClick={(e) => handleLink(e, 'slots')}
+                  className="text-on-surface-variant hover:text-primary transition-colors"
+                >
+                  Live Slot Booking
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#admin"
+                  data-path="admin"
+                  onClick={(e) => handleLink(e, 'admin')}
+                  className="text-on-surface-variant hover:text-primary transition-colors"
+                >
+                  Owner Admin Desk
+                </a>
+              </li>
+              <li>
                 <button
                   type="button"
                   data-path="book-appointment"

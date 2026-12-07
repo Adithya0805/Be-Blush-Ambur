@@ -1,0 +1,12 @@
+{
+  "projectId": "arav-assistant",
+  "appId": "1:583567147682:web:171a21cfd41ed09a034dfb",
+  "apiKey": "AIzaSyBcGcCxmkbpeV6fwdmIRBXtFTeDXi9pAYw",
+  "authDomain": "arav-assistant.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-87ca3bf4-e814-4b52-bc89-82eba30109de",
+  "storageBucket": "arav-assistant.firebasestorage.app",
+  "messagingSenderId": "583567147682",
+  "measurementId": "",
+  "oAuthClientId": "583567147682-9ujdln0ndgbv8nt0cn0nrjug7ihtnjvs.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
+}

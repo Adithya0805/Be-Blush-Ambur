@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, GraduationCap, Camera, Store } from 'lucide-react';
+import { Sparkles, CalendarClock, Camera, ShieldCheck } from 'lucide-react';
 import { AppRoute, OfferingTab } from '../data/blushData';
 
 interface MobileBottomNavProps {
@@ -10,7 +10,6 @@ interface MobileBottomNavProps {
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   currentRoute,
-  activeHomeSection,
   onNavigate,
 }) => {
   const handleNav = (
@@ -34,9 +33,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           onClick={(e) =>
             handleNav(e, 'home', { tab: 'salon', sectionId: 'offerings' })
           }
-          aria-current={currentRoute === 'home' && activeHomeSection === 'salon' ? 'page' : undefined}
+          aria-current={currentRoute === 'home' ? 'page' : undefined}
           className={`flex flex-col items-center justify-center gap-1 min-w-[60px] min-h-[44px] transition-colors ${
-            currentRoute === 'home' && activeHomeSection === 'salon'
+            currentRoute === 'home'
               ? 'text-primary font-semibold'
               : 'text-on-surface-variant hover:text-on-surface'
           }`}
@@ -46,20 +45,18 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         </a>
 
         <a
-          href="#academy-courses"
-          data-path="academy-courses"
-          onClick={(e) =>
-            handleNav(e, 'home', { tab: 'academy', sectionId: 'offerings' })
-          }
-          aria-current={currentRoute === 'home' && activeHomeSection === 'academy' ? 'page' : undefined}
+          href="#slots"
+          data-path="live-slots"
+          onClick={(e) => handleNav(e, 'slots')}
+          aria-current={currentRoute === 'slots' ? 'page' : undefined}
           className={`flex flex-col items-center justify-center gap-1 min-w-[60px] min-h-[44px] transition-colors ${
-            currentRoute === 'home' && activeHomeSection === 'academy'
+            currentRoute === 'slots'
               ? 'text-primary font-semibold'
               : 'text-on-surface-variant hover:text-on-surface'
           }`}
         >
-          <GraduationCap className="w-5 h-5" />
-          <span className="text-[11px] leading-none">Academy</span>
+          <CalendarClock className="w-5 h-5" />
+          <span className="text-[11px] leading-none">Live Slots</span>
         </a>
 
         <a
@@ -78,18 +75,18 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         </a>
 
         <a
-          href="#inquiry"
-          data-path="contact-and-location"
-          onClick={(e) => handleNav(e, 'home', { sectionId: 'inquiry' })}
-          aria-current={currentRoute === 'home' && activeHomeSection === 'contact' ? 'page' : undefined}
+          href="#admin"
+          data-path="admin"
+          onClick={(e) => handleNav(e, 'admin')}
+          aria-current={currentRoute === 'admin' ? 'page' : undefined}
           className={`flex flex-col items-center justify-center gap-1 min-w-[60px] min-h-[44px] transition-colors ${
-            currentRoute === 'home' && activeHomeSection === 'contact'
+            currentRoute === 'admin'
               ? 'text-primary font-semibold'
               : 'text-on-surface-variant hover:text-on-surface'
           }`}
         >
-          <Store className="w-5 h-5" />
-          <span className="text-[11px] leading-none">Contact</span>
+          <ShieldCheck className="w-5 h-5" />
+          <span className="text-[11px] leading-none">Admin</span>
         </a>
       </div>
     </nav>

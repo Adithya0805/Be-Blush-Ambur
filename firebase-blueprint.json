@@ -1,0 +1,204 @@
+{
+  "entities": {
+    "SlotLock": {
+      "title": "SlotLock",
+      "description": "Public anonymous slot occupancy lock keyed by YYYY-MM-DD_HH-00 for live hourly availability (9 AM - 9 PM).",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Appointment date in YYYY-MM-DD format."
+        },
+        "hour": {
+          "type": "integer",
+          "description": "24-hour slot start hour from 9 to 20 (9:00 AM to 8:00 PM start, ending 9:00 PM)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["held", "confirmed", "blocked"],
+          "description": "Current live state of the hourly slot."
+        },
+        "bookingId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Associated booking document ID or studio_block for owner blocks."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last status update."
+        }
+      },
+      "required": ["date", "hour", "status", "bookingId", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Private customer slot booking record containing PII, confirmation state, and 24h/2h WhatsApp reminder tracking.",
+      "type": "object",
+      "properties": {
+        "referenceCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24,
+          "pattern": "^BB-[A-Z0-9\\-]+$",
+          "description": "Human-readable booking confirmation reference code."
+        },
+        "slotKey": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 16,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-00$",
+          "description": "Deterministic slot key matching /slotLocks/{slotKey}."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Appointment date in YYYY-MM-DD format."
+        },
+        "hour": {
+          "type": "integer",
+          "description": "Hourly start time (9 to 20)."
+        },
+        "serviceId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Selected salon service or academy course identifier."
+        },
+        "serviceName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Human-readable service or course title."
+        },
+        "priceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Display price string for the selected service."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Client full name (PII)."
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 16,
+          "pattern": "^[0-9]{10,15}$",
+          "description": "Normalized WhatsApp phone digits with country code (PII)."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 280,
+          "description": "Optional customer notes or bridal/course preferences."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["held", "confirmed", "completed", "cancelled"],
+          "description": "Booking lifecycle status."
+        },
+        "confirmationChannel": {
+          "type": "string",
+          "enum": ["none", "api", "manual"],
+          "description": "Channel used to dispatch the WhatsApp confirmation."
+        },
+        "reminder24hStatus": {
+          "type": "string",
+          "enum": ["pending", "sent_api", "sent_manual", "skipped"],
+          "description": "Status of the 24-hour pre-appointment WhatsApp reminder."
+        },
+        "reminder2hStatus": {
+          "type": "string",
+          "enum": ["pending", "sent_api", "sent_manual", "skipped"],
+          "description": "Status of the 2-hour pre-appointment WhatsApp reminder."
+        },
+        "reminder24hDueAt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40,
+          "description": "ISO timestamp when the 24-hour reminder becomes due."
+        },
+        "reminder2hDueAt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40,
+          "description": "ISO timestamp when the 2-hour reminder becomes due."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last booking update."
+        }
+      },
+      "required": [
+        "referenceCode",
+        "slotKey",
+        "date",
+        "hour",
+        "serviceId",
+        "serviceName",
+        "priceLabel",
+        "customerName",
+        "customerPhone",
+        "notes",
+        "status",
+        "confirmationChannel",
+        "reminder24hStatus",
+        "reminder2hStatus",
+        "reminder24hDueAt",
+        "reminder2hDueAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin allowlist document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120,
+          "description": "Admin email address."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "coordinator"],
+          "description": "Admin access tier."
+        }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/slotLocks/{slotKey}": {
+      "schema": { "$ref": "#/entities/SlotLock" },
+      "description": "Anonymous live slot occupancy locks for 9 AM - 9 PM hourly scheduling."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Private customer slot bookings and WhatsApp reminder logs."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role documents for studio owner access."
+    }
+  }
+}

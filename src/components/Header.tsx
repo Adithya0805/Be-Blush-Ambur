@@ -30,8 +30,9 @@ export const Header: React.FC<HeaderProps> = ({
 
   const isSalonActive = currentRoute === 'home' && activeHomeSection === 'salon';
   const isAcademyActive = currentRoute === 'home' && activeHomeSection === 'academy';
-  const isContactActive = currentRoute === 'home' && activeHomeSection === 'contact';
   const isGalleryActive = currentRoute === 'gallery';
+  const isSlotsActive = currentRoute === 'slots';
+  const isAdminActive = currentRoute === 'admin';
 
   return (
     <header className="fixed top-0 w-full z-50 bg-surface/92 backdrop-blur-xl border-b border-outline-variant/25">
@@ -61,8 +62,8 @@ export const Header: React.FC<HeaderProps> = ({
           </a>
         </div>
 
-        {/* Zone 2: Concise single-line navigation links */}
-        <nav className="hidden md:flex items-center gap-8" aria-label="Primary navigation">
+        {/* Zone 2: 5 concise single-line navigation links */}
+        <nav className="hidden md:flex items-center gap-6 lg:gap-8" aria-label="Primary navigation">
           <a
             href="#salon-services"
             data-path="salon-services"
@@ -107,17 +108,30 @@ export const Header: React.FC<HeaderProps> = ({
             Gallery
           </a>
           <a
-            href="#inquiry"
-            data-path="contact"
-            aria-current={isContactActive ? 'page' : undefined}
-            onClick={(e) => handleLinkClick(e, 'home', { sectionId: 'inquiry' })}
+            href="#slots"
+            data-path="live-slots"
+            aria-current={isSlotsActive ? 'page' : undefined}
+            onClick={(e) => handleLinkClick(e, 'slots')}
             className={`text-sm tracking-wide whitespace-nowrap shrink-0 transition-colors py-1 border-b-2 ${
-              isContactActive
+              isSlotsActive
                 ? 'text-primary font-semibold border-primary'
                 : 'text-on-surface-variant hover:text-on-surface border-transparent font-medium'
             }`}
           >
-            Contact
+            Live Slots
+          </a>
+          <a
+            href="#admin"
+            data-path="admin"
+            aria-current={isAdminActive ? 'page' : undefined}
+            onClick={(e) => handleLinkClick(e, 'admin')}
+            className={`text-sm tracking-wide whitespace-nowrap shrink-0 transition-colors py-1 border-b-2 ${
+              isAdminActive
+                ? 'text-primary font-semibold border-primary'
+                : 'text-on-surface-variant hover:text-on-surface border-transparent font-medium'
+            }`}
+          >
+            Admin
           </a>
         </nav>
 
@@ -166,6 +180,16 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="text-xs text-on-surface-variant">Certified Diplomas</span>
             </a>
             <a
+              href="#slots"
+              onClick={(e) => handleLinkClick(e, 'slots')}
+              className={`px-3 py-3 rounded-lg text-sm font-semibold flex items-center justify-between ${
+                isSlotsActive ? 'bg-primary-fixed/40 text-primary' : 'text-on-surface'
+              }`}
+            >
+              <span>Live Slot Booking</span>
+              <span className="text-xs text-secondary">9 AM – 9 PM Live</span>
+            </a>
+            <a
               href="#gallery"
               onClick={(e) => handleLinkClick(e, 'gallery')}
               className={`px-3 py-3 rounded-lg text-sm font-semibold flex items-center justify-between ${
@@ -176,14 +200,14 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="text-xs text-on-surface-variant">Lookbook</span>
             </a>
             <a
-              href="#inquiry"
-              onClick={(e) => handleLinkClick(e, 'home', { sectionId: 'inquiry' })}
+              href="#admin"
+              onClick={(e) => handleLinkClick(e, 'admin')}
               className={`px-3 py-3 rounded-lg text-sm font-semibold flex items-center justify-between ${
-                isContactActive ? 'bg-primary-fixed/40 text-primary' : 'text-on-surface'
+                isAdminActive ? 'bg-primary-fixed/40 text-primary' : 'text-on-surface'
               }`}
             >
-              <span>Contact &amp; Studio</span>
-              <span className="text-xs text-on-surface-variant">Krishnapuram, Ambur</span>
+              <span>Owner Admin Desk</span>
+              <span className="text-xs text-on-surface-variant">Confirm &amp; WhatsApp</span>
             </a>
           </nav>
         </div>

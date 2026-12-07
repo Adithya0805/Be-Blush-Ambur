@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import {
   ArrowRight,
   GraduationCap,
@@ -16,6 +17,7 @@ import {
   Send,
   MessageCircle,
   Images,
+  Wand2,
 } from 'lucide-react';
 import {
   ACADEMY_COURSES,
@@ -27,6 +29,9 @@ import {
 } from '../data/blushData';
 import { ResilientImage } from './ResilientImage';
 import { StudioMapCard } from './StudioMapCard';
+import { AiBridalStylist } from './AiBridalStylist';
+import { TransformationShowcase } from './TransformationShowcase';
+import { PackageEstimator } from './PackageEstimator';
 
 interface HomePageProps {
   activeTab: OfferingTab;
@@ -90,119 +95,154 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <div className="flex flex-col w-full">
-      {/* SPLIT HERO SECTION */}
-      <section className="relative w-full max-w-[1440px] mx-auto px-5 lg:px-12 pt-10 pb-16 lg:pt-14 lg:pb-20 overflow-hidden">
-        <div
-          className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center"
-        >
-          {/* Left Column: Editorial Headline & Actions */}
-          <div className="lg:col-span-7 flex flex-col items-start">
-            <p className="text-xs uppercase tracking-[0.14em] text-primary font-semibold mb-4">
-              Beauty Salon &amp; Academy · Krishnapuram, Ambur
-            </p>
+      {/* SPLIT HERO SECTION WITH EDITORIAL AURORA WASH */}
+      <section className="relative w-full aurora-hero-bg overflow-hidden border-b border-outline-variant/20">
+        <div className="max-w-[1440px] mx-auto px-5 lg:px-12 pt-10 pb-16 lg:pt-14 lg:pb-20">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            {/* Left Column: Editorial Headline & Actions */}
+            <motion.div
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+              className="lg:col-span-7 flex flex-col items-start"
+            >
+              <p className="text-xs uppercase tracking-[0.16em] text-accent-berry font-semibold mb-4">
+                Beauty Salon · AI Bridal Studio · Academy · Krishnapuram, Ambur
+              </p>
 
-            <h1 className="font-serif-display text-[clamp(2.25rem,4vw,3.5rem)] leading-[1.12] tracking-tight font-semibold text-on-surface text-balance mb-5 max-w-2xl">
-              Luxury Bridal Artistry &amp; Professional Beauty Academy in{' '}
-              <span className="italic text-primary">Ambur</span>
-            </h1>
+              <h1 className="font-serif-display text-[clamp(2.25rem,4.1vw,3.6rem)] leading-[1.1] tracking-tight font-semibold text-on-surface text-balance mb-5 max-w-2xl">
+                Luxury Bridal Artistry &amp; Professional Beauty Academy in{' '}
+                <span className="italic text-gradient-couture">Ambur</span>
+              </h1>
 
-            <p className="text-base md:text-lg text-on-surface-variant leading-relaxed mb-8 max-w-xl">
-              Backed by 17+ years of mentor expertise in bespoke bridal makeup, clinical aesthetic
-              skincare treatments, and certified cosmetology career pathways.
-            </p>
+              <p className="text-base md:text-lg text-on-surface-variant leading-relaxed mb-8 max-w-xl">
+                Backed by 17+ years of mentor expertise in bespoke bridal makeup, AI-personalized
+                color matching, Korean HydraFacial glow rituals, and certified cosmetology career
+                pathways.
+              </p>
 
-            <div className="flex flex-wrap items-center gap-3.5 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={() => scrollToSection('inquiry')}
-                className="px-7 py-3.5 bg-primary text-on-primary text-sm font-semibold rounded-full shadow-[0_8px_22px_rgba(138,72,83,0.28)] hover:bg-primary-container transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
-              >
-                <span>Book Appointment</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
+              <div className="flex flex-wrap items-center gap-3.5 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => onOpenBooking('hd-bridal')}
+                  className="px-7 py-3.5 bg-gradient-to-r from-primary via-accent-berry to-primary text-on-primary text-sm font-semibold rounded-full shadow-[0_10px_26px_rgba(184,59,94,0.3)] hover:brightness-105 transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                >
+                  <span>Book Live Slot</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
 
-              <button
-                type="button"
-                onClick={handleExploreCourses}
-                className="px-7 py-3.5 bg-surface-container-low border border-outline-variant/40 text-secondary text-sm font-semibold rounded-full hover:bg-secondary-container/45 hover:text-on-secondary-container transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
-              >
-                <GraduationCap className="w-4 h-4" />
-                <span>Explore Courses</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('ai-stylist')}
+                  className="px-6 py-3.5 bg-surface-container-lowest/90 border border-accent-gold/50 text-on-surface text-sm font-semibold rounded-full hover:bg-accent-gold-soft/75 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-sm cursor-pointer"
+                >
+                  <Wand2 className="w-4 h-4 text-accent-gold" />
+                  <span>Try AI Bridal Stylist</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={onOpenGallery}
-                className="px-5 py-3.5 text-sm font-semibold text-primary hover:text-on-surface transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-              >
-                <Images className="w-4 h-4" />
-                <span>View Lookbook</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={handleExploreCourses}
+                  className="px-5 py-3.5 text-secondary text-sm font-semibold rounded-full hover:bg-secondary-container/40 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <GraduationCap className="w-4 h-4" />
+                  <span>Explore Academy</span>
+                </button>
 
-            {/* Trust Stats Strip */}
-            <div className="grid grid-cols-3 gap-4 sm:gap-6 mt-12 w-full max-w-lg bg-surface-container-low border border-outline-variant/30 p-5 rounded-xl">
-              <div>
-                <div className="font-serif-display text-xl sm:text-2xl font-bold text-primary tabular-nums">
-                  1,800+
+                <button
+                  type="button"
+                  onClick={onOpenGallery}
+                  className="px-4 py-3.5 text-sm font-semibold text-primary hover:text-accent-berry transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <Images className="w-4 h-4" />
+                  <span>Lookbook</span>
+                </button>
+              </div>
+
+              {/* Trust Stats Strip */}
+              <div className="grid grid-cols-3 gap-4 sm:gap-6 mt-11 w-full max-w-lg bg-surface-container-lowest/85 backdrop-blur-md border border-outline-variant/30 p-5 rounded-2xl shadow-[0_10px_28px_rgba(138,72,83,0.06)]">
+                <div>
+                  <div className="font-serif-display text-xl sm:text-2xl font-bold text-accent-berry tabular-nums">
+                    1,800+
+                  </div>
+                  <div className="text-[11px] text-on-surface-variant uppercase tracking-wider mt-0.5">
+                    Brides Styled
+                  </div>
                 </div>
-                <div className="text-[11px] text-on-surface-variant uppercase tracking-wider mt-0.5">
-                  Brides Styled
+                <div>
+                  <div className="font-serif-display text-xl sm:text-2xl font-bold text-accent-gold tabular-nums">
+                    450+
+                  </div>
+                  <div className="text-[11px] text-on-surface-variant uppercase tracking-wider mt-0.5">
+                    Graduates
+                  </div>
+                </div>
+                <div>
+                  <div className="font-serif-display text-xl sm:text-2xl font-bold text-secondary tabular-nums">
+                    17+ Yrs
+                  </div>
+                  <div className="text-[11px] text-on-surface-variant uppercase tracking-wider mt-0.5">
+                    Excellence
+                  </div>
                 </div>
               </div>
-              <div>
-                <div className="font-serif-display text-xl sm:text-2xl font-bold text-primary tabular-nums">
-                  450+
-                </div>
-                <div className="text-[11px] text-on-surface-variant uppercase tracking-wider mt-0.5">
-                  Graduates
-                </div>
-              </div>
-              <div>
-                <div className="font-serif-display text-xl sm:text-2xl font-bold text-secondary tabular-nums">
-                  17+ Yrs
-                </div>
-                <div className="text-[11px] text-on-surface-variant uppercase tracking-wider mt-0.5">
-                  Excellence
-                </div>
-              </div>
-            </div>
-          </div>
+            </motion.div>
 
-          {/* Right Column: Editorial Arched Portrait & Floating Rating Badge */}
-          <div className="lg:col-span-5 relative flex justify-center mt-4 lg:mt-0">
-            <div className="relative w-full max-w-[410px] aspect-[4/5] rounded-t-[14rem] rounded-b-2xl overflow-hidden shadow-xl bg-surface-container-high p-2 border border-outline-variant/30">
-              <div className="w-full h-full rounded-t-[13.5rem] rounded-b-xl overflow-hidden relative">
-                <ResilientImage
-                  src={HERO_IMAGE.src}
-                  alt={HERO_IMAGE.alt}
-                  fallbackTitle="BE BLUSH Bridal Couture"
-                  className="w-full h-full object-cover object-center transition-transform duration-700 hover:scale-105"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-on-surface/35 via-transparent to-transparent pointer-events-none" />
-              </div>
-            </div>
+            {/* Right Column: Editorial Arched Portrait & Floating Rating Badge */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.6, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+              className="lg:col-span-5 relative flex justify-center mt-4 lg:mt-0"
+            >
+              {/* Soft Luminous Color Frame Halo */}
+              <div
+                aria-hidden="true"
+                className="absolute -inset-3 rounded-t-[15rem] rounded-b-3xl bg-gradient-to-tr from-[#b83b5e]/20 via-[#f3c98b]/25 to-[#b5f2af]/25 blur-2xl pointer-events-none"
+              />
 
-            {/* Floating Rating Badge */}
-            <div className="absolute -bottom-3 sm:bottom-6 left-2 sm:-left-4 bg-surface-container-lowest/95 backdrop-blur-md px-4 py-2.5 rounded-2xl shadow-[0_10px_28px_rgba(0,0,0,0.08)] border border-outline-variant/30 flex items-center gap-3 z-20">
-              <div className="w-9 h-9 rounded-full bg-secondary-container flex items-center justify-center shrink-0">
-                <Star className="w-4 h-4 fill-secondary text-secondary" />
+              <div className="relative w-full max-w-[410px] aspect-[4/5] rounded-t-[14rem] rounded-b-2xl overflow-hidden shadow-[0_22px_50px_rgba(138,72,83,0.18)] bg-gradient-to-b from-[#f9ebd6] via-surface-container-lowest to-[#ffd9dd] p-2.5 border border-white/80">
+                <div className="w-full h-full rounded-t-[13.5rem] rounded-b-xl overflow-hidden relative">
+                  <ResilientImage
+                    src={HERO_IMAGE.src}
+                    alt={HERO_IMAGE.alt}
+                    fallbackTitle="BE BLUSH Bridal Couture"
+                    className="w-full h-full object-cover object-center transition-transform duration-700 hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-on-surface/40 via-transparent to-transparent pointer-events-none" />
+                </div>
               </div>
-              <div className="flex flex-col">
-                <div className="flex items-baseline gap-1 tabular-nums">
-                  <span className="font-serif-display text-base font-bold text-on-surface">
-                    4.9
+
+              {/* Floating Rating Badge */}
+              <div className="animate-gentle-float absolute -bottom-3 sm:bottom-6 left-2 sm:-left-4 bg-surface-container-lowest/95 backdrop-blur-md px-4 py-2.5 rounded-2xl shadow-[0_12px_30px_rgba(0,0,0,0.1)] border border-outline-variant/30 flex items-center gap-3 z-20">
+                <div className="w-9 h-9 rounded-full bg-secondary-container flex items-center justify-center shrink-0">
+                  <Star className="w-4 h-4 fill-secondary text-secondary" />
+                </div>
+                <div className="flex flex-col">
+                  <div className="flex items-baseline gap-1 tabular-nums">
+                    <span className="font-serif-display text-base font-bold text-on-surface">
+                      4.9
+                    </span>
+                    <span className="text-xs text-on-surface-variant">/ 5.0</span>
+                  </div>
+                  <span className="text-[11px] text-on-surface-variant font-medium">
+                    Top Rated in Ambur
                   </span>
-                  <span className="text-xs text-on-surface-variant">/ 5.0</span>
                 </div>
-                <span className="text-[11px] text-on-surface-variant font-medium">
-                  Top Rated in Ambur
-                </span>
               </div>
-            </div>
+            </motion.div>
           </div>
         </div>
       </section>
+
+      {/* AI BRIDAL LOOK & COLOR-MATCH STUDIO */}
+      <AiBridalStylist onBookPackage={onOpenBooking} />
+
+      {/* INTERACTIVE SIGNATURE COLOR STORIES & STUDIO VISUAL LAB */}
+      <TransformationShowcase
+        onOpenGallery={onOpenGallery}
+        onOpenBooking={onOpenBooking}
+      />
 
       {/* DUAL-TAB SERVICES & ACADEMY SECTION */}
       <section
@@ -380,6 +420,9 @@ export const HomePage: React.FC<HomePageProps> = ({
           )}
         </div>
       </section>
+
+      {/* BRIDAL BUNDLE & 0% ACADEMY EMI ESTIMATOR */}
+      <PackageEstimator onBookSlot={onOpenBooking} />
 
       {/* FEATURE HIGHLIGHTS / WHY CHOOSE US STRIP */}
       <section className="w-full max-w-[1440px] mx-auto px-5 lg:px-12 py-16 lg:py-20">

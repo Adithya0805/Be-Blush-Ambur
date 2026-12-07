@@ -5,15 +5,24 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { Footer } from './components/Footer';
 import { HomePage } from './components/HomePage';
 import { GalleryHub } from './components/GalleryHub';
+import { LiveSlotsPage } from './components/LiveSlotsPage';
+import { AdminDashboard } from './components/AdminDashboard';
 import { LookDetailModal } from './components/LookDetailModal';
-import { BookingModal } from './components/BookingModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 const STORAGE_KEY = 'beblush_saved_looks';
 
+function routeFromHash(hash: string): AppRoute {
+  if (hash === '#gallery') return 'gallery';
+  if (hash === '#slots' || hash === '#book') return 'slots';
+  if (hash === '#admin') return 'admin';
+  return 'home';
+}
+
 export function App() {
   const [currentRoute, setCurrentRoute] = useState<AppRoute>(() => {
-    if (typeof window !== 'undefined' && window.location.hash === '#gallery') {
-      return 'gallery';
+    if (typeof window !== 'undefined') {
+      return routeFromHash(window.location.hash);
     }
     return 'home';
   });
@@ -30,8 +39,7 @@ export function App() {
     }
   });
   const [selectedLook, setSelectedLook] = useState<GalleryLook | null>(null);
-  const [bookingOpen, setBookingOpen] = useState(false);
-  const [bookingService, setBookingService] = useState<string>('hd-bridal');
+  const [bookingServiceId, setBookingServiceId] = useState<string>('hd-bridal');
 
   useEffect(() => {
     try {
@@ -43,12 +51,7 @@ export function App() {
 
   useEffect(() => {
     const onHashChange = () => {
-      const hash = window.location.hash;
-      if (hash === '#gallery') {
-        setCurrentRoute('gallery');
-      } else {
-        setCurrentRoute('home');
-      }
+      setCurrentRoute(routeFromHash(window.location.hash));
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -58,8 +61,8 @@ export function App() {
     (route: AppRoute, options?: { tab?: OfferingTab; sectionId?: string }) => {
       setCurrentRoute(route);
 
-      if (route === 'gallery') {
-        window.history.replaceState(null, '', '#gallery');
+      if (route === 'gallery' || route === 'slots' || route === 'admin') {
+        window.history.replaceState(null, '', `#${route}`);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
@@ -101,68 +104,71 @@ export function App() {
     );
   };
 
-  const handleOpenBooking = (preselectedService?: string) => {
+  const handleOpenLiveBooking = (preselectedService?: string) => {
     if (preselectedService) {
-      setBookingService(preselectedService);
+      setBookingServiceId(preselectedService);
     }
-    setBookingOpen(true);
+    handleNavigate('slots');
   };
 
   const handleBookLook = (look: GalleryLook) => {
     setSelectedLook(null);
-    setBookingService(look.inquiryValue);
-    setBookingOpen(true);
+    handleOpenLiveBooking(look.inquiryValue);
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-surface text-on-surface">
-      <Header
-        currentRoute={currentRoute}
-        activeHomeSection={activeHomeSection}
-        onNavigate={handleNavigate}
-        onOpenBooking={handleOpenBooking}
-      />
+    <ErrorBoundary>
+      <div className="min-h-screen flex flex-col bg-surface text-on-surface">
+        <Header
+          currentRoute={currentRoute}
+          activeHomeSection={activeHomeSection}
+          onNavigate={handleNavigate}
+          onOpenBooking={handleOpenLiveBooking}
+        />
 
-      <main className="flex-1 w-full pt-16 md:pt-20">
-        {currentRoute === 'home' ? (
-          <HomePage
-            activeTab={activeTab}
-            onTabChange={handleTabChange}
-            onOpenGallery={() => handleNavigate('gallery')}
-            onOpenBooking={handleOpenBooking}
-          />
-        ) : (
-          <GalleryHub
-            savedLookIds={savedLookIds}
-            onToggleSave={handleToggleSave}
-            onSelectLook={setSelectedLook}
-            onOpenBooking={handleOpenBooking}
-          />
-        )}
-      </main>
+        <main className="flex-1 w-full pt-16 md:pt-20">
+          {currentRoute === 'home' && (
+            <HomePage
+              activeTab={activeTab}
+              onTabChange={handleTabChange}
+              onOpenGallery={() => handleNavigate('gallery')}
+              onOpenBooking={handleOpenLiveBooking}
+            />
+          )}
+          {currentRoute === 'gallery' && (
+            <GalleryHub
+              savedLookIds={savedLookIds}
+              onToggleSave={handleToggleSave}
+              onSelectLook={setSelectedLook}
+              onOpenBooking={handleOpenLiveBooking}
+            />
+          )}
+          {currentRoute === 'slots' && (
+            <LiveSlotsPage
+              preselectedServiceId={bookingServiceId}
+              onOpenAdmin={() => handleNavigate('admin')}
+            />
+          )}
+          {currentRoute === 'admin' && <AdminDashboard />}
+        </main>
 
-      <Footer onNavigate={handleNavigate} onOpenBooking={() => handleOpenBooking()} />
+        <Footer onNavigate={handleNavigate} onOpenBooking={() => handleOpenLiveBooking()} />
 
-      <MobileBottomNav
-        currentRoute={currentRoute}
-        activeHomeSection={activeHomeSection}
-        onNavigate={handleNavigate}
-      />
+        <MobileBottomNav
+          currentRoute={currentRoute}
+          activeHomeSection={activeHomeSection}
+          onNavigate={handleNavigate}
+        />
 
-      <LookDetailModal
-        look={selectedLook}
-        isSaved={selectedLook ? savedLookIds.includes(selectedLook.id) : false}
-        onToggleSave={handleToggleSave}
-        onClose={() => setSelectedLook(null)}
-        onBookLook={handleBookLook}
-      />
-
-      <BookingModal
-        isOpen={bookingOpen}
-        preselectedService={bookingService}
-        onClose={() => setBookingOpen(false)}
-      />
-    </div>
+        <LookDetailModal
+          look={selectedLook}
+          isSaved={selectedLook ? savedLookIds.includes(selectedLook.id) : false}
+          onToggleSave={handleToggleSave}
+          onClose={() => setSelectedLook(null)}
+          onBookLook={handleBookLook}
+        />
+      </div>
+    </ErrorBoundary>
   );
 }
 

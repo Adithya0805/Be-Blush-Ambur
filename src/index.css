@@ -49,6 +49,13 @@
   --color-error: #ba1a1a;
   --color-error-container: #ffdad6;
 
+  --color-accent-gold: #c98f46;
+  --color-accent-gold-soft: #f9ebd6;
+  --color-accent-berry: #b83b5e;
+  --color-accent-coral: #d96b63;
+  --color-accent-plum: #6c2d5c;
+  --color-accent-emerald: #266b4e;
+
   --font-display: "Playfair Display", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 }
@@ -82,6 +89,47 @@
 
 .text-balance {
   text-wrap: balance;
+}
+
+/* Editorial Luxury Color Washes & Visual Effects */
+.aurora-hero-bg {
+  background-image:
+    radial-gradient(62% 58% at 14% 16%, rgba(255, 200, 212, 0.52) 0%, rgba(255, 200, 212, 0) 68%),
+    radial-gradient(50% 50% at 88% 18%, rgba(247, 214, 162, 0.42) 0%, rgba(247, 214, 162, 0) 65%),
+    radial-gradient(48% 52% at 76% 88%, rgba(181, 242, 175, 0.32) 0%, rgba(181, 242, 175, 0) 66%);
+}
+
+.aurora-atelier-dark {
+  background-color: #21151a;
+  background-image:
+    radial-gradient(58% 60% at 8% 12%, rgba(184, 59, 94, 0.38) 0%, rgba(184, 59, 94, 0) 68%),
+    radial-gradient(52% 55% at 92% 18%, rgba(201, 143, 70, 0.30) 0%, rgba(201, 143, 70, 0) 64%),
+    radial-gradient(56% 52% at 50% 96%, rgba(52, 106, 53, 0.28) 0%, rgba(52, 106, 53, 0) 70%);
+}
+
+.aurora-promo-surface {
+  background-image:
+    linear-gradient(125deg, rgba(255, 217, 221, 0.48) 0%, rgba(255, 248, 248, 0.96) 46%, rgba(249, 235, 214, 0.56) 100%);
+}
+
+.text-gradient-couture {
+  background: linear-gradient(110deg, #8a4853 0%, #b83b5e 42%, #c98f46 88%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes gentle-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+.animate-gentle-float {
+  animation: gentle-float 5.5s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
