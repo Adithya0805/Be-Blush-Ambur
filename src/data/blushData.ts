@@ -1,4 +1,4 @@
-export type AppRoute = 'home' | 'gallery' | 'slots' | 'admin';
+export type AppRoute = 'onboarding' | 'review' | 'home' | 'gallery' | 'slots' | 'admin';
 export type OfferingTab = 'salon' | 'academy';
 export type GalleryCategory = 'all' | 'bridal' | 'reception' | 'academy' | 'skinhair';
 

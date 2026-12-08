@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
 import {
   ArrowRight,
   GraduationCap,
@@ -17,27 +16,25 @@ import {
   Send,
   MessageCircle,
   Images,
-  Wand2,
+  ListChecks,
 } from 'lucide-react';
 import {
   ACADEMY_COURSES,
   HERO_IMAGE,
   INQUIRY_OPTIONS,
   OfferingTab,
-  SALON_SERVICES,
   TESTIMONIALS,
 } from '../data/blushData';
 import { ResilientImage } from './ResilientImage';
 import { StudioMapCard } from './StudioMapCard';
-import { AiBridalStylist } from './AiBridalStylist';
-import { TransformationShowcase } from './TransformationShowcase';
-import { PackageEstimator } from './PackageEstimator';
+import { SalonRateCard, SelectedMenuPayload } from './SalonRateCard';
 
 interface HomePageProps {
   activeTab: OfferingTab;
   onTabChange: (tab: OfferingTab) => void;
   onOpenGallery: () => void;
   onOpenBooking: (preselectedService?: string) => void;
+  onBookSelectedServices: (payload: SelectedMenuPayload) => void;
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
@@ -45,6 +42,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onTabChange,
   onOpenGallery,
   onOpenBooking,
+  onBookSelectedServices,
 }) => {
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -58,6 +56,11 @@ export const HomePage: React.FC<HomePageProps> = ({
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+  };
+
+  const handleOpenRateCard = () => {
+    onTabChange('salon');
+    setTimeout(() => scrollToSection('offerings'), 50);
   };
 
   const handleExploreCourses = () => {
@@ -95,37 +98,32 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <div className="flex flex-col w-full">
-      {/* SPLIT HERO SECTION WITH EDITORIAL AURORA WASH */}
-      <section className="relative w-full aurora-hero-bg overflow-hidden border-b border-outline-variant/20">
+      {/* WARM SOUTH INDIAN BRIDAL GOLD & BLUSH HERO */}
+      <section className="relative w-full bridal-hero-wash overflow-hidden border-b border-outline-variant/25">
         <div className="max-w-[1440px] mx-auto px-5 lg:px-12 pt-10 pb-16 lg:pt-14 lg:pb-20">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
             {/* Left Column: Editorial Headline & Actions */}
-            <motion.div
-              initial={{ opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-7 flex flex-col items-start"
-            >
-              <p className="text-xs uppercase tracking-[0.16em] text-accent-berry font-semibold mb-4">
-                Beauty Salon · AI Bridal Studio · Academy · Krishnapuram, Ambur
+            <div className="lg:col-span-7 flex flex-col items-start">
+              <p className="text-xs uppercase tracking-[0.15em] text-tertiary font-semibold mb-4">
+                B Blush Beauty Salon &amp; Academy · Krishnapuram, Ambur
               </p>
 
-              <h1 className="font-serif-display text-[clamp(2.25rem,4.1vw,3.6rem)] leading-[1.1] tracking-tight font-semibold text-on-surface text-balance mb-5 max-w-2xl">
-                Luxury Bridal Artistry &amp; Professional Beauty Academy in{' '}
-                <span className="italic text-gradient-couture">Ambur</span>
+              <h1 className="font-serif-display text-[clamp(2.25rem,4vw,3.5rem)] leading-[1.12] tracking-tight font-semibold text-on-surface text-balance mb-5 max-w-2xl">
+                Bridal Artistry, Salon Care &amp; Beauty Academy in{' '}
+                <span className="italic text-bridal-gold">Ambur</span>
               </h1>
 
               <p className="text-base md:text-lg text-on-surface-variant leading-relaxed mb-8 max-w-xl">
-                Backed by 17+ years of mentor expertise in bespoke bridal makeup, AI-personalized
-                color matching, Korean HydraFacial glow rituals, and certified cosmetology career
-                pathways.
+                Trusted by Ambur brides and families for 17+ years. Transparent salon pricing from
+                daily threading and facials to South Indian bridal airbrush makeup, saree draping,
+                and certified academy diplomas.
               </p>
 
               <div className="flex flex-wrap items-center gap-3.5 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => onOpenBooking('hd-bridal')}
-                  className="px-7 py-3.5 bg-gradient-to-r from-primary via-accent-berry to-primary text-on-primary text-sm font-semibold rounded-full shadow-[0_10px_26px_rgba(184,59,94,0.3)] hover:brightness-105 transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                  className="px-7 py-3.5 bg-primary hover:bg-primary-container text-on-primary text-sm font-semibold rounded-full shadow-[0_8px_22px_rgba(138,59,75,0.26)] transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
                 >
                   <span>Book Live Slot</span>
                   <ArrowRight className="w-4 h-4" />
@@ -133,36 +131,36 @@ export const HomePage: React.FC<HomePageProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => scrollToSection('ai-stylist')}
-                  className="px-6 py-3.5 bg-surface-container-lowest/90 border border-accent-gold/50 text-on-surface text-sm font-semibold rounded-full hover:bg-accent-gold-soft/75 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-sm cursor-pointer"
+                  onClick={handleOpenRateCard}
+                  className="px-6 py-3.5 bg-surface-container-lowest border border-tertiary/40 text-on-surface text-sm font-semibold rounded-full hover:bg-tertiary-fixed/65 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
                 >
-                  <Wand2 className="w-4 h-4 text-accent-gold" />
-                  <span>Try AI Bridal Stylist</span>
+                  <ListChecks className="w-4 h-4 text-tertiary" />
+                  <span>View Rate Card</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleExploreCourses}
-                  className="px-5 py-3.5 text-secondary text-sm font-semibold rounded-full hover:bg-secondary-container/40 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  className="px-5 py-3.5 text-secondary text-sm font-semibold rounded-full hover:bg-secondary-container/45 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   <GraduationCap className="w-4 h-4" />
-                  <span>Explore Academy</span>
+                  <span>Academy</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={onOpenGallery}
-                  className="px-4 py-3.5 text-sm font-semibold text-primary hover:text-accent-berry transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  className="px-4 py-3.5 text-sm font-semibold text-primary hover:text-on-surface transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   <Images className="w-4 h-4" />
                   <span>Lookbook</span>
                 </button>
               </div>
 
-              {/* Trust Stats Strip */}
-              <div className="grid grid-cols-3 gap-4 sm:gap-6 mt-11 w-full max-w-lg bg-surface-container-lowest/85 backdrop-blur-md border border-outline-variant/30 p-5 rounded-2xl shadow-[0_10px_28px_rgba(138,72,83,0.06)]">
+              {/* Local Trust Stats Strip */}
+              <div className="grid grid-cols-3 gap-4 sm:gap-6 mt-11 w-full max-w-lg bg-surface-container-lowest/90 border border-outline-variant/35 p-5 rounded-2xl">
                 <div>
-                  <div className="font-serif-display text-xl sm:text-2xl font-bold text-accent-berry tabular-nums">
+                  <div className="font-serif-display text-xl sm:text-2xl font-bold text-primary tabular-nums">
                     1,800+
                   </div>
                   <div className="text-[11px] text-on-surface-variant uppercase tracking-wider mt-0.5">
@@ -170,11 +168,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </div>
                 </div>
                 <div>
-                  <div className="font-serif-display text-xl sm:text-2xl font-bold text-accent-gold tabular-nums">
-                    450+
+                  <div className="font-serif-display text-xl sm:text-2xl font-bold text-tertiary tabular-nums">
+                    115
                   </div>
                   <div className="text-[11px] text-on-surface-variant uppercase tracking-wider mt-0.5">
-                    Graduates
+                    Salon Services
                   </div>
                 </div>
                 <div>
@@ -182,39 +180,27 @@ export const HomePage: React.FC<HomePageProps> = ({
                     17+ Yrs
                   </div>
                   <div className="text-[11px] text-on-surface-variant uppercase tracking-wider mt-0.5">
-                    Excellence
+                    In Ambur
                   </div>
                 </div>
               </div>
-            </motion.div>
+            </div>
 
-            {/* Right Column: Editorial Arched Portrait & Floating Rating Badge */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.97 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.6, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-5 relative flex justify-center mt-4 lg:mt-0"
-            >
-              {/* Soft Luminous Color Frame Halo */}
-              <div
-                aria-hidden="true"
-                className="absolute -inset-3 rounded-t-[15rem] rounded-b-3xl bg-gradient-to-tr from-[#b83b5e]/20 via-[#f3c98b]/25 to-[#b5f2af]/25 blur-2xl pointer-events-none"
-              />
-
-              <div className="relative w-full max-w-[410px] aspect-[4/5] rounded-t-[14rem] rounded-b-2xl overflow-hidden shadow-[0_22px_50px_rgba(138,72,83,0.18)] bg-gradient-to-b from-[#f9ebd6] via-surface-container-lowest to-[#ffd9dd] p-2.5 border border-white/80">
+            {/* Right Column: Editorial Arched Bridal Portrait & Local Rating Card */}
+            <div className="lg:col-span-5 relative flex justify-center mt-4 lg:mt-0">
+              <div className="relative w-full max-w-[400px] aspect-[4/5] rounded-t-[14rem] rounded-b-2xl overflow-hidden shadow-[0_18px_42px_rgba(138,59,75,0.14)] bg-gradient-to-b from-tertiary-fixed via-surface-container-lowest to-primary-fixed p-2 border border-tertiary/25">
                 <div className="w-full h-full rounded-t-[13.5rem] rounded-b-xl overflow-hidden relative">
                   <ResilientImage
                     src={HERO_IMAGE.src}
                     alt={HERO_IMAGE.alt}
                     fallbackTitle="BE BLUSH Bridal Couture"
-                    className="w-full h-full object-cover object-center transition-transform duration-700 hover:scale-105"
+                    className="w-full h-full object-cover object-center transition-transform duration-500 hover:scale-105"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-on-surface/40 via-transparent to-transparent pointer-events-none" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-on-surface/35 via-transparent to-transparent pointer-events-none" />
                 </div>
               </div>
 
-              {/* Floating Rating Badge */}
-              <div className="animate-gentle-float absolute -bottom-3 sm:bottom-6 left-2 sm:-left-4 bg-surface-container-lowest/95 backdrop-blur-md px-4 py-2.5 rounded-2xl shadow-[0_12px_30px_rgba(0,0,0,0.1)] border border-outline-variant/30 flex items-center gap-3 z-20">
+              <div className="absolute -bottom-3 sm:bottom-6 left-2 sm:-left-4 bg-surface-container-lowest/95 backdrop-blur-md px-4 py-2.5 rounded-2xl shadow-[0_10px_28px_rgba(31,24,25,0.08)] border border-outline-variant/35 flex items-center gap-3 z-20">
                 <div className="w-9 h-9 rounded-full bg-secondary-container flex items-center justify-center shrink-0">
                   <Star className="w-4 h-4 fill-secondary text-secondary" />
                 </div>
@@ -230,43 +216,34 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </span>
                 </div>
               </div>
-            </motion.div>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* AI BRIDAL LOOK & COLOR-MATCH STUDIO */}
-      <AiBridalStylist onBookPackage={onOpenBooking} />
-
-      {/* INTERACTIVE SIGNATURE COLOR STORIES & STUDIO VISUAL LAB */}
-      <TransformationShowcase
-        onOpenGallery={onOpenGallery}
-        onOpenBooking={onOpenBooking}
-      />
-
-      {/* DUAL-TAB SERVICES & ACADEMY SECTION */}
+      {/* COMPLETE SALON RATE CARD & ACADEMY COURSES SECTION */}
       <section
         id="offerings"
-        className="w-full py-16 lg:py-20 bg-surface-container-low/80 border-y border-outline-variant/20 scroll-mt-20"
+        className="w-full py-16 lg:py-20 bg-surface-container-low/75 border-b border-outline-variant/25 scroll-mt-20"
       >
         <div className="max-w-[1440px] mx-auto px-5 lg:px-12">
-          <div className="max-w-3xl mx-auto text-center mb-12">
-            <span className="text-xs uppercase tracking-[0.14em] text-primary font-semibold">
-              Curated Portfolios
+          <div className="max-w-3xl mx-auto text-center mb-10">
+            <span className="text-xs uppercase tracking-[0.15em] text-tertiary font-semibold">
+              Transparent Local Pricing
             </span>
             <h2 className="font-serif-display text-3xl lg:text-4xl font-semibold text-on-surface mt-2 mb-3 text-balance">
-              Artistry &amp; Professional Education
+              Salon Service Menu &amp; Academy Courses
             </h2>
             <p className="text-sm md:text-base text-on-surface-variant max-w-xl mx-auto leading-relaxed">
-              Switch between our bespoke in-salon bridal and skincare therapies, or explore
-              industry-certified curriculum designed to launch independent beauty careers.
+              Explore all 8 salon categories with exact Ambur rates—add services to build your
+              appointment list, or switch to our certified beauty academy courses.
             </p>
 
-            {/* Segmented Tab Controls */}
+            {/* Primary Dual-Tab Control */}
             <div
               className="inline-flex p-1.5 bg-surface-container-highest rounded-full mt-7"
               role="tablist"
-              aria-label="Service and academy offerings"
+              aria-label="Salon menu and academy courses"
             >
               <button
                 type="button"
@@ -300,73 +277,13 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
 
           {activeTab === 'salon' ? (
-            <div
-              role="tabpanel"
-              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"
-            >
-              {SALON_SERVICES.map((service) => (
-                <article
-                  key={service.id}
-                  className="bg-surface-container-lowest rounded-2xl overflow-hidden border border-outline-variant/30 flex flex-col group hover:-translate-y-1 transition-transform duration-200"
-                >
-                  <div className="aspect-[4/3] relative overflow-hidden bg-surface-container">
-                    <ResilientImage
-                      src={service.image}
-                      alt={service.imageAlt}
-                      fallbackTitle={service.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-on-surface/65 via-transparent to-transparent pointer-events-none" />
-                    <span className="absolute bottom-3 left-3 text-xs font-medium text-surface tracking-wide">
-                      {service.tag} · {service.duration}
-                    </span>
-                  </div>
-
-                  <div className="p-5 flex flex-col flex-1">
-                    <div className="flex items-baseline justify-between gap-2 mb-2">
-                      <h3 className="font-serif-display text-lg font-semibold text-on-surface">
-                        {service.title}
-                      </h3>
-                      <span className="text-sm font-bold text-primary whitespace-nowrap tabular-nums">
-                        {service.priceLabel}
-                      </span>
-                    </div>
-
-                    <p className="text-sm text-on-surface-variant leading-relaxed mb-5 flex-1">
-                      {service.description}
-                    </p>
-
-                    <div className="flex items-center gap-2 pt-3 border-t border-outline-variant/25">
-                      <button
-                        type="button"
-                        onClick={() => onOpenBooking(service.inquiryValue)}
-                        className="flex-1 py-2.5 px-3 bg-primary text-on-primary text-xs font-semibold rounded-full hover:bg-primary-container transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        Book Session
-                      </button>
-                      <a
-                        href={`https://wa.me/918825438080?text=${encodeURIComponent(
-                          service.whatsappText
-                        )}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`Enquire on WhatsApp about ${service.title}`}
-                        className="py-2.5 px-3.5 bg-surface-container-low hover:bg-secondary-container/50 text-secondary text-xs font-semibold rounded-full inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        <span>WhatsApp</span>
-                      </a>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
+            <SalonRateCard onBookSelectedServices={onBookSelectedServices} />
           ) : (
             <div role="tabpanel" className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {ACADEMY_COURSES.map((course) => (
                 <article
                   key={course.id}
-                  className="bg-surface-container-lowest rounded-2xl border border-outline-variant/30 flex flex-col p-6 hover:-translate-y-1 transition-transform duration-200"
+                  className="bg-surface-container-lowest rounded-2xl border border-outline-variant/35 flex flex-col p-6 hover:-translate-y-1 transition-transform duration-200"
                 >
                   <div className="flex items-center justify-between text-xs mb-3">
                     <span className="font-semibold uppercase tracking-wider text-secondary">
@@ -421,13 +338,10 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* BRIDAL BUNDLE & 0% ACADEMY EMI ESTIMATOR */}
-      <PackageEstimator onBookSlot={onOpenBooking} />
-
-      {/* FEATURE HIGHLIGHTS / WHY CHOOSE US STRIP */}
+      {/* WHY AMBUR CHOOSES BE BLUSH */}
       <section className="w-full max-w-[1440px] mx-auto px-5 lg:px-12 py-16 lg:py-20">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="bg-surface-container-low p-6 rounded-2xl border border-outline-variant/25">
+          <div className="bg-surface-container-low p-6 rounded-2xl border border-outline-variant/30">
             <div className="w-11 h-11 rounded-xl bg-primary-fixed flex items-center justify-center mb-4 text-primary">
               <Award className="w-5 h-5" />
             </div>
@@ -440,7 +354,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </p>
           </div>
 
-          <div className="bg-surface-container-low p-6 rounded-2xl border border-outline-variant/25">
+          <div className="bg-surface-container-low p-6 rounded-2xl border border-outline-variant/30">
             <div className="w-11 h-11 rounded-xl bg-secondary-container flex items-center justify-center mb-4 text-secondary">
               <Handshake className="w-5 h-5" />
             </div>
@@ -453,7 +367,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </p>
           </div>
 
-          <div className="bg-surface-container-low p-6 rounded-2xl border border-outline-variant/25">
+          <div className="bg-surface-container-low p-6 rounded-2xl border border-outline-variant/30">
             <div className="w-11 h-11 rounded-xl bg-tertiary-fixed flex items-center justify-center mb-4 text-tertiary">
               <BadgeCheck className="w-5 h-5" />
             </div>
@@ -466,7 +380,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </p>
           </div>
 
-          <div className="bg-surface-container-low p-6 rounded-2xl border border-outline-variant/25">
+          <div className="bg-surface-container-low p-6 rounded-2xl border border-outline-variant/30">
             <div className="w-11 h-11 rounded-xl bg-secondary-fixed flex items-center justify-center mb-4 text-on-secondary-fixed-variant">
               <CreditCard className="w-5 h-5" />
             </div>
@@ -482,7 +396,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* TESTIMONIALS SECTION */}
-      <section className="w-full py-16 lg:py-20 bg-surface-container-low/60 border-y border-outline-variant/20">
+      <section className="w-full py-16 lg:py-20 bg-surface-container-low/60 border-y border-outline-variant/25">
         <div className="max-w-[1440px] mx-auto px-5 lg:px-12">
           <div className="max-w-2xl mb-10">
             <span className="text-xs uppercase tracking-[0.14em] text-secondary font-semibold">
@@ -508,15 +422,15 @@ export const HomePage: React.FC<HomePageProps> = ({
               return (
                 <article
                   key={item.id}
-                  className="bg-surface-container-lowest p-6 md:p-7 rounded-2xl border border-outline-variant/30 flex flex-col justify-between"
+                  className="bg-surface-container-lowest p-6 md:p-7 rounded-2xl border border-outline-variant/35 flex flex-col justify-between"
                 >
                   <div>
                     <div
-                      className="flex items-center gap-1 text-primary mb-4"
+                      className="flex items-center gap-1 text-tertiary mb-4"
                       aria-label="5 out of 5 stars"
                     >
                       {Array.from({ length: 5 }).map((_, idx) => (
-                        <Star key={idx} className="w-4 h-4 fill-primary text-primary" />
+                        <Star key={idx} className="w-4 h-4 fill-tertiary text-tertiary" />
                       ))}
                     </div>
                     <p className="text-base text-on-surface italic leading-relaxed mb-6">
@@ -554,15 +468,15 @@ export const HomePage: React.FC<HomePageProps> = ({
               Connect With Us
             </span>
             <h2 className="font-serif-display text-3xl lg:text-4xl font-semibold text-on-surface mt-2 mb-4 text-balance">
-              Visit the Atelier in Ambur
+              Visit the Salon in Ambur
             </h2>
             <p className="text-sm md:text-base text-on-surface-variant leading-relaxed mb-7">
-              Whether planning your wedding timeline or taking the first step toward a beauty
-              certification, our senior artists are ready to consult with you.
+              Whether planning your wedding timeline, booking a weekend facial, or joining a beauty
+              diploma batch, our senior team is ready to welcome you.
             </p>
 
             <div className="flex flex-col gap-3.5 mb-7">
-              <div className="flex items-start gap-3.5 p-4 rounded-xl bg-surface-container-low border border-outline-variant/25">
+              <div className="flex items-start gap-3.5 p-4 rounded-xl bg-surface-container-low border border-outline-variant/30">
                 <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
                   <MapPin className="w-5 h-5 text-primary" />
                 </div>
@@ -576,7 +490,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-start gap-3.5 p-4 rounded-xl bg-surface-container-low border border-outline-variant/25">
+              <div className="flex items-start gap-3.5 p-4 rounded-xl bg-surface-container-low border border-outline-variant/30">
                 <div className="w-10 h-10 rounded-full bg-secondary-container flex items-center justify-center shrink-0">
                   <Clock className="w-5 h-5 text-secondary" />
                 </div>
@@ -588,9 +502,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-start gap-3.5 p-4 rounded-xl bg-surface-container-low border border-outline-variant/25">
-                <div className="w-10 h-10 rounded-full bg-primary-fixed flex items-center justify-center shrink-0">
-                  <Phone className="w-5 h-5 text-primary" />
+              <div className="flex items-start gap-3.5 p-4 rounded-xl bg-surface-container-low border border-outline-variant/30">
+                <div className="w-10 h-10 rounded-full bg-tertiary-fixed flex items-center justify-center shrink-0">
+                  <Phone className="w-5 h-5 text-tertiary" />
                 </div>
                 <div>
                   <span className="text-sm font-semibold text-on-surface block">
@@ -629,7 +543,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="lg:col-span-7 flex flex-col gap-6">
             <StudioMapCard />
 
-            <div className="bg-surface-container-low p-6 md:p-8 rounded-2xl border border-outline-variant/30">
+            <div className="bg-surface-container-low p-6 md:p-8 rounded-2xl border border-outline-variant/35">
               <h3 className="font-serif-display text-2xl font-semibold text-on-surface mb-1">
                 Send Inquiry
               </h3>
@@ -740,7 +654,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </button>
                   <button
                     type="submit"
-                    className="px-6 py-2.5 bg-primary hover:bg-primary-container text-on-primary text-sm font-semibold rounded-full shadow-[0_4px_14px_rgba(138,72,83,0.28)] transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                    className="px-6 py-2.5 bg-primary hover:bg-primary-container text-on-primary text-sm font-semibold rounded-full shadow-[0_4px_14px_rgba(138,59,75,0.25)] transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
                   >
                     <span>Submit Inquiry</span>
                     <Send className="w-4 h-4" />

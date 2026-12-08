@@ -31,6 +31,7 @@ import {
 
 interface LiveSlotsPageProps {
   preselectedServiceId?: string;
+  preselectedNotes?: string;
   onOpenAdmin: () => void;
 }
 
@@ -66,6 +67,7 @@ const UNIQUE_BOOKABLE_OPTIONS: BookableOption[] = BOOKABLE_OPTIONS.filter(
 
 export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
   preselectedServiceId,
+  preselectedNotes,
   onOpenAdmin,
 }) => {
   const todayStr = getTodayDateString();
@@ -82,7 +84,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
   );
   const [customerName, setCustomerName] = useState<string>('');
   const [customerPhone, setCustomerPhone] = useState<string>('');
-  const [notes, setNotes] = useState<string>('');
+  const [notes, setNotes] = useState<string>(preselectedNotes || '');
 
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string>('');
@@ -96,6 +98,12 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
       setServiceId(preselectedServiceId);
     }
   }, [preselectedServiceId]);
+
+  useEffect(() => {
+    if (preselectedNotes !== undefined) {
+      setNotes(preselectedNotes);
+    }
+  }, [preselectedNotes]);
 
   useEffect(() => {
     setLoadingSlots(true);
