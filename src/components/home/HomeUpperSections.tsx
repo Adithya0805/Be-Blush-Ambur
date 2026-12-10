@@ -1,0 +1,534 @@
+import React, { useRef, useState } from 'react';
+import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react';
+import { ArrowDown, ArrowRight, Minus, Plus } from 'lucide-react';
+import type { AppRoute } from '../../data/blushData';
+import { HOME_IMAGES, type ReineHomeCopy } from '../../data/reineHomeData';
+import { ResilientImage } from '../ResilientImage';
+import {
+  EditorialImageReveal,
+  EditorialReveal,
+  GoldHairlineRule,
+  LUXURY_EASE,
+  ParallaxMediaFrame,
+  StaggerGroup,
+  StaggerItem,
+} from '../EditorialMotion';
+import { EditorialRitualIcon } from './EditorialRitualIcons';
+
+interface HomeUpperSectionsProps {
+  content: ReineHomeCopy;
+  onNavigate: (route: AppRoute) => void;
+  onOpenBooking: (preselectedService?: string) => void;
+}
+
+export const HomeUpperSections: React.FC<HomeUpperSectionsProps> = ({
+  content,
+  onNavigate,
+  onOpenBooking,
+}) => {
+  const [openAccordionId, setOpenAccordionId] = useState<string>(
+    content.accordionSplit.items[0]?.id ?? 'artists'
+  );
+
+  // Hero background scroll parallax
+  const heroRef = useRef<HTMLElement>(null);
+  const { scrollYProgress: heroScroll } = useScroll({
+    target: heroRef,
+    offset: ['start start', 'end start'],
+  });
+  const heroImageY = useTransform(heroScroll, [0, 1], ['0%', '14%']);
+  const heroImageScale = useTransform(heroScroll, [0, 1], [1.02, 1.1]);
+  const heroContentOpacity = useTransform(heroScroll, [0, 0.8], [1, 0.2]);
+
+  return (
+    <>
+      {/* =====================================================================
+       * 1. FULL-BLEED EDITORIAL HERO (REINE PAGE 1 — TAMIL NADU LUXURY EDITION)
+       * ===================================================================== */}
+      <section
+        ref={heroRef}
+        className="relative w-full min-h-[86vh] sm:min-h-[92vh] lg:min-h-[96vh] flex items-center justify-center overflow-hidden bg-[#002823] text-white"
+      >
+        {/* Parallax Full-Bleed Photography Layer */}
+        <motion.div
+          style={{ y: heroImageY, scale: heroImageScale }}
+          className="absolute inset-0 will-change-transform"
+        >
+          <ResilientImage
+            src={HOME_IMAGES.heroBackdrop}
+            alt="BE BLUSH South Indian luxury bridal makeup portrait in Ambur"
+            fallbackTitle="BE BLUSH Luxury Studio"
+            className="w-full h-full object-cover object-[center_22%] sm:object-center"
+          />
+        </motion.div>
+
+        {/* Measured Deep Emerald-Charcoal Editorial Scrim for Crisp WCAG AA Contrast */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-[#001d19]/75 via-[#002823]/48 to-[#001b17]/82 pointer-events-none"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 42%, rgba(214,173,69,0.14) 0%, rgba(0,36,32,0) 58%)',
+          }}
+        />
+
+        {/* Centered Editorial Hero Copy */}
+        <motion.div
+          style={{ opacity: heroContentOpacity }}
+          className="relative z-10 w-full max-w-[1160px] mx-auto px-5 sm:px-8 pt-24 pb-20 sm:pt-28 sm:pb-24 text-center flex flex-col items-center"
+        >
+          <motion.p
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, ease: LUXURY_EASE }}
+            className="text-[11px] sm:text-xs tracking-[0.24em] uppercase text-[#e6c770] font-medium mb-4 sm:mb-6"
+          >
+            {content.hero.kicker}
+          </motion.p>
+
+          <motion.div
+            initial={{ scaleX: 0, opacity: 0 }}
+            animate={{ scaleX: 1, opacity: 1 }}
+            transition={{ duration: 0.7, delay: 0.08, ease: LUXURY_EASE }}
+            className="w-16 h-px bg-[#d6ad45]/80 mb-5 sm:mb-7"
+          />
+
+          <motion.h1
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.72, delay: 0.12, ease: LUXURY_EASE }}
+            className="font-editorial text-[clamp(2.55rem,7.2vw,5.4rem)] leading-[1.03] tracking-[0.02em] font-medium text-white text-balance max-w-4xl mb-5 sm:mb-6"
+          >
+            <span className="block">{content.hero.headlineLine1}</span>
+            <span className="block italic text-[#f7ecd0] font-normal">
+              {content.hero.headlineLine2}
+            </span>
+          </motion.h1>
+
+          <motion.p
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.65, delay: 0.2, ease: LUXURY_EASE }}
+            className="text-sm sm:text-base lg:text-[17px] text-[#f8f5ec]/88 leading-relaxed max-w-2xl mb-8 sm:mb-10"
+          >
+            {content.hero.subtitle}
+          </motion.p>
+
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.28, ease: LUXURY_EASE }}
+            className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 sm:gap-4 w-full sm:w-auto"
+          >
+            <motion.button
+              type="button"
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.98 }}
+              transition={{ duration: 0.18, ease: LUXURY_EASE }}
+              onClick={() => onOpenBooking('hd-bridal')}
+              className="editorial-btn-outline-light min-h-[50px] px-9 py-3.5 text-xs sm:text-[13px] font-semibold uppercase tracking-[0.18em] inline-flex items-center justify-center gap-2.5 whitespace-nowrap cursor-pointer"
+            >
+              <span>{content.hero.primaryCta}</span>
+              <ArrowRight className="w-4 h-4" />
+            </motion.button>
+
+            <motion.button
+              type="button"
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.98 }}
+              transition={{ duration: 0.18, ease: LUXURY_EASE }}
+              onClick={() => onNavigate('services')}
+              className="min-h-[50px] px-7 py-3.5 text-xs sm:text-[13px] font-medium uppercase tracking-[0.16em] text-[#f8f5ec]/90 hover:text-[#d6ad45] border border-transparent hover:border-[#d6ad45]/45 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+            >
+              <span>{content.hero.secondaryCta}</span>
+            </motion.button>
+          </motion.div>
+        </motion.div>
+
+        {/* Quiet Editorial Scroll Indicator */}
+        <motion.a
+          href="#mind-body-radiance"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.8, delay: 0.65 }}
+          className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 hidden sm:flex flex-col items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] text-[#f8f5ec]/70 hover:text-[#d6ad45] transition-colors"
+        >
+          <span>{content.hero.scrollLabel}</span>
+          <motion.span
+            animate={{ y: [0, 5, 0] }}
+            transition={{ duration: 2.1, repeat: Infinity, ease: 'easeInOut' }}
+          >
+            <ArrowDown className="w-3.5 h-3.5" />
+          </motion.span>
+        </motion.a>
+      </section>
+
+      {/* =====================================================================
+       * 2. ASYMMETRIC SPLIT ABOUT ("MIND, BODY & RADIANCE" — REINE PAGE 1)
+       * ===================================================================== */}
+      <section
+        id="mind-body-radiance"
+        className="w-full porcelain-canvas py-20 sm:py-24 lg:py-32"
+      >
+        <div className="max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+            <EditorialReveal className="lg:col-span-6 lg:pr-6">
+              <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-4">
+                {content.aboutSplit.kicker}
+              </p>
+              <h2 className="font-editorial text-[clamp(2rem,4vw,3.15rem)] leading-[1.12] font-medium text-on-surface text-balance mb-5">
+                {content.aboutSplit.title}
+              </h2>
+              <GoldHairlineRule className="w-20 mb-6" />
+              <p className="text-[15px] sm:text-base text-on-surface-variant leading-[1.8] mb-9 max-w-xl">
+                {content.aboutSplit.body}
+              </p>
+              <motion.button
+                type="button"
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.98 }}
+                transition={{ duration: 0.18, ease: LUXURY_EASE }}
+                onClick={() => onNavigate('about')}
+                className="editorial-btn-outline min-h-[48px] px-8 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2.5 whitespace-nowrap cursor-pointer"
+              >
+                <span>{content.aboutSplit.cta}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </motion.button>
+            </EditorialReveal>
+
+            <div className="lg:col-span-6">
+              <ParallaxMediaFrame offset={14}>
+                <EditorialImageReveal className="relative aspect-[4/5] sm:aspect-[5/6] max-w-[490px] mx-auto lg:ml-auto overflow-hidden bg-surface-container shadow-[0_28px_60px_-30px_rgba(0,40,35,0.28)]">
+                  <ResilientImage
+                    src={HOME_IMAGES.bridalGold}
+                    alt="Traditional Tamil Nadu silk saree bride at BE BLUSH Ambur"
+                    fallbackTitle="BE BLUSH Bridal Craft"
+                    className="w-full h-full object-cover object-top transition-transform duration-700 ease-out hover:scale-[1.03]"
+                  />
+                </EditorialImageReveal>
+              </ParallaxMediaFrame>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+       * 3. 4-ICON EDITORIAL RITUAL STRIP ("YOUR SANCTUARY OF BEAUTY" — PAGE 1–2)
+       * ===================================================================== */}
+      <section className="w-full porcelain-canvas pb-20 sm:pb-28 lg:pb-32 border-b border-outline-variant/45">
+        <div className="max-w-[1160px] mx-auto px-5 sm:px-8 lg:px-10">
+          <EditorialReveal className="text-center max-w-2xl mx-auto mb-14 sm:mb-16">
+            <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-3">
+              {content.rituals.kicker}
+            </p>
+            <h2 className="font-editorial text-[clamp(2rem,4.2vw,3.2rem)] leading-[1.12] font-medium text-on-surface text-balance mb-4">
+              {content.rituals.title}
+            </h2>
+            <p className="text-sm sm:text-[15px] text-on-surface-variant leading-relaxed">
+              {content.rituals.subtitle}
+            </p>
+          </EditorialReveal>
+
+          <StaggerGroup
+            staggerDelay={0.075}
+            className="grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8 lg:gap-10"
+          >
+            {content.rituals.items.map((pillar) => (
+              <StaggerItem key={pillar.id}>
+                <motion.button
+                  type="button"
+                  whileHover={{ y: -5 }}
+                  whileTap={{ scale: 0.98 }}
+                  transition={{ duration: 0.22, ease: LUXURY_EASE }}
+                  onClick={() => onNavigate(pillar.targetRoute)}
+                  className="group w-full flex flex-col items-center text-center py-7 px-4 border border-transparent hover:border-outline-variant/70 hover:bg-white/80 transition-all duration-300 cursor-pointer"
+                >
+                  <span className="text-primary group-hover:text-tertiary transition-colors duration-300 mb-5">
+                    <EditorialRitualIcon kind={pillar.id} className="w-14 h-14 sm:w-16 sm:h-16" />
+                  </span>
+                  <h3 className="font-editorial text-xl sm:text-[1.4rem] font-semibold text-on-surface group-hover:text-primary transition-colors mb-1.5">
+                    {pillar.title}
+                  </h3>
+                  <p className="text-xs sm:text-[13px] text-on-surface-variant leading-snug">
+                    {pillar.subtitle}
+                  </p>
+                  <span
+                    aria-hidden="true"
+                    className="mt-4 w-8 h-px bg-[#d6ad45] scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
+                  />
+                </motion.button>
+              </StaggerItem>
+            ))}
+          </StaggerGroup>
+        </div>
+      </section>
+
+      {/* =====================================================================
+       * 4. OVERLAPPING WHITE FLOATING CARD + ACCORDION ("NATURALLY YOU" — PAGE 2)
+       * ===================================================================== */}
+      <section className="w-full porcelain-canvas py-20 sm:py-24 lg:py-32">
+        <div className="max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10">
+          <div className="relative grid grid-cols-1 lg:grid-cols-12 items-center">
+            {/* Protruding Left Portrait */}
+            <div className="lg:col-span-5 relative z-10 lg:-mr-12">
+              <ParallaxMediaFrame offset={12}>
+                <EditorialImageReveal className="aspect-[4/5] w-full overflow-hidden bg-surface-container shadow-[0_26px_55px_-28px_rgba(0,40,35,0.34)]">
+                  <ResilientImage
+                    src={HOME_IMAGES.hydraSpa}
+                    alt="Soothing Korean HydraFacial skin glow ritual at BE BLUSH Ambur"
+                    fallbackTitle="BE BLUSH Skin Therapy"
+                    className="w-full h-full object-cover transition-transform duration-700 ease-out hover:scale-[1.03]"
+                  />
+                </EditorialImageReveal>
+              </ParallaxMediaFrame>
+            </div>
+
+            {/* Pure White Elevated Editorial Panel */}
+            <EditorialReveal
+              delay={0.08}
+              className="lg:col-span-7 bg-white shadow-[0_24px_64px_-28px_rgba(0,40,35,0.16)] border border-outline-variant/35 px-6 py-10 sm:px-11 sm:py-14 lg:pl-20 lg:pr-14 lg:py-16 -mt-6 mx-3 sm:mx-6 lg:mt-0 lg:mx-0"
+            >
+              <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-3.5">
+                {content.accordionSplit.kicker}
+              </p>
+              <h2 className="font-editorial text-[clamp(1.85rem,3.6vw,2.75rem)] leading-[1.15] font-medium text-on-surface text-balance mb-7">
+                {content.accordionSplit.title}
+              </h2>
+
+              <div className="divide-y divide-outline-variant/55 border-t border-b border-outline-variant/55">
+                {content.accordionSplit.items.map((item) => {
+                  const isOpen = openAccordionId === item.id;
+                  return (
+                    <div key={item.id} className="py-4 sm:py-5">
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => setOpenAccordionId(isOpen ? '' : item.id)}
+                        className="w-full flex items-center justify-between gap-4 text-left cursor-pointer group"
+                      >
+                        <span className="font-editorial text-lg sm:text-[1.3rem] font-semibold text-on-surface group-hover:text-primary transition-colors">
+                          {item.title}
+                        </span>
+                        <span className="w-8 h-8 shrink-0 flex items-center justify-center text-primary/75 group-hover:text-tertiary transition-colors">
+                          {isOpen ? (
+                            <Minus className="w-4 h-4" />
+                          ) : (
+                            <Plus className="w-4 h-4" />
+                          )}
+                        </span>
+                      </button>
+
+                      <AnimatePresence initial={false}>
+                        {isOpen && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.3, ease: LUXURY_EASE }}
+                            className="overflow-hidden"
+                          >
+                            <p className="pt-3 pr-6 text-sm sm:text-[15px] text-on-surface-variant leading-relaxed">
+                              {item.body}
+                            </p>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  );
+                })}
+              </div>
+            </EditorialReveal>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+       * 5. TIME SCHEDULE / WORKING HOURS SPLIT TABLE (REINE PAGE 2)
+       * ===================================================================== */}
+      <section className="w-full porcelain-canvas py-16 sm:py-22 lg:py-26">
+        <div className="max-w-[1160px] mx-auto px-5 sm:px-8 lg:px-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+            <EditorialReveal className="lg:col-span-5">
+              <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-3.5">
+                {content.workingHours.kicker}
+              </p>
+              <h2 className="font-editorial text-[clamp(2rem,4vw,3.1rem)] leading-[1.12] font-medium text-on-surface mb-4">
+                {content.workingHours.title}
+              </h2>
+              <p className="text-sm sm:text-[15px] text-on-surface-variant leading-relaxed mb-6">
+                {content.workingHours.body}
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenBooking()}
+                className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary hover:text-tertiary transition-colors cursor-pointer group"
+              >
+                <span>{content.workingHours.bookHint}</span>
+                <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
+              </button>
+            </EditorialReveal>
+
+            <EditorialReveal delay={0.08} className="lg:col-span-7">
+              <div className="border-t border-outline-variant/60 divide-y divide-outline-variant/60">
+                {content.workingHours.rows.map((row) => (
+                  <div
+                    key={row.day}
+                    className="py-5 sm:py-6 flex items-center justify-between gap-4"
+                  >
+                    <span className="text-sm sm:text-[15px] font-medium text-on-surface">
+                      {row.day}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="hidden sm:block flex-1 border-b border-dotted border-outline-variant/80 mx-4"
+                    />
+                    <span className="text-sm sm:text-[15px] font-semibold text-primary tabular-nums text-right">
+                      {row.hours}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </EditorialReveal>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+       * 6. FULL-WIDTH PARALLAX EDITORIAL PHOTO BREAK (REINE PAGE 2–3)
+       * ===================================================================== */}
+      <section className="relative w-full h-[280px] sm:h-[380px] lg:h-[480px] overflow-hidden bg-[#002823]">
+        <ParallaxMediaFrame offset={34} className="w-full h-[124%] -mt-[6%]">
+          <ResilientImage
+            src={HOME_IMAGES.floralBun}
+            alt="BE BLUSH fresh floral bridal hair artistry in Ambur"
+            fallbackTitle="BE BLUSH Hair Artistry"
+            className="w-full h-full object-cover object-center"
+          />
+        </ParallaxMediaFrame>
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-[#001e1a]/25 via-transparent to-[#001e1a]/30 pointer-events-none"
+        />
+      </section>
+
+      {/* =====================================================================
+       * 7. FOCUS ON BEAUTY / 2-COLUMN DOTTED-LEADER SERVICE MENU (REINE PAGE 3)
+       * ===================================================================== */}
+      <section className="w-full porcelain-canvas py-20 sm:py-24 lg:py-32">
+        <div className="max-w-[1160px] mx-auto px-5 sm:px-8 lg:px-10">
+          <EditorialReveal className="text-center max-w-2xl mx-auto mb-14 sm:mb-16">
+            <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-3">
+              {content.menuLedger.kicker}
+            </p>
+            <h2 className="font-editorial text-[clamp(2rem,4.2vw,3.3rem)] leading-[1.1] font-medium text-on-surface text-balance mb-4">
+              {content.menuLedger.title}
+            </h2>
+            <p className="text-sm sm:text-[15px] text-on-surface-variant leading-relaxed">
+              {content.menuLedger.subtitle}
+            </p>
+          </EditorialReveal>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-14 gap-y-8 mb-14">
+            {[content.menuLedger.leftColumn, content.menuLedger.rightColumn].map(
+              (column, colIndex) => (
+                <StaggerGroup key={colIndex} staggerDelay={0.055} className="flex flex-col gap-6">
+                  {column.map((item) => (
+                    <StaggerItem key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => onOpenBooking(item.bookingServiceId)}
+                        className="group w-full text-left py-1.5 cursor-pointer"
+                      >
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="font-editorial text-xl sm:text-[1.35rem] font-semibold text-on-surface group-hover:text-primary transition-colors">
+                            {item.name}
+                          </span>
+                          <span aria-hidden="true" className="editorial-dotted-leader" />
+                          <span className="text-base sm:text-[17px] font-semibold text-primary tabular-nums shrink-0">
+                            {item.price}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between mt-1">
+                          <span className="text-xs text-on-surface-variant">
+                            {item.duration}
+                          </span>
+                          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary opacity-0 group-hover:opacity-100 transition-opacity duration-200 inline-flex items-center gap-1">
+                            <span>{content.menuLedger.bookItemLabel}</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </span>
+                        </div>
+                      </button>
+                    </StaggerItem>
+                  ))}
+                </StaggerGroup>
+              )
+            )}
+          </div>
+
+          <EditorialReveal className="flex justify-center">
+            <motion.button
+              type="button"
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.98 }}
+              transition={{ duration: 0.18, ease: LUXURY_EASE }}
+              onClick={() => onNavigate('services')}
+              className="editorial-btn-outline min-h-[50px] px-10 py-3.5 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2.5 whitespace-nowrap cursor-pointer"
+            >
+              <span>{content.menuLedger.cta}</span>
+              <ArrowRight className="w-4 h-4" />
+            </motion.button>
+          </EditorialReveal>
+        </div>
+      </section>
+
+      {/* =====================================================================
+       * 8. 50/50 SPLIT PEACEFUL SALON SANCTUARY CARD (REINE PAGE 3)
+       * ===================================================================== */}
+      <section className="w-full porcelain-canvas pb-20 sm:pb-24 lg:pb-28">
+        <div className="max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch bg-white shadow-[0_24px_60px_-28px_rgba(0,40,35,0.16)] border border-outline-variant/40 overflow-hidden">
+            <EditorialReveal className="lg:col-span-6 p-8 sm:p-12 lg:p-16 flex flex-col justify-center">
+              <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-4">
+                {content.peacefulSplit.kicker}
+              </p>
+              <h2 className="font-editorial text-[clamp(1.9rem,3.8vw,2.9rem)] leading-[1.12] font-medium text-on-surface text-balance mb-5">
+                {content.peacefulSplit.title}
+              </h2>
+              <p className="text-sm sm:text-[15px] text-on-surface-variant leading-[1.8] mb-9">
+                {content.peacefulSplit.body}
+              </p>
+              <div>
+                <motion.button
+                  type="button"
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.98 }}
+                  transition={{ duration: 0.18, ease: LUXURY_EASE }}
+                  onClick={() => onOpenBooking()}
+                  className="editorial-btn-solid min-h-[50px] px-8 py-3.5 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2.5 whitespace-nowrap cursor-pointer"
+                >
+                  <span>{content.peacefulSplit.cta}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </motion.button>
+              </div>
+            </EditorialReveal>
+
+            <div className="lg:col-span-6 relative min-h-[320px] sm:min-h-[420px] lg:min-h-full overflow-hidden bg-surface-container">
+              <EditorialImageReveal className="w-full h-full">
+                <ResilientImage
+                  src={HOME_IMAGES.pastelBridal}
+                  alt="Peaceful bridal makeover portrait at BE BLUSH Ambur"
+                  fallbackTitle="BE BLUSH Sanctuary"
+                  className="w-full h-full object-cover object-top transition-transform duration-700 ease-out hover:scale-[1.03]"
+                />
+              </EditorialImageReveal>
+            </div>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+};

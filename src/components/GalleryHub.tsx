@@ -4,7 +4,6 @@ import {
   Search,
   X,
   Heart,
-  ArrowLeft,
   ArrowRight,
   RotateCw,
   Phone,
@@ -14,9 +13,16 @@ import {
 import { GALLERY_ITEMS, GalleryCategory, GalleryLook } from '../data/blushData';
 import type { PortalLanguage } from '../onboarding/types';
 import { SITE_COPY } from '../data/siteI18n';
+import { HOME_IMAGES } from '../data/reineHomeData';
 import { ResilientImage } from './ResilientImage';
 import { EyeArtistryVisual } from './EyeArtistryVisual';
-import { LUXURY_EASE } from './EditorialMotion';
+import {
+  EditorialImageReveal,
+  EditorialReveal,
+  EditorialSubPageHero,
+  LUXURY_EASE,
+  LUXURY_SPRING,
+} from './EditorialMotion';
 
 interface GalleryHubProps {
   lang: PortalLanguage;
@@ -81,132 +87,151 @@ export const GalleryHub: React.FC<GalleryHubProps> = ({
   };
 
   return (
-    <div className="flex flex-col w-full bg-surface">
-      {/* Emerald Header Strip */}
-      <section className="w-full emerald-luxury-surface text-[#f8f5ec] py-12 lg:py-16 border-b border-[#d6ad45]/25">
-        <div className="max-w-[1440px] mx-auto px-5 lg:px-12">
-          {onBackHome && (
-            <button
-              type="button"
-              onClick={onBackHome}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#b7c7b5] hover:text-[#d6ad45] transition-colors mb-5 cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>{copy.homeSummary.backToHome}</span>
-            </button>
-          )}
-          <p className="text-xs uppercase tracking-[0.15em] text-[#d6ad45] font-semibold mb-2">
-            {copy.gallery.kicker}
-          </p>
-          <h1 className="font-serif-display text-[clamp(2rem,4vw,3.25rem)] leading-tight font-semibold text-white text-balance max-w-2xl">
-            {copy.gallery.title}
-          </h1>
-          <p className="text-sm sm:text-base text-[#f8f5ec]/85 mt-3 max-w-2xl leading-relaxed">
-            {copy.gallery.subtitle}
-          </p>
-          <p className="text-xs text-[#b7c7b5] mt-3">
-            Curated studio portfolio references — real salon client photography will be featured as
-            uploads are approved by BE BLUSH.
-          </p>
-        </div>
-      </section>
+    <div className="flex flex-col w-full porcelain-canvas min-h-screen">
+      {/* Full-Bleed Editorial Lookbook Hero */}
+      <EditorialSubPageHero
+        kicker={copy.gallery.kicker}
+        title={copy.gallery.title}
+        subtitle={copy.gallery.subtitle}
+        footnote="Curated studio portfolio references — real salon client photography will be featured as uploads are approved by BE BLUSH."
+        imageSrc={HOME_IMAGES.floralBun}
+        imageAlt="BE BLUSH bridal floral hair styling and lookbook portfolio in Ambur"
+        backLabel={copy.homeSummary.backToHome}
+        onBackHome={onBackHome || (() => {})}
+        action={
+          <motion.button
+            type="button"
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.98 }}
+            transition={{ duration: 0.18, ease: LUXURY_EASE }}
+            onClick={() => onOpenBooking('hd-bridal')}
+            className="editorial-btn-outline-light min-h-[48px] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+          >
+            <Calendar className="w-4 h-4" />
+            <span>{copy.nav.bookAppointment}</span>
+          </motion.button>
+        }
+      />
 
-      {/* Search & 5-Category Filter Bar */}
-      <section className="w-full max-w-[1440px] mx-auto px-5 lg:px-12 pt-8 pb-4">
-        <div className="bg-surface-container-lowest p-3 rounded-2xl border border-outline-variant/60 flex flex-col md:flex-row items-stretch md:items-center gap-3">
-          <div className="relative flex-1 flex items-center bg-surface rounded-xl px-4 py-2 border border-outline-variant/50 focus-within:border-primary">
-            <Search className="w-4 h-4 text-on-surface-variant mr-2.5 shrink-0" />
-            <label className="sr-only" htmlFor="gallery-search-input">
-              {copy.gallery.searchPlaceholder}
-            </label>
-            <input
-              ref={searchInputRef}
-              id="gallery-search-input"
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={copy.gallery.searchPlaceholder}
-              className="w-full bg-transparent text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none min-h-[32px]"
-            />
-            {searchQuery && (
+      {/* Architectural Search & Category Filter Bar */}
+      <section className="w-full max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 pt-12 pb-6">
+        <div className="bg-white border border-outline-variant/50 shadow-[0_16px_44px_-28px_rgba(0,40,35,0.14)] p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+            <div className="relative flex-1 max-w-xl flex items-center porcelain-canvas px-4 py-2 border border-outline-variant/65 focus-within:border-primary transition-colors">
+              <Search className="w-4 h-4 text-on-surface-variant mr-2.5 shrink-0" />
+              <label className="sr-only" htmlFor="gallery-search-input">
+                {copy.gallery.searchPlaceholder}
+              </label>
+              <input
+                ref={searchInputRef}
+                id="gallery-search-input"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={copy.gallery.searchPlaceholder}
+                className="w-full bg-transparent text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none min-h-[34px]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    searchInputRef.current?.focus();
+                  }}
+                  aria-label="Clear search"
+                  className="p-1.5 text-on-surface-variant hover:text-on-surface cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            <p className="text-xs sm:text-sm text-on-surface-variant tabular-nums">
+              <span className="font-semibold text-on-surface">{filteredItems.length}</span>{' '}
+              {filteredItems.length === 1 ? 'curated look' : 'curated looks'}
+            </p>
+          </div>
+
+          {/* Segmented Architectural Category Controls */}
+          <div
+            className="flex items-center gap-2 overflow-x-auto pt-3 pb-1 border-t border-outline-variant/40 no-scrollbar"
+            role="tablist"
+            aria-label="Gallery categories"
+          >
+            {filterOptions.map((opt) => {
+              const isActive = activeFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setActiveFilter(opt.id)}
+                  className={`relative shrink-0 min-h-[40px] px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition-colors whitespace-nowrap cursor-pointer border ${
+                    isActive
+                      ? 'text-[#f8f5ec] border-[#003b35]'
+                      : 'porcelain-canvas text-on-surface-variant border-outline-variant/55 hover:border-primary/60 hover:text-primary'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="gallery-active-filter"
+                      transition={LUXURY_SPRING}
+                      className="absolute inset-0 bg-[#003b35]"
+                    />
+                  )}
+                  <span className="relative z-10">{opt.label}</span>
+                </button>
+              );
+            })}
+
+            {savedLookIds.length > 0 && (
               <button
                 type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  searchInputRef.current?.focus();
-                }}
-                aria-label="Clear search"
-                className="p-1.5 text-on-surface-variant hover:text-on-surface cursor-pointer"
+                role="tab"
+                aria-selected={activeFilter === 'saved'}
+                onClick={() => setActiveFilter('saved')}
+                className={`relative shrink-0 min-h-[40px] px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer tabular-nums border ${
+                  activeFilter === 'saved'
+                    ? 'text-[#f8f5ec] border-[#003b35]'
+                    : 'porcelain-canvas text-on-surface-variant border-outline-variant/55 hover:border-primary/60'
+                }`}
               >
-                <X className="w-4 h-4" />
+                {activeFilter === 'saved' && (
+                  <motion.span
+                    layoutId="gallery-active-filter"
+                    transition={LUXURY_SPRING}
+                    className="absolute inset-0 bg-[#003b35]"
+                  />
+                )}
+                <Heart className="w-3.5 h-3.5 text-[#d6ad45] relative z-10" />
+                <span className="relative z-10">
+                  {copy.gallery.saved} ({savedLookIds.length})
+                </span>
               </button>
             )}
           </div>
         </div>
-
-        {/* Category Filter Buttons */}
-        <div
-          className="flex items-center gap-2 overflow-x-auto py-4 no-scrollbar"
-          role="tablist"
-          aria-label="Gallery categories"
-        >
-          {filterOptions.map((opt) => {
-            const isActive = activeFilter === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveFilter(opt.id)}
-                className={`shrink-0 min-h-[42px] px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer border ${
-                  isActive
-                    ? 'bg-primary text-on-primary border-primary'
-                    : 'bg-surface-container-lowest text-on-surface border-outline-variant/60 hover:border-primary/60'
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-
-          {savedLookIds.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setActiveFilter('saved')}
-              className={`shrink-0 min-h-[42px] px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer tabular-nums border ${
-                activeFilter === 'saved'
-                  ? 'bg-primary text-on-primary border-primary'
-                  : 'bg-surface-container-lowest text-on-surface border-outline-variant/60 hover:border-primary/60'
-              }`}
-            >
-              <Heart className="w-3.5 h-3.5 text-[#d6ad45]" />
-              <span>
-                {copy.gallery.saved} ({savedLookIds.length})
-              </span>
-            </button>
-          )}
-        </div>
       </section>
 
-      {/* Responsive Portfolio Grid */}
-      <section className="w-full max-w-[1440px] mx-auto px-5 lg:px-12 pb-16">
+      {/* Editorial Lookbook Grid */}
+      <section className="w-full max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 pb-20">
         {displayedItems.length === 0 ? (
-          <div className="py-16 px-6 text-center bg-surface-container-lowest rounded-2xl border border-outline-variant/55">
-            <h2 className="font-serif-display text-xl font-semibold text-on-surface">
+          <div className="py-16 px-6 text-center bg-white border border-outline-variant/55">
+            <h2 className="font-editorial text-2xl font-medium text-on-surface">
               {copy.gallery.noResultsTitle}
             </h2>
             <button
               type="button"
               onClick={handleReset}
-              className="mt-5 min-h-[44px] px-6 py-2.5 rounded-full bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container transition-colors cursor-pointer"
+              className="editorial-btn-solid mt-6 min-h-[44px] px-7 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] cursor-pointer"
             >
               {copy.gallery.resetFilters}
             </button>
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 lg:gap-8">
               {displayedItems.map((item, idx) => {
                 const isSaved = savedLookIds.includes(item.id);
                 return (
@@ -214,61 +239,65 @@ export const GalleryHub: React.FC<GalleryHubProps> = ({
                     key={item.id}
                     initial={{ opacity: 0, y: 16 }}
                     animate={{ opacity: 1, y: 0 }}
-                    whileHover={{ y: -3 }}
+                    whileHover={{ y: -4 }}
                     transition={{
-                      duration: 0.42,
-                      delay: Math.min(idx * 0.05, 0.25),
+                      duration: 0.44,
+                      delay: Math.min(idx * 0.055, 0.28),
                       ease: LUXURY_EASE,
                     }}
-                    className="group flex flex-col bg-surface-container-lowest rounded-2xl overflow-hidden border border-outline-variant/60 hover:border-[#d6ad45] transition-colors"
+                    className="luxury-card-surface group relative flex flex-col bg-white overflow-hidden border border-outline-variant/50 hover:border-[#d6ad45]"
                   >
-                    {/* Image / Lightbox Trigger */}
+                    {/* Curtain-Revealed Editorial Portrait */}
                     <div
                       onClick={() => onSelectLook(item)}
                       className="relative w-full aspect-[4/3] overflow-hidden bg-surface-container cursor-pointer"
                     >
-                      {item.customVisual === 'eye-artistry' ? (
-                        <EyeArtistryVisual className="group-hover:scale-[1.03] transition-transform duration-500" />
-                      ) : (
-                        <ResilientImage
-                          src={item.image || ''}
-                          alt={item.imageAlt}
-                          fallbackTitle={item.title}
-                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
-                        />
-                      )}
+                      <EditorialImageReveal className="w-full h-full">
+                        {item.customVisual === 'eye-artistry' ? (
+                          <EyeArtistryVisual className="group-hover:scale-[1.04] transition-transform duration-700 ease-out" />
+                        ) : (
+                          <ResilientImage
+                            src={item.image || ''}
+                            alt={item.imageAlt}
+                            fallbackTitle={item.title}
+                            className="w-full h-full object-cover object-top group-hover:scale-[1.045] transition-transform duration-700 ease-out"
+                          />
+                        )}
+                      </EditorialImageReveal>
 
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#002b26]/75 via-transparent to-black/15 pointer-events-none" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#00211d]/75 via-transparent to-black/10 pointer-events-none" />
 
-                      <button
+                      <motion.button
                         type="button"
+                        whileHover={{ scale: 1.08 }}
+                        whileTap={{ scale: 0.86 }}
                         onClick={(e) => {
                           e.stopPropagation();
                           onToggleSave(item.id);
                         }}
                         aria-label={isSaved ? `Remove ${item.title} from saved` : `Save ${item.title}`}
-                        className="absolute top-3 right-3 w-10 h-10 rounded-full bg-[#003b35]/85 backdrop-blur-sm flex items-center justify-center border border-[#d6ad45]/35 hover:scale-105 transition-transform cursor-pointer"
+                        className="absolute top-3.5 right-3.5 w-10 h-10 bg-[#002823]/80 backdrop-blur-sm flex items-center justify-center border border-[#d6ad45]/40 cursor-pointer"
                       >
                         <Heart
-                          className={`w-4 h-4 ${
+                          className={`w-4 h-4 transition-colors ${
                             isSaved ? 'fill-[#d6ad45] text-[#d6ad45]' : 'text-[#f8f5ec]'
                           }`}
                         />
-                      </button>
+                      </motion.button>
 
-                      <div className="absolute bottom-3 left-3.5 right-3.5 flex items-center justify-between text-xs text-[#f8f5ec]">
+                      <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-xs text-[#f8f5ec]">
                         <span className="inline-flex items-center gap-1 font-medium">
                           <MapPin className="w-3.5 h-3.5 text-[#d6ad45]" />
                           <span className="truncate max-w-[180px]">{item.location}</span>
                         </span>
-                        <span className="text-[11px] text-[#b7c7b5]">{item.durationOrTier}</span>
+                        <span className="text-[11px] text-[#e6e9e4]">{item.durationOrTier}</span>
                       </div>
                     </div>
 
-                    {/* Card Details */}
-                    <div className="p-5 flex flex-col flex-1 justify-between">
+                    {/* Editorial Card Details */}
+                    <div className="p-6 flex flex-col flex-1 justify-between">
                       <div>
-                        <p className="text-xs text-tertiary font-semibold mb-1.5">
+                        <p className="text-[11px] uppercase tracking-[0.14em] text-tertiary font-semibold mb-2">
                           {item.categoryLabel}
                           <span aria-hidden="true" className="mx-1.5 text-outline-variant">
                             ·
@@ -280,22 +309,22 @@ export const GalleryHub: React.FC<GalleryHubProps> = ({
 
                         <h2
                           onClick={() => onSelectLook(item)}
-                          className="font-serif-display text-lg font-semibold text-on-surface group-hover:text-primary transition-colors cursor-pointer"
+                          className="font-editorial text-xl sm:text-[1.45rem] leading-snug font-semibold text-on-surface group-hover:text-primary transition-colors cursor-pointer"
                         >
                           {item.title}
                         </h2>
 
-                        <p className="text-sm text-on-surface-variant mt-1.5 line-clamp-2 leading-relaxed">
+                        <p className="text-sm text-on-surface-variant mt-2 line-clamp-2 leading-relaxed">
                           {item.description}
                         </p>
                       </div>
 
-                      <div className="mt-5 pt-3.5 border-t border-outline-variant/45 flex items-center justify-between gap-3">
+                      <div className="mt-6 pt-4 border-t border-outline-variant/45 flex items-center justify-between gap-3">
                         <div className="flex flex-col">
                           <span className="text-[11px] text-on-surface-variant">
                             {item.priceUnitLabel}
                           </span>
-                          <span className="font-serif-display text-lg font-semibold text-primary tabular-nums">
+                          <span className="font-editorial text-xl font-semibold text-primary tabular-nums">
                             {item.priceLabel}
                           </span>
                         </div>
@@ -303,7 +332,7 @@ export const GalleryHub: React.FC<GalleryHubProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectLook(item)}
-                          className="min-h-[40px] px-4 py-2 rounded-full bg-surface-container-low hover:bg-primary hover:text-on-primary text-on-surface text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                          className="editorial-btn-outline min-h-[40px] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                         >
                           <span>{copy.gallery.viewDetails}</span>
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -316,21 +345,21 @@ export const GalleryHub: React.FC<GalleryHubProps> = ({
             </div>
 
             {/* Load More Control */}
-            <div className="mt-10 flex flex-col items-center">
+            <div className="mt-12 flex flex-col items-center">
               {hasMore ? (
                 <button
                   type="button"
                   onClick={() => setVisibleLimit((prev) => prev + 3)}
-                  className="min-h-[46px] px-7 py-2.5 rounded-full bg-primary hover:bg-primary-container text-on-primary text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                  className="editorial-btn-outline min-h-[48px] px-9 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 cursor-pointer"
                 >
-                  <RotateCw className="w-4 h-4 text-[#d6ad45]" />
+                  <RotateCw className="w-3.5 h-3.5" />
                   <span>{copy.gallery.loadMore}</span>
                 </button>
               ) : filteredItems.length > 6 ? (
                 <button
                   type="button"
                   onClick={() => setVisibleLimit(6)}
-                  className="min-h-[42px] px-6 py-2 rounded-full border border-outline-variant/70 text-on-surface-variant hover:text-on-surface text-xs font-semibold transition-colors cursor-pointer"
+                  className="min-h-[42px] px-6 py-2 border border-outline-variant/70 text-on-surface-variant hover:text-primary text-xs font-semibold uppercase tracking-[0.14em] transition-colors cursor-pointer"
                 >
                   {copy.gallery.showFewer}
                 </button>
@@ -340,40 +369,45 @@ export const GalleryHub: React.FC<GalleryHubProps> = ({
         )}
       </section>
 
-      {/* Emerald Consultation CTA Banner */}
-      <section className="w-full max-w-[1440px] mx-auto px-5 lg:px-12 pb-16">
-        <div className="bg-[#003b35] text-[#f8f5ec] rounded-2xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center border border-[#d6ad45]/30">
-          <div className="lg:col-span-8">
-            <p className="text-xs uppercase tracking-[0.14em] text-[#d6ad45] font-semibold mb-1.5">
-              Personalised Studio Consultation
-            </p>
-            <h2 className="font-serif-display text-2xl sm:text-3xl font-semibold text-white">
-              Ready to plan your bridal or salon look?
-            </h2>
-            <p className="text-sm sm:text-base text-[#f8f5ec]/85 mt-2 max-w-xl leading-relaxed">
-              Visit BE BLUSH at S.K. Road, Krishnapuram, Ambur to personalise your makeup finish,
-              saree drape, and skin preparation schedule.
-            </p>
-          </div>
+      {/* Atmospheric Consultation CTA Strip */}
+      <section className="w-full max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 pb-20">
+        <EditorialReveal>
+          <div className="bg-[#002823] text-[#f8f5ec] p-8 sm:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center border border-[#d6ad45]/30 shadow-[0_24px_56px_-28px_rgba(0,22,18,0.55)]">
+            <div className="lg:col-span-8">
+              <p className="text-[11px] uppercase tracking-[0.22em] text-[#e6c770] font-semibold mb-2.5">
+                Personalised Studio Consultation
+              </p>
+              <h2 className="font-editorial text-3xl sm:text-4xl font-medium text-white leading-tight">
+                Ready to plan your bridal or salon look?
+              </h2>
+              <p className="text-sm sm:text-base text-[#f8f5ec]/82 mt-2.5 max-w-xl leading-relaxed">
+                Visit BE BLUSH at S.K. Road, Krishnapuram, Ambur to personalise your makeup finish,
+                saree drape, and skin preparation schedule.
+              </p>
+            </div>
 
-          <div className="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col gap-3">
-            <button
-              type="button"
-              onClick={() => onOpenBooking('hd-bridal')}
-              className="min-h-[46px] px-6 py-3 rounded-full bg-[#d6ad45] hover:bg-[#c59b34] text-[#003b35] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Calendar className="w-4 h-4" />
-              <span>{copy.nav.bookAppointment}</span>
-            </button>
-            <a
-              href="tel:+918825438080"
-              className="min-h-[46px] px-6 py-3 rounded-full border border-[#b7c7b5]/50 hover:border-[#d6ad45] text-[#f8f5ec] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap tabular-nums"
-            >
-              <Phone className="w-4 h-4 text-[#d6ad45]" />
-              <span>+91 88254 38080</span>
-            </a>
+            <div className="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col gap-3">
+              <motion.button
+                type="button"
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.98 }}
+                transition={{ duration: 0.18, ease: LUXURY_EASE }}
+                onClick={() => onOpenBooking('hd-bridal')}
+                className="editorial-btn-outline-light min-h-[48px] px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+              >
+                <Calendar className="w-4 h-4" />
+                <span>{copy.nav.bookAppointment}</span>
+              </motion.button>
+              <a
+                href="tel:+918825438080"
+                className="min-h-[46px] px-6 py-3 border border-white/25 hover:border-[#d6ad45] text-[#f8f5ec] hover:text-[#d6ad45] text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap tabular-nums"
+              >
+                <Phone className="w-4 h-4 text-[#d6ad45]" />
+                <span>+91 88254 38080</span>
+              </a>
+            </div>
           </div>
-        </div>
+        </EditorialReveal>
       </section>
     </div>
   );

@@ -23,7 +23,7 @@ import {
   formatEstimatedDuration,
 } from '../data/serviceMenuData';
 import { ResilientImage } from './ResilientImage';
-import { LUXURY_EASE } from './EditorialMotion';
+import { LUXURY_EASE, LUXURY_SPRING } from './EditorialMotion';
 import { BookingBagSheet } from './menu/BookingBagSheet';
 import { DiscoveryMode, SmartDiscoveryViews } from './menu/SmartDiscoveryViews';
 import { calculateRequiredSlots } from '../lib/bookingService';
@@ -219,20 +219,20 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
     return (
       <div
         key={item.id}
-        className={`flex items-center justify-between gap-3 py-3.5 px-4 sm:px-5 transition-colors duration-150 ${
-          isSelected ? 'bg-[#f7eccd]/55' : 'hover:bg-surface-container-low/70'
+        className={`group flex items-center justify-between gap-3 sm:gap-4 py-4 px-4 sm:px-6 transition-colors duration-150 ${
+          isSelected ? 'bg-[#f7eccd]/50' : 'hover:bg-[#faf7f4]'
         }`}
       >
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
-            <p className="text-sm sm:text-[15px] font-medium text-on-surface leading-snug">
+            <p className="font-editorial text-lg sm:text-[1.25rem] font-semibold text-on-surface group-hover:text-primary transition-colors leading-snug">
               {item.name}
             </p>
-            <span className="hidden sm:inline-block flex-1 border-b border-dotted border-outline-variant/65 mx-1 translate-y-[-3px]" />
+            <span aria-hidden="true" className="hidden sm:block editorial-dotted-leader" />
           </div>
           <p className="text-xs text-on-surface-variant mt-0.5 tabular-nums">
             {[
-              `Est. ${item.estimatedMinutes} min`,
+              `Service length ${item.estimatedMinutes} mins`,
               item.qualifier,
               categoryHint,
               item.benefitHint,
@@ -242,8 +242,8 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
           </p>
         </div>
 
-        <div className="flex items-center gap-3 sm:gap-3.5 shrink-0">
-          <span className="text-sm sm:text-[15px] font-semibold text-primary tabular-nums whitespace-nowrap">
+        <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+          <span className="text-base sm:text-[17px] font-semibold text-primary tabular-nums whitespace-nowrap">
             {item.priceDisplay}
           </span>
           <motion.button
@@ -251,10 +251,10 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
             whileTap={{ scale: 0.95 }}
             onClick={() => toggleSelect(item.id)}
             aria-pressed={isSelected}
-            className={`min-h-[40px] min-w-[82px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+            className={`min-h-[38px] min-w-[82px] px-3.5 text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer border ${
               isSelected
-                ? 'bg-[#003b35] text-[#d6ad45] shadow-xs'
-                : 'bg-surface-container-low hover:bg-[#d6ad45] text-primary hover:text-[#003b35] border border-outline-variant/50'
+                ? 'bg-[#003b35] text-[#d6ad45] border-[#003b35]'
+                : 'bg-white hover:bg-[#003b35] text-primary hover:text-[#f8f5ec] border-primary/40 hover:border-[#003b35]'
             }`}
           >
             {isSelected ? (
@@ -275,12 +275,12 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
   };
 
   return (
-    <div className="flex flex-col gap-7">
+    <div className="flex flex-col gap-8">
       {/* =====================================================================
        * TOP SMART DISCOVERY BAR + INSTANT 115-SERVICE SEARCH
        * ===================================================================== */}
-      <div className="bg-surface-container-lowest rounded-3xl border border-outline-variant/55 p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+      <div className="bg-white border border-outline-variant/50 shadow-[0_16px_44px_-28px_rgba(0,40,35,0.14)] p-4 sm:p-6 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           {/* Live Search Input */}
           <div className="relative flex-1 max-w-xl">
             <Search
@@ -293,14 +293,14 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search all 115 services (Eyebrow, Waxing, Clean-Up, Keratin, Hair Spa...)"
               aria-label="Search salon services"
-              className="w-full min-h-[46px] pl-11 pr-10 py-2.5 bg-surface border border-outline-variant/65 rounded-full text-sm text-on-surface placeholder:text-on-surface-variant/65 focus:outline-none focus:ring-2 focus:ring-primary/50"
+              className="w-full min-h-[46px] pl-11 pr-10 py-2.5 porcelain-canvas border border-outline-variant/70 text-sm text-on-surface placeholder:text-on-surface-variant/65 focus:outline-none focus:border-primary transition-colors"
             />
             {isSearching && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear service search"
-                className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:text-on-surface absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                className="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-on-surface absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -319,7 +319,7 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
         {/* Discovery View Mode Tabs */}
         {!isSearching && (
           <div
-            className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar pt-1 border-t border-outline-variant/35"
+            className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar pt-3 border-t border-outline-variant/40"
             role="tablist"
             aria-label="Salon menu discovery modes"
           >
@@ -333,20 +333,20 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                   role="tab"
                   aria-selected={active}
                   onClick={() => setViewMode(tab.id)}
-                  className={`relative min-h-[44px] px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-2 cursor-pointer ${
+                  className={`relative min-h-[42px] px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-2 cursor-pointer border ${
                     active
-                      ? 'text-[#003b35]'
-                      : 'text-on-surface-variant hover:text-on-surface bg-surface-container-low/75'
+                      ? 'text-[#f8f5ec] border-[#003b35]'
+                      : 'text-on-surface-variant hover:text-primary porcelain-canvas border-outline-variant/50'
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="be-blush-discovery-tab"
-                      transition={{ duration: 0.26, ease: LUXURY_EASE }}
-                      className="absolute inset-0 rounded-full bg-[#d6ad45]"
+                      transition={LUXURY_SPRING}
+                      className="absolute inset-0 bg-[#003b35]"
                     />
                   )}
-                  <Icon className={`w-4 h-4 relative z-10 ${active ? 'text-[#003b35]' : 'text-tertiary'}`} />
+                  <Icon className={`w-3.5 h-3.5 relative z-10 ${active ? 'text-[#d6ad45]' : 'text-tertiary'}`} />
                   <span className="relative z-10">{tab.label}</span>
                 </button>
               );
@@ -359,10 +359,15 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
        * MAIN MENU EXPERIENCE: SEARCH / SMART DISCOVERY / LUXURY BOOKLET
        * ===================================================================== */}
       {isSearching ? (
-        <div className="bg-surface-container-lowest rounded-3xl border border-outline-variant/50 overflow-hidden">
-          <div className="px-5 sm:px-6 py-4 bg-surface-container-low/80 border-b border-outline-variant/40 flex items-center justify-between gap-3">
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, ease: LUXURY_EASE }}
+          className="bg-white border border-outline-variant/50 overflow-hidden shadow-xs"
+        >
+          <div className="px-5 sm:px-7 py-5 porcelain-canvas border-b border-outline-variant/45 flex items-center justify-between gap-3">
             <div>
-              <h3 className="font-serif-display text-xl font-semibold text-on-surface">
+              <h3 className="font-editorial text-2xl font-semibold text-on-surface">
                 Search Results for &ldquo;{searchQuery.trim()}&rdquo;
               </h3>
               <p className="text-xs text-on-surface-variant mt-0.5 tabular-nums">
@@ -373,35 +378,37 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="text-xs font-semibold text-primary hover:underline whitespace-nowrap cursor-pointer"
+              className="text-xs font-semibold uppercase tracking-[0.14em] text-primary hover:text-tertiary whitespace-nowrap cursor-pointer"
             >
               Reset Search
             </button>
           </div>
 
           {searchResults.length === 0 ? (
-            <div className="p-10 text-center">
-              <p className="text-base font-medium text-on-surface mb-1">No matching service found</p>
-              <p className="text-sm text-on-surface-variant mb-4">
+            <div className="p-12 text-center">
+              <p className="font-editorial text-2xl font-medium text-on-surface mb-1">
+                No matching service found
+              </p>
+              <p className="text-sm text-on-surface-variant mb-6">
                 Try searching for &ldquo;Eyebrow&rdquo;, &ldquo;De-Tan&rdquo;, &ldquo;Facial&rdquo;,
                 &ldquo;Keratin&rdquo;, &ldquo;Waxing&rdquo;, or &ldquo;Manicure&rdquo;.
               </p>
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="min-h-[44px] px-6 py-2.5 rounded-full bg-primary text-on-primary text-xs font-semibold cursor-pointer"
+                className="editorial-btn-solid min-h-[44px] px-7 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] cursor-pointer"
               >
                 Return to Luxury Booklet
               </button>
             </div>
           ) : (
-            <div className="divide-y divide-outline-variant/30">
+            <div className="divide-y divide-outline-variant/35">
               {searchResults.map((item) =>
                 renderLedgerRow(item, `${item.categoryLabel} · ${item.subgroupTitle}`)
               )}
             </div>
           )}
-        </div>
+        </motion.div>
       ) : viewMode !== 'booklet' ? (
         <SmartDiscoveryViews
           mode={viewMode}
@@ -410,8 +417,8 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
           onToggleCombo={handleToggleCombo}
         />
       ) : (
-        /* INTERACTIVE LUXURY SALON BOOKLET WITH FLIP-STYLE CHAPTER VIEWS */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        /* INTERACTIVE LUXURY SALON BOOKLET WITH FLIP-STYLE DOTTED-LEADER CHAPTERS */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
           {/* Mobile Horizontal Chapter Selector Ribbon */}
           <div className="lg:hidden flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
             {BOOKLET_CHAPTERS.map((chapter, idx) => {
@@ -425,13 +432,13 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                   key={chapter.id}
                   type="button"
                   onClick={() => selectChapter(chapter.id)}
-                  className={`min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-2 border transition-colors cursor-pointer ${
+                  className={`min-h-[44px] px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-2 border transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#003b35] text-[#d6ad45] border-[#d6ad45]/60'
-                      : 'bg-surface-container-lowest text-on-surface-variant border-outline-variant/55'
+                      ? 'bg-[#003b35] text-[#d6ad45] border-[#003b35]'
+                      : 'bg-white text-on-surface-variant border-outline-variant/60'
                   }`}
                 >
-                  <span className="font-editorial text-sm tabular-nums">
+                  <span className="font-editorial text-sm italic tabular-nums">
                     0{idx + 1}
                   </span>
                   <span>{chapter.shortLabel}</span>
@@ -448,21 +455,21 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
           {/* Desktop Luxury Emerald Booklet Spine Index */}
           <aside
             aria-label="Salon booklet chapters"
-            className="hidden lg:flex lg:col-span-4 flex-col bg-[#003b35] text-[#f8f5ec] rounded-3xl border border-[#d6ad45]/35 overflow-hidden shadow-md sticky top-24"
+            className="hidden lg:flex lg:col-span-4 flex-col bg-[#002823] text-[#f8f5ec] border border-[#d6ad45]/30 overflow-hidden shadow-[0_24px_56px_-28px_rgba(0,22,18,0.55)] sticky top-24"
           >
-            <div className="px-6 py-6 border-b border-[#d6ad45]/20 bg-[#002b26]/70">
-              <p className="text-[11px] uppercase tracking-[0.18em] text-[#d6ad45] font-semibold mb-1">
+            <div className="px-6 py-7 border-b border-[#d6ad45]/20 bg-[#001f1b]/80">
+              <p className="text-[11px] uppercase tracking-[0.22em] text-[#e6c770] font-semibold mb-1.5">
                 BE BLUSH Menu Folio
               </p>
-              <h3 className="font-serif-display text-2xl font-semibold text-white">
+              <h3 className="font-editorial text-3xl font-medium text-white">
                 8 Curated Chapters
               </h3>
-              <p className="text-xs text-[#b7c7b5] mt-1 leading-relaxed">
+              <p className="text-xs text-[#b7c7b5] mt-1.5 leading-relaxed">
                 Select any chapter to flip pages and add treatments directly to your Booking Bag.
               </p>
             </div>
 
-            <nav className="p-3 divide-y divide-white/8">
+            <nav className="p-2.5 divide-y divide-white/8">
               {BOOKLET_CHAPTERS.map((chapter, idx) => {
                 const active = chapter.id === activeChapter.id;
                 const allChapterItems = chapter.subgroups.flatMap((g) => g.items);
@@ -476,16 +483,19 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                     key={chapter.id}
                     type="button"
                     onClick={() => selectChapter(chapter.id)}
-                    className={`w-full text-left px-4 py-3.5 rounded-2xl transition-colors flex items-center justify-between gap-3 cursor-pointer ${
-                      active
-                        ? 'bg-[#002b26] border border-[#d6ad45]/55'
-                        : 'hover:bg-white/5 border border-transparent'
-                    }`}
+                    className="relative w-full text-left px-4 py-3.5 transition-colors flex items-center justify-between gap-3 cursor-pointer hover:bg-white/[0.04]"
                   >
-                    <div className="flex items-start gap-3 min-w-0">
+                    {active && (
+                      <motion.span
+                        layoutId="booklet-active-chapter"
+                        transition={LUXURY_SPRING}
+                        className="absolute inset-0 bg-[#003b35] border border-[#d6ad45]/50"
+                      />
+                    )}
+                    <div className="relative z-10 flex items-start gap-3 min-w-0">
                       <span
-                        className={`font-editorial text-lg font-semibold tabular-nums leading-none mt-0.5 ${
-                          active ? 'text-[#d6ad45]' : 'text-[#b7c7b5]/75'
+                        className={`font-editorial italic text-xl font-medium tabular-nums leading-none mt-0.5 ${
+                          active ? 'text-[#e6c770]' : 'text-[#b7c7b5]/75'
                         }`}
                       >
                         0{idx + 1}
@@ -493,7 +503,7 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                       <div className="min-w-0">
                         <p
                           className={`text-sm font-semibold truncate ${
-                            active ? 'text-[#d6ad45]' : 'text-[#f8f5ec]'
+                            active ? 'text-[#e6c770]' : 'text-[#f8f5ec]'
                           }`}
                         >
                           {chapter.shortLabel}
@@ -504,9 +514,9 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                       </div>
                     </div>
 
-                    <div className="shrink-0 flex items-center gap-2">
+                    <div className="relative z-10 shrink-0 flex items-center gap-2">
                       {selectedInChapter > 0 && (
-                        <span className="min-w-[22px] h-5 px-1.5 rounded-full bg-[#d6ad45] text-[#003b35] text-[11px] font-bold flex items-center justify-center tabular-nums">
+                        <span className="min-w-[22px] h-5 px-1.5 bg-[#d6ad45] text-[#002823] text-[11px] font-bold flex items-center justify-center tabular-nums">
                           {selectedInChapter}
                         </span>
                       )}
@@ -522,7 +532,7 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
             </nav>
           </aside>
 
-          {/* Right Tactile Booklet Spread with Directional Flip Animation */}
+          {/* Right Tactile Dotted-Leader Booklet Spread with Directional Flip Animation */}
           <div className="lg:col-span-8" style={{ perspective: 1400 }}>
             <AnimatePresence mode="wait" custom={flipDirection}>
               <motion.div
@@ -545,46 +555,46 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                 }}
                 transition={{ duration: 0.36, ease: LUXURY_EASE }}
                 style={{ transformStyle: 'preserve-3d' }}
-                className="bg-surface-container-lowest rounded-3xl border border-[#d6ad45]/35 shadow-sm overflow-hidden"
+                className="bg-white border border-outline-variant/50 shadow-[0_24px_60px_-30px_rgba(0,40,35,0.16)] overflow-hidden"
               >
                 {/* Spread Editorial Header */}
-                <div className="p-6 sm:p-8 bg-gradient-to-br from-[#fcfaf4] via-white to-[#f8f5ec] border-b border-outline-variant/45 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                <div className="p-6 sm:p-9 porcelain-canvas border-b border-outline-variant/45 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
                   <div className="max-w-xl">
-                    <p className="text-xs uppercase tracking-[0.16em] text-tertiary font-semibold mb-1.5 tabular-nums">
+                    <p className="text-[11px] uppercase tracking-[0.2em] text-tertiary font-semibold mb-2 tabular-nums">
                       Chapter 0{activeChapterIndex + 1} of 0{BOOKLET_CHAPTERS.length} · BE BLUSH
                       Ambur
                     </p>
-                    <h3 className="font-serif-display text-2xl sm:text-3xl font-semibold text-on-surface text-balance leading-tight">
+                    <h3 className="font-editorial text-3xl sm:text-[2.2rem] font-medium text-on-surface text-balance leading-[1.12]">
                       {activeChapter.title}
                     </h3>
-                    <p className="text-sm text-on-surface-variant mt-2 leading-relaxed">
+                    <p className="text-sm text-on-surface-variant mt-2.5 leading-relaxed">
                       {activeChapter.tagline}
                     </p>
                   </div>
 
                   {activeChapter.image ? (
-                    <div className="w-full sm:w-44 h-28 rounded-2xl overflow-hidden shrink-0 border border-[#d6ad45]/35 bg-surface-container">
+                    <div className="w-full sm:w-44 h-28 overflow-hidden shrink-0 border border-outline-variant/50 bg-surface-container">
                       <ResilientImage
                         src={activeChapter.image}
                         alt={activeChapter.imageAlt || activeChapter.title}
                         fallbackTitle={activeChapter.shortLabel}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover object-top"
                       />
                     </div>
                   ) : (
-                    <div className="hidden sm:flex w-32 h-24 rounded-2xl bg-[#003b35] border border-[#d6ad45]/40 flex-col items-center justify-center shrink-0 text-center px-3">
-                      <span className="font-editorial text-3xl font-semibold text-[#d6ad45] leading-none">
+                    <div className="hidden sm:flex w-32 h-24 bg-[#002823] border border-[#d6ad45]/40 flex-col items-center justify-center shrink-0 text-center px-3">
+                      <span className="font-editorial italic text-3xl font-medium text-[#e6c770] leading-none">
                         0{activeChapterIndex + 1}
                       </span>
-                      <span className="text-[10px] uppercase tracking-[0.16em] text-[#b7c7b5] mt-1">
+                      <span className="text-[10px] uppercase tracking-[0.18em] text-[#b7c7b5] mt-1">
                         {activeChapter.shortLabel}
                       </span>
                     </div>
                   )}
                 </div>
 
-                {/* Chapter Subgroups Ledgers */}
-                <div className="p-4 sm:p-7 space-y-7 bg-surface/40">
+                {/* Chapter Subgroups Dotted-Leader Ledgers */}
+                <div className="p-4 sm:p-8 space-y-8 bg-white">
                   {activeChapter.subgroups.map((subgroup) => {
                     const rawItems = subgroup.isWaxingGroup
                       ? subgroup.items.filter((item) => item.waxingVariant === waxingVariant)
@@ -597,12 +607,12 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                     return (
                       <div
                         key={subgroup.id}
-                        className="bg-surface-container-lowest rounded-2xl border border-outline-variant/50 overflow-hidden"
+                        className="border border-outline-variant/45 overflow-hidden"
                       >
-                        <div className="px-4 sm:px-5 py-4 bg-surface-container-low/75 border-b border-outline-variant/35 flex flex-col gap-3">
+                        <div className="px-4 sm:px-6 py-4 porcelain-canvas border-b border-outline-variant/40 flex flex-col gap-3">
                           <div className="flex flex-wrap items-baseline justify-between gap-2">
                             <div>
-                              <h4 className="font-serif-display text-xl font-semibold text-on-surface">
+                              <h4 className="font-editorial text-2xl font-semibold text-on-surface">
                                 {subgroup.title}
                               </h4>
                               {subgroup.subtitle && (
@@ -611,7 +621,7 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                                 </p>
                               )}
                             </div>
-                            <span className="text-xs text-on-surface-variant tabular-nums inline-flex items-center gap-1">
+                            <span className="text-xs text-on-surface-variant tabular-nums inline-flex items-center gap-1.5">
                               <Clock className="w-3.5 h-3.5 text-tertiary" />
                               <span>{itemsToShow.length} treatments</span>
                             </span>
@@ -620,7 +630,7 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                           {/* Preserved Hot / Flavour / Roll-On Waxing Variant Switcher */}
                           {subgroup.isWaxingGroup && (
                             <div
-                              className="inline-flex p-1 bg-surface rounded-full border border-outline-variant/60 self-start"
+                              className="inline-flex p-1 bg-white border border-outline-variant/65 self-start"
                               role="tablist"
                               aria-label="Waxing formula options"
                             >
@@ -633,13 +643,20 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                                     role="tab"
                                     aria-selected={active}
                                     onClick={() => setWaxingVariant(tab.id)}
-                                    className={`min-h-[36px] px-4 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                                    className={`relative min-h-[36px] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] transition-colors whitespace-nowrap cursor-pointer ${
                                       active
-                                        ? 'bg-[#003b35] text-[#d6ad45]'
-                                        : 'text-on-surface-variant hover:text-on-surface'
+                                        ? 'text-[#f8f5ec]'
+                                        : 'text-on-surface-variant hover:text-primary'
                                     }`}
                                   >
-                                    {tab.label}
+                                    {active && (
+                                      <motion.span
+                                        layoutId="waxing-formula-tab"
+                                        transition={LUXURY_SPRING}
+                                        className="absolute inset-0 bg-[#003b35]"
+                                      />
+                                    )}
+                                    <span className="relative z-10">{tab.label}</span>
                                   </button>
                                 );
                               })}
@@ -647,7 +664,7 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                           )}
                         </div>
 
-                        <div className="divide-y divide-outline-variant/30">
+                        <div className="divide-y divide-outline-variant/30 bg-white">
                           {itemsToShow.map((item) => renderLedgerRow(item))}
                         </div>
                       </div>
@@ -656,20 +673,22 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                 </div>
 
                 {/* Booklet Flip Pager Footer */}
-                <div className="px-5 sm:px-7 py-4 bg-surface-container-lowest border-t border-outline-variant/45 flex items-center justify-between gap-3">
+                <div className="px-5 sm:px-8 py-5 porcelain-canvas border-t border-outline-variant/45 flex items-center justify-between gap-3">
                   {prevChapter ? (
                     <button
                       type="button"
                       onClick={() => selectChapter(prevChapter.id)}
-                      className="min-h-[44px] px-4 py-2 rounded-full border border-outline-variant/65 hover:border-primary text-xs sm:text-sm font-semibold text-on-surface inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="editorial-btn-outline min-h-[44px] px-5 py-2 text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <ChevronLeft className="w-4 h-4 text-primary" />
+                      <ChevronLeft className="w-4 h-4" />
                       <span className="truncate max-w-[130px] sm:max-w-none">
                         {prevChapter.shortLabel}
                       </span>
                     </button>
                   ) : (
-                    <span className="text-xs text-on-surface-variant">Chapter 01</span>
+                    <span className="text-[11px] uppercase tracking-[0.16em] text-on-surface-variant">
+                      Chapter 01
+                    </span>
                   )}
 
                   <span className="text-xs font-medium text-tertiary tabular-nums hidden sm:inline">
@@ -680,18 +699,18 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                     <button
                       type="button"
                       onClick={() => selectChapter(nextChapter.id)}
-                      className="min-h-[44px] px-4 py-2 rounded-full bg-[#003b35] hover:bg-[#07524a] text-[#f8f5ec] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="editorial-btn-solid min-h-[44px] px-5 py-2 text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <span className="truncate max-w-[130px] sm:max-w-none">
                         Next: {nextChapter.shortLabel}
                       </span>
-                      <ChevronRight className="w-4 h-4 text-[#d6ad45]" />
+                      <ChevronRight className="w-4 h-4" />
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => selectChapter(BOOKLET_CHAPTERS[0].id)}
-                      className="min-h-[44px] px-4 py-2 rounded-full border border-primary/40 hover:border-primary text-xs sm:text-sm font-semibold text-primary inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="editorial-btn-outline min-h-[44px] px-5 py-2 text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <span>Back to Chapter 01</span>
                     </button>

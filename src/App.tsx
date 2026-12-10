@@ -16,6 +16,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { LookDetailModal } from './components/LookDetailModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PageTransition } from './components/EditorialMotion';
+import { OpeningGlowIntro } from './components/OpeningGlowIntro';
 import type { SelectedMenuPayload } from './components/SalonRateCard';
 import { ClientRequirementsPortal } from './onboarding/ClientRequirementsPortal';
 import { AdminReviewPortal } from './onboarding/AdminReviewPortal';
@@ -27,6 +28,7 @@ import type { PortalLanguage, RequirementsSubmission } from './onboarding/types'
 
 const STORAGE_KEY = 'beblush_saved_looks';
 const LANG_STORAGE_KEY = 'beblush_phase1_lang';
+const INTRO_SEEN_KEY = 'beblush_opening_glow_seen';
 
 function routeFromHash(hash: string): AppRoute {
   switch (hash) {
@@ -94,6 +96,34 @@ export function App() {
   const [bookingServiceId, setBookingServiceId] = useState<string>('hd-bridal');
   const [bookingNotes, setBookingNotes] = useState<string>('');
   const [bookingBagSelection, setBookingBagSelection] = useState<SelectedMenuPayload | null>(null);
+
+  // Luxury Opening Glow Reveal (runs automatically once per session on public routes)
+  const [showOpeningGlow, setShowOpeningGlow] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const initialRoute = routeFromHash(window.location.hash);
+    if (initialRoute === 'admin' || initialRoute === 'onboarding' || initialRoute === 'review') {
+      return false;
+    }
+    try {
+      return !sessionStorage.getItem(INTRO_SEEN_KEY);
+    } catch {
+      return true;
+    }
+  });
+
+  const handleFinishOpeningGlow = useCallback(() => {
+    setShowOpeningGlow(false);
+    try {
+      sessionStorage.setItem(INTRO_SEEN_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleReplayOpeningGlow = useCallback(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    setShowOpeningGlow(true);
+  }, []);
 
   const primaryPilotSubmission =
     submissions.find((s) => !s.isDemoSample) || submissions[0];
@@ -228,6 +258,12 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <ErrorBoundary>
+        <OpeningGlowIntro
+          visible={showOpeningGlow}
+          lang={portalLang}
+          onFinish={handleFinishOpeningGlow}
+        />
+
         <div className="min-h-screen flex flex-col bg-surface text-on-surface">
           <Header
             currentRoute={currentRoute}
@@ -237,7 +273,7 @@ export function App() {
             onOpenBooking={handleOpenLiveBooking}
           />
 
-          <main className="flex-1 w-full pt-16 md:pt-20">
+          <main className={`flex-1 w-full ${currentRoute === 'admin' ? 'pt-16 md:pt-20' : ''}`}>
             <AnimatePresence mode="wait">
               <PageTransition routeKey={currentRoute}>
                 {currentRoute === 'home' && (
@@ -302,6 +338,7 @@ export function App() {
                     preselectedNotes={bookingNotes}
                     preselectedBag={bookingBagSelection}
                     onClearBagSelection={() => setBookingBagSelection(null)}
+                    onBackHome={() => handleNavigate('home')}
                     onOpenAdmin={() => handleNavigate('admin')}
                   />
                 )}
@@ -314,6 +351,7 @@ export function App() {
             lang={portalLang}
             onNavigate={handleNavigate}
             onOpenBooking={() => handleOpenLiveBooking()}
+            onReplayIntro={handleReplayOpeningGlow}
           />
 
           <MobileBottomNav

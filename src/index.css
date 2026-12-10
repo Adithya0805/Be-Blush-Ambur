@@ -73,8 +73,8 @@
   /* Typography System */
   --font-display: "Playfair Display", Georgia, serif;
   --font-editorial: "Cormorant Garamond", "Playfair Display", Georgia, serif;
-  --font-sans: "Inter", "Noto Sans Tamil", system-ui, -apple-system, sans-serif;
-  --font-tamil: "Noto Sans Tamil", "Inter", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Tamil", system-ui, -apple-system, sans-serif;
+  --font-tamil: "Noto Sans Tamil", "Plus Jakarta Sans", system-ui, sans-serif;
 }
 
 @layer base {
@@ -95,10 +95,20 @@
     padding: 0;
     overscroll-behavior-x: none;
     overflow-x: hidden;
+    text-rendering: optimizeLegibility;
   }
 
   h1, h2, h3, .font-serif-display {
     font-family: var(--font-display);
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #d6ad45;
+    outline-offset: 2px;
   }
 }
 
@@ -118,20 +128,177 @@
   text-wrap: balance;
 }
 
-/* Luxury Emerald Editorial Hero Surface (Restrained, High-Contrast) */
+/* Luxury Emerald Editorial Hero Surface (Restrained Architectural Depth) */
 .emerald-luxury-surface {
   background-color: #003b35;
   background-image:
-    radial-gradient(62% 58% at 88% 18%, rgba(214, 173, 69, 0.11) 0%, rgba(214, 173, 69, 0) 68%),
-    radial-gradient(48% 52% at 10% 92%, rgba(183, 199, 181, 0.09) 0%, rgba(183, 199, 181, 0) 64%);
+    radial-gradient(64% 58% at 88% 16%, rgba(214, 173, 69, 0.14) 0%, rgba(214, 173, 69, 0) 66%),
+    radial-gradient(50% 54% at 8% 92%, rgba(183, 199, 181, 0.1) 0%, rgba(183, 199, 181, 0) 64%),
+    linear-gradient(180deg, rgba(0, 43, 38, 0.24) 0%, rgba(0, 59, 53, 0) 45%, rgba(0, 36, 32, 0.28) 100%);
 }
 
-/* Warm Ivory Editorial Surface for Onboarding Welcome & Feature Sections */
+/* Warm Ivory Editorial Surface for Feature & Spotlight Sections */
 .bridal-hero-wash {
   background-color: #f8f5ec;
   background-image:
-    radial-gradient(58% 54% at 14% 12%, rgba(183, 199, 181, 0.2) 0%, rgba(183, 199, 181, 0) 66%),
-    radial-gradient(52% 54% at 88% 16%, rgba(214, 173, 69, 0.12) 0%, rgba(214, 173, 69, 0) 68%);
+    radial-gradient(58% 54% at 14% 12%, rgba(183, 199, 181, 0.22) 0%, rgba(183, 199, 181, 0) 66%),
+    radial-gradient(52% 54% at 88% 16%, rgba(214, 173, 69, 0.13) 0%, rgba(214, 173, 69, 0) 68%);
+}
+
+/* Tactile Champagne Gold Button Sheen (Compositor-Only Transform) */
+.luxury-gold-cta {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.luxury-gold-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    112deg,
+    transparent 28%,
+    rgba(255, 255, 255, 0.36) 49%,
+    transparent 70%
+  );
+  transform: translateX(-125%);
+  transition: transform 640ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.luxury-gold-cta:hover::after {
+  transform: translateX(125%);
+}
+
+.luxury-gold-cta > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Editorial Card Surface Polish */
+.luxury-card-surface {
+  transition:
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.luxury-card-surface:hover {
+  box-shadow: 0 18px 40px -18px rgba(0, 59, 53, 0.16);
+}
+
+/* =========================================================================
+ * ARCHITECTURAL EDITORIAL BUTTONS (REINE FIGMA MOTION SWEEP)
+ * Sharp refined silhouette with smooth left-to-right fill transition
+ * ========================================================================= */
+.editorial-btn-outline {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid #003b35;
+  color: #003b35;
+  background-color: transparent;
+  transition: color 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.editorial-btn-outline::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: #003b35;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: -1;
+}
+
+.editorial-btn-outline:hover {
+  color: #f8f5ec;
+}
+
+.editorial-btn-outline:hover::before {
+  transform: scaleX(1);
+}
+
+.editorial-btn-outline-light {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid rgba(248, 245, 236, 0.78);
+  color: #ffffff;
+  background-color: rgba(0, 34, 30, 0.18);
+  transition: color 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.editorial-btn-outline-light::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: #d6ad45;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: -1;
+}
+
+.editorial-btn-outline-light:hover {
+  color: #002b26;
+  border-color: #d6ad45;
+}
+
+.editorial-btn-outline-light:hover::before {
+  transform: scaleX(1);
+}
+
+.editorial-btn-solid {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid #003b35;
+  color: #f8f5ec;
+  background-color: #003b35;
+  transition: color 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.editorial-btn-solid::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: #d6ad45;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: -1;
+}
+
+.editorial-btn-solid:hover {
+  color: #002b26;
+  border-color: #d6ad45;
+}
+
+.editorial-btn-solid:hover::before {
+  transform: scaleX(1);
+}
+
+/* Dotted price menu leader line */
+.editorial-dotted-leader {
+  flex: 1 1 auto;
+  border-bottom: 1px dotted rgba(37, 42, 40, 0.28);
+  margin: 0 0.75rem;
+  transform: translateY(-4px);
+}
+
+/* Soft porcelain editorial canvas alternate */
+.porcelain-canvas {
+  background-color: #faf7f4;
 }
 
 /* Subtle Compositor-Only Entrance */

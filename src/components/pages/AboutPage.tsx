@@ -1,13 +1,19 @@
-import React from 'react';
-import { ArrowRight, CalendarCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowRight, CalendarCheck, Minus, Plus } from 'lucide-react';
 import type { PortalLanguage } from '../../onboarding/types';
 import { SITE_COPY } from '../../data/siteI18n';
+import { HOME_IMAGES } from '../../data/reineHomeData';
 import { ResilientImage } from '../ResilientImage';
 import {
+  EditorialImageReveal,
   EditorialReveal,
+  EditorialSubPageHero,
+  GoldHairlineRule,
+  LUXURY_EASE,
+  ParallaxMediaFrame,
   StaggerGroup,
   StaggerItem,
-  SubPageBanner,
 } from '../EditorialMotion';
 
 interface AboutPageProps {
@@ -25,96 +31,291 @@ export const AboutPage: React.FC<AboutPageProps> = ({
 }) => {
   const copy = SITE_COPY[lang];
 
+  const trustAccordion =
+    lang === 'ta'
+      ? [
+          {
+            id: 'hygiene',
+            title: 'சுகாதாரமான & தனிப்பட்ட பெண்கள் ஸ்டுடியோ',
+            body: 'ஆம்பூர் கிருஷ்ணாபுரம் எஸ்.கே. ரோட்டில் ஒவ்வொரு வாடிக்கையாளருக்கும் சுத்திகரிக்கப்பட்ட கருவிகள், தனிப்பட்ட மணப்பெண் அறை மற்றும் அமைதியான ஃபேஷியல் சூட் வசதி உள்ளது.',
+          },
+          {
+            id: 'undertones',
+            title: 'தமிழ்நாட்டு சருமத்திற்கு ஏற்ற ஒப்பனை நுணுக்கம்',
+            body: 'தென்னிந்திய சரும நிறங்கள் மற்றும் வெப்பநிலையைக் கருத்தில் கொண்டு வியர்வை தாங்கும் HD மற்றும் ஏர்பிரஷ் தயாரிப்புகளை மட்டுமே பயன்படுத்துகிறோம்.',
+          },
+          {
+            id: 'transparent',
+            title: 'வெளிப்படையான ஆம்பூர் கட்டணப் பட்டியல்',
+            body: '₹30 த்ரெட்டிங் முதல் முழு மணப்பெண் தொகுப்பு வரை அனைத்து 115+ சேவைகளுக்கும் மறைமுக கட்டணம் இல்லாத தெளிவான விலைப்பட்டியல்.',
+          },
+        ]
+      : [
+          {
+            id: 'hygiene',
+            title: 'Private Women-Focused Sanctuary in Krishnapuram',
+            body: 'Designed for complete comfort on S.K. Road, Ambur—with sanitised salon tools, a private bridal dressing suite, and calm treatment rooms where your ritual is never rushed.',
+          },
+          {
+            id: 'undertones',
+            title: 'South Indian Undertone & Muhurtham Mastery',
+            body: 'Every bridal base, Kanchipuram saree box-fold, and temple jewellery setting is crafted specifically for Tamil Nadu skin undertones, warm lighting, and long ceremonial hours.',
+          },
+          {
+            id: 'transparent',
+            title: 'Transparent 115+ Ambur Rate Card',
+            body: 'From ₹30 threading and everyday clean-ups to Korean Glass Facials and Airbrush Bridal packages, every rate is published clearly online with zero surprise add-ons.',
+          },
+        ];
+
+  const [openTrustId, setOpenTrustId] = useState<string>(trustAccordion[0].id);
+
+  const scheduleRows =
+    lang === 'ta'
+      ? [
+          { day: 'திங்கள் – வெள்ளி', hours: '9:00 AM – 9:00 PM' },
+          { day: 'சனிக்கிழமை', hours: '9:00 AM – 9:00 PM' },
+          { day: 'ஞாயிற்றுக்கிழமை', hours: '9:00 AM – 9:00 PM' },
+          { day: 'முகூர்த்த மணப்பெண்', hours: 'காலை 4:00 AM முதல் (முன்பதிவு)' },
+        ]
+      : [
+          { day: 'Mon – Fri', hours: '9:00 AM – 9:00 PM' },
+          { day: 'Saturday', hours: '9:00 AM – 9:00 PM' },
+          { day: 'Sunday', hours: '9:00 AM – 9:00 PM' },
+          { day: 'Bridal Muhurtham', hours: 'From 4:00 AM (By Booking)' },
+        ];
+
   return (
-    <div className="w-full bg-surface min-h-screen">
-      <SubPageBanner
+    <div className="w-full porcelain-canvas min-h-screen">
+      <EditorialSubPageHero
         kicker={copy.about.kicker}
         title={copy.about.title}
         subtitle={copy.about.storyParagraph1}
+        imageSrc={HOME_IMAGES.academyStudio}
+        imageAlt="BE BLUSH Luxury Salon & Academy studio interior in Krishnapuram, Ambur"
         backLabel={copy.homeSummary.backToHome}
         onBackHome={onBackHome}
         action={
-          <button
+          <motion.button
             type="button"
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.98 }}
+            transition={{ duration: 0.18, ease: LUXURY_EASE }}
             onClick={() => onOpenBooking('hd-bridal')}
-            className="min-h-[46px] px-6 py-3 rounded-full bg-[#d6ad45] hover:bg-[#c59b34] text-[#003b35] text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+            className="editorial-btn-outline-light min-h-[48px] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2.5 whitespace-nowrap cursor-pointer"
           >
             <CalendarCheck className="w-4 h-4" />
             <span>{copy.nav.bookAppointment}</span>
-          </button>
+          </motion.button>
         }
       />
 
-      <section className="max-w-[1440px] mx-auto px-5 lg:px-12 py-16 lg:py-24">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-start">
-          {/* Brand Narrative & 3 Studio Pillars */}
-          <div className="lg:col-span-7 flex flex-col">
-            <EditorialReveal>
-              <h2 className="font-serif-display text-2xl sm:text-3xl font-semibold text-on-surface mb-4">
-                {lang === 'ta' ? 'ஆம்பூரில் எங்கள் நோக்கம்' : 'Our Studio Philosophy'}
-              </h2>
-              <p className="text-base text-on-surface-variant leading-relaxed mb-4 max-w-2xl">
-                {copy.about.storyParagraph1}
-              </p>
-              <p className="text-base text-on-surface-variant leading-relaxed mb-10 max-w-2xl">
-                {copy.about.storyParagraph2}
-              </p>
-            </EditorialReveal>
+      {/* Asymmetric Philosophy Split */}
+      <section className="max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10 py-20 sm:py-24 lg:py-28">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+          <EditorialReveal className="lg:col-span-6">
+            <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-3.5">
+              {lang === 'ta' ? 'ஆம்பூரில் எங்கள் நோக்கம்' : 'Our Studio Philosophy'}
+            </p>
+            <h2 className="font-editorial text-[clamp(2rem,4vw,3.1rem)] leading-[1.12] font-medium text-on-surface text-balance mb-5">
+              {copy.about.teamHeading}
+            </h2>
+            <GoldHairlineRule className="w-20 mb-6" />
+            <p className="text-[15px] sm:text-base text-on-surface-variant leading-[1.8] mb-5">
+              {copy.about.storyParagraph1}
+            </p>
+            <p className="text-[15px] sm:text-base text-on-surface-variant leading-[1.8] mb-9">
+              {copy.about.storyParagraph2}
+            </p>
 
-            <StaggerGroup className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-              {copy.about.pillars.map((pillar, idx) => (
-                <StaggerItem key={pillar.title}>
-                  <div className="h-full bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/55">
-                    <p className="font-editorial text-2xl font-semibold text-tertiary mb-1.5 tabular-nums">
-                      0{idx + 1}.
-                    </p>
-                    <h3 className="font-serif-display text-lg font-semibold text-on-surface mb-2">
-                      {pillar.title}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-on-surface-variant leading-relaxed">
-                      {pillar.detail}
-                    </p>
-                  </div>
-                </StaggerItem>
-              ))}
-            </StaggerGroup>
-          </div>
+            <div className="flex flex-wrap items-center gap-4">
+              <motion.button
+                type="button"
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.98 }}
+                transition={{ duration: 0.18, ease: LUXURY_EASE }}
+                onClick={() => onOpenBooking()}
+                className="editorial-btn-solid min-h-[48px] px-8 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+              >
+                <span>{copy.nav.bookAppointment}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </motion.button>
 
-          {/* Studio & Team Showcase (Honestly Labeled Reference) */}
-          <EditorialReveal delay={0.1} className="lg:col-span-5">
-            <div className="bg-surface-container-lowest rounded-2xl border border-outline-variant/60 overflow-hidden">
-              <div className="relative aspect-[4/3] bg-surface-container group overflow-hidden">
+              <motion.button
+                type="button"
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.98 }}
+                transition={{ duration: 0.18, ease: LUXURY_EASE }}
+                onClick={onOpenContact}
+                className="editorial-btn-outline min-h-[48px] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+              >
+                <span>{copy.homeSummary.finalCtaContact}</span>
+              </motion.button>
+            </div>
+          </EditorialReveal>
+
+          <div className="lg:col-span-6">
+            <ParallaxMediaFrame offset={14}>
+              <EditorialImageReveal className="relative aspect-[4/5] max-w-[480px] mx-auto lg:ml-auto overflow-hidden bg-surface-container shadow-[0_28px_60px_-30px_rgba(0,40,35,0.28)]">
                 <ResilientImage
-                  src="/src/assets/images/academy_bridal_mentorship_1796104926756.jpg"
-                  alt="BE BLUSH studio artistry and mentorship reference photograph"
-                  fallbackTitle="BE BLUSH Studio Team"
-                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                  src={HOME_IMAGES.bridalGold}
+                  alt="South Indian bridal artistry crafted at BE BLUSH Ambur"
+                  fallbackTitle="BE BLUSH Studio Craft"
+                  className="w-full h-full object-cover object-top transition-transform duration-700 ease-out hover:scale-[1.03]"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#002b26]/80 via-transparent to-transparent pointer-events-none" />
-                <p className="absolute bottom-3.5 left-4 right-4 text-[11px] font-medium text-[#f8f5ec]">
+                <div className="absolute inset-0 bg-gradient-to-t from-[#00221e]/75 via-transparent to-transparent pointer-events-none" />
+                <p className="absolute bottom-4 left-5 right-5 text-xs text-[#f8f5ec]/90 tracking-wide">
                   {copy.about.teamReferenceLabel}
                 </p>
-              </div>
+              </EditorialImageReveal>
+            </ParallaxMediaFrame>
+          </div>
+        </div>
+      </section>
 
-              <div className="p-6 sm:p-7">
-                <h3 className="font-serif-display text-2xl font-semibold text-on-surface mb-2.5">
-                  {copy.about.teamHeading}
-                </h3>
-                <p className="text-sm text-on-surface-variant leading-relaxed mb-5">
-                  {copy.about.teamSubtext}
-                </p>
-                <p className="text-xs font-medium text-secondary mb-6">
-                  S.K. Road, Krishnapuram, Ambur · Open Daily 9:00 AM – 9:00 PM
-                </p>
-                <button
-                  type="button"
-                  onClick={onOpenContact}
-                  className="min-h-[44px] px-5 py-2.5 rounded-full border border-primary text-primary hover:bg-primary hover:text-on-primary text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
-                >
-                  <span>{copy.homeSummary.finalCtaContact}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
+      {/* Three Architectural Studio Pillars */}
+      <section className="w-full bg-white py-20 sm:py-24 border-y border-outline-variant/45">
+        <div className="max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10">
+          <EditorialReveal className="text-center max-w-2xl mx-auto mb-14">
+            <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-3">
+              {lang === 'ta' ? 'BE BLUSH தனித்துவம்' : 'The BE BLUSH Standard'}
+            </p>
+            <h2 className="font-editorial text-[clamp(2rem,4vw,3.15rem)] leading-[1.1] font-medium text-on-surface text-balance">
+              {lang === 'ta'
+                ? 'ஒவ்வொரு வருகையிலும் அமைதி, தூய்மை & நேர்த்தி'
+                : 'Craftsmanship rooted in calm hospitality'}
+            </h2>
+          </EditorialReveal>
+
+          <StaggerGroup className="grid grid-cols-1 md:grid-cols-3 gap-7 lg:gap-10">
+            {copy.about.pillars.map((pillar, idx) => (
+              <StaggerItem key={pillar.title}>
+                <article className="h-full porcelain-canvas border border-outline-variant/50 p-7 sm:p-9 flex flex-col">
+                  <span className="font-editorial text-3xl italic font-medium text-tertiary mb-3 tabular-nums">
+                    0{idx + 1}.
+                  </span>
+                  <h3 className="font-editorial text-2xl font-semibold text-on-surface mb-3">
+                    {pillar.title}
+                  </h3>
+                  <p className="text-sm sm:text-[15px] text-on-surface-variant leading-relaxed">
+                    {pillar.detail}
+                  </p>
+                </article>
+              </StaggerItem>
+            ))}
+          </StaggerGroup>
+        </div>
+      </section>
+
+      {/* Overlapping White Editorial Card + Trust Accordion */}
+      <section className="max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10 py-20 sm:py-24 lg:py-28">
+        <div className="relative grid grid-cols-1 lg:grid-cols-12 items-center">
+          <div className="lg:col-span-5 relative z-10 lg:-mr-12">
+            <ParallaxMediaFrame offset={12}>
+              <EditorialImageReveal className="aspect-[4/5] w-full overflow-hidden bg-surface-container shadow-[0_26px_55px_-28px_rgba(0,40,35,0.34)]">
+                <ResilientImage
+                  src={HOME_IMAGES.hydraSpa}
+                  alt="Calm skin care and facial suite at BE BLUSH Krishnapuram"
+                  fallbackTitle="BE BLUSH Treatment Suite"
+                  className="w-full h-full object-cover transition-transform duration-700 ease-out hover:scale-[1.03]"
+                />
+              </EditorialImageReveal>
+            </ParallaxMediaFrame>
+          </div>
+
+          <EditorialReveal
+            delay={0.08}
+            className="lg:col-span-7 bg-white shadow-[0_24px_64px_-28px_rgba(0,40,35,0.16)] border border-outline-variant/35 px-6 py-10 sm:px-11 sm:py-14 lg:pl-20 lg:pr-14 lg:py-16 -mt-6 mx-3 sm:mx-6 lg:mt-0 lg:mx-0"
+          >
+            <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-3">
+              {lang === 'ta' ? 'ஏன் BE BLUSH?' : 'Why Guests Choose Us'}
+            </p>
+            <h2 className="font-editorial text-[clamp(1.85rem,3.6vw,2.75rem)] leading-[1.15] font-medium text-on-surface text-balance mb-7">
+              {copy.about.teamSubtext}
+            </h2>
+
+            <div className="divide-y divide-outline-variant/55 border-t border-b border-outline-variant/55">
+              {trustAccordion.map((item) => {
+                const isOpen = openTrustId === item.id;
+                return (
+                  <div key={item.id} className="py-4 sm:py-5">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenTrustId(isOpen ? '' : item.id)}
+                      className="w-full flex items-center justify-between gap-4 text-left cursor-pointer group"
+                    >
+                      <span className="font-editorial text-lg sm:text-[1.3rem] font-semibold text-on-surface group-hover:text-primary transition-colors">
+                        {item.title}
+                      </span>
+                      <span className="w-8 h-8 shrink-0 flex items-center justify-center text-primary/75 group-hover:text-tertiary transition-colors">
+                        {isOpen ? <Minus className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                      </span>
+                    </button>
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.3, ease: LUXURY_EASE }}
+                          className="overflow-hidden"
+                        >
+                          <p className="pt-3 pr-6 text-sm sm:text-[15px] text-on-surface-variant leading-relaxed">
+                            {item.body}
+                          </p>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })}
+            </div>
+          </EditorialReveal>
+        </div>
+      </section>
+
+      {/* Krishnapuram Studio Hours Ledger */}
+      <section className="w-full bg-white py-16 sm:py-20 border-t border-outline-variant/45">
+        <div className="max-w-[1160px] mx-auto px-5 sm:px-8 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+          <EditorialReveal className="lg:col-span-5">
+            <p className="text-[11px] uppercase tracking-[0.22em] text-tertiary font-semibold mb-3">
+              {lang === 'ta' ? 'எங்களை சந்திக்கவும்' : 'Visit Our Studio'}
+            </p>
+            <h2 className="font-editorial text-3xl sm:text-4xl font-medium text-on-surface mb-3">
+              S.K. Road, Krishnapuram, Ambur
+            </h2>
+            <p className="text-sm sm:text-[15px] text-on-surface-variant leading-relaxed mb-6">
+              {lang === 'ta'
+                ? 'வாரத்தின் 7 நாட்களும் திறந்திருக்கும். மணப்பெண் ஆலோசனை மற்றும் அகாடமி சேர்க்கைக்கு நேரடியாக வருகை தரலாம்.'
+                : 'Open seven days a week in Krishnapuram, Ambur. Walk in for everyday salon rituals or reserve your private bridal consultation.'}
+            </p>
+            <button
+              type="button"
+              onClick={onOpenContact}
+              className="editorial-btn-outline min-h-[46px] px-7 py-2.5 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 cursor-pointer"
+            >
+              <span>{copy.homeSummary.finalCtaContact}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </EditorialReveal>
+
+          <EditorialReveal delay={0.08} className="lg:col-span-7">
+            <div className="border-t border-outline-variant/60 divide-y divide-outline-variant/60">
+              {scheduleRows.map((row) => (
+                <div key={row.day} className="py-5 flex items-center justify-between gap-4">
+                  <span className="text-sm sm:text-[15px] font-medium text-on-surface">
+                    {row.day}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="hidden sm:block flex-1 border-b border-dotted border-outline-variant/80 mx-4"
+                  />
+                  <span className="text-sm sm:text-[15px] font-semibold text-primary tabular-nums text-right">
+                    {row.hours}
+                  </span>
+                </div>
+              ))}
             </div>
           </EditorialReveal>
         </div>

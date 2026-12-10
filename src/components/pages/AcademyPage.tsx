@@ -1,15 +1,20 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { CheckCircle2, GraduationCap, MessageCircle, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, GraduationCap, MessageCircle } from 'lucide-react';
 import { ACADEMY_COURSES } from '../../data/blushData';
 import type { PortalLanguage } from '../../onboarding/types';
 import { SITE_COPY } from '../../data/siteI18n';
+import { HOME_IMAGES } from '../../data/reineHomeData';
+import { ResilientImage } from '../ResilientImage';
 import {
+  EditorialImageReveal,
   EditorialReveal,
+  EditorialSubPageHero,
+  GoldHairlineRule,
   LUXURY_EASE,
+  ParallaxMediaFrame,
   StaggerGroup,
   StaggerItem,
-  SubPageBanner,
 } from '../EditorialMotion';
 
 interface AcademyPageProps {
@@ -26,108 +31,161 @@ export const AcademyPage: React.FC<AcademyPageProps> = ({
   const copy = SITE_COPY[lang];
 
   return (
-    <div className="w-full bg-surface min-h-screen">
-      <SubPageBanner
+    <div className="w-full porcelain-canvas min-h-screen">
+      <EditorialSubPageHero
         kicker={copy.academy.kicker}
         title={copy.academy.title}
         subtitle={copy.academy.subtitle}
+        imageSrc={HOME_IMAGES.academyStudio}
+        imageAlt="BE BLUSH Pro Beauty Academy live practical mentorship studio in Ambur"
         backLabel={copy.homeSummary.backToHome}
         onBackHome={onBackHome}
         action={
-          <button
+          <motion.button
             type="button"
-            onClick={() => onOpenBooking('master-diploma')}
-            className="min-h-[46px] px-6 py-3 rounded-full bg-[#d6ad45] hover:bg-[#c59b34] text-[#003b35] text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.98 }}
+            transition={{ duration: 0.18, ease: LUXURY_EASE }}
+            onClick={() => onOpenBooking('master-bridal')}
+            className="editorial-btn-outline-light min-h-[48px] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
           >
             <GraduationCap className="w-4 h-4" />
             <span>{copy.academy.enrolCta}</span>
-          </button>
+          </motion.button>
         }
       />
 
-      <section className="max-w-[1440px] mx-auto px-5 lg:px-12 py-14 lg:py-20">
-        {/* Student Practical Experience Band */}
-        <EditorialReveal className="mb-12 bg-[#e3ece2]/75 border border-[#b7c7b5] rounded-2xl p-6 sm:p-8">
-          <h2 className="font-serif-display text-xl sm:text-2xl font-semibold text-primary mb-4">
-            {copy.academy.learningHeading}
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {copy.academy.learningPoints.map((pt) => (
-              <div key={pt.title} className="flex items-start gap-2.5 text-sm text-on-surface">
-                <Sparkles className="w-4 h-4 text-tertiary shrink-0 mt-1" />
-                <div>
-                  <strong className="block font-semibold text-on-surface mb-1">{pt.title}</strong>
-                  <p className="text-xs sm:text-sm text-on-surface-variant leading-relaxed">
-                    {pt.detail}
-                  </p>
-                </div>
-              </div>
-            ))}
+      {/* Overlapping White Editorial Mentorship Card */}
+      <section className="max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10 py-20 sm:py-24">
+        <div className="relative grid grid-cols-1 lg:grid-cols-12 items-center">
+          <div className="lg:col-span-5 relative z-10 lg:-mr-12">
+            <ParallaxMediaFrame offset={12}>
+              <EditorialImageReveal className="aspect-[4/5] w-full overflow-hidden bg-surface-container shadow-[0_26px_55px_-28px_rgba(0,40,35,0.34)]">
+                <ResilientImage
+                  src={HOME_IMAGES.academyStudio}
+                  alt="Hands-on bridal makeup demonstration at BE BLUSH Academy Ambur"
+                  fallbackTitle="BE BLUSH Academy Studio"
+                  className="w-full h-full object-cover transition-transform duration-700 ease-out hover:scale-[1.03]"
+                />
+              </EditorialImageReveal>
+            </ParallaxMediaFrame>
           </div>
-        </EditorialReveal>
 
-        {/* 3 Preserved Academy Diploma Tracks */}
-        <StaggerGroup className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-7">
-          {ACADEMY_COURSES.map((course) => (
-            <StaggerItem key={course.id}>
-              <motion.article
-                whileHover={{ y: -3 }}
-                transition={{ duration: 0.2, ease: LUXURY_EASE }}
-                className="h-full bg-surface-container-lowest rounded-2xl border border-outline-variant/60 hover:border-[#d6ad45] flex flex-col p-6 sm:p-7 transition-colors"
-              >
-                <div className="flex items-center justify-between gap-2 text-xs mb-3">
-                  <span className="font-semibold text-secondary">{course.tier}</span>
-                  <span className="text-on-surface-variant font-medium tabular-nums">
-                    {course.duration} · {course.tuitionLabel}
+          <EditorialReveal
+            delay={0.08}
+            className="lg:col-span-7 bg-white shadow-[0_24px_64px_-28px_rgba(0,40,35,0.16)] border border-outline-variant/35 px-6 py-10 sm:px-11 sm:py-14 lg:pl-20 lg:pr-14 lg:py-16 -mt-6 mx-3 sm:mx-6 lg:mt-0 lg:mx-0"
+          >
+            <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-3">
+              {lang === 'ta' ? 'நேரடி பயிற்சி முறை' : 'Practical Studio Mentorship'}
+            </p>
+            <h2 className="font-editorial text-[clamp(1.85rem,3.6vw,2.75rem)] leading-[1.15] font-medium text-on-surface text-balance mb-5">
+              {copy.academy.learningHeading}
+            </h2>
+            <GoldHairlineRule className="w-20 mb-7" />
+
+            <div className="space-y-5">
+              {copy.academy.learningPoints.map((pt, idx) => (
+                <div key={pt.title} className="flex items-start gap-4">
+                  <span className="font-editorial text-2xl italic font-medium text-tertiary tabular-nums leading-none mt-0.5">
+                    0{idx + 1}
                   </span>
+                  <div>
+                    <h3 className="font-editorial text-xl font-semibold text-on-surface mb-1">
+                      {pt.title}
+                    </h3>
+                    <p className="text-sm text-on-surface-variant leading-relaxed">{pt.detail}</p>
+                  </div>
                 </div>
+              ))}
+            </div>
+          </EditorialReveal>
+        </div>
+      </section>
 
-                <h3 className="font-serif-display text-xl sm:text-2xl font-semibold text-on-surface mb-2.5">
-                  {course.title}
-                </h3>
+      {/* 3 Architectural Diploma Tracks */}
+      <section className="w-full bg-white py-20 sm:py-24 border-t border-outline-variant/45">
+        <div className="max-w-[1260px] mx-auto px-5 sm:px-8 lg:px-10">
+          <EditorialReveal className="text-center max-w-2xl mx-auto mb-14">
+            <p className="text-[11px] uppercase tracking-[0.22em] text-tertiary font-semibold mb-3">
+              {lang === 'ta' ? 'சான்றிதழ் படிப்புகள்' : 'Certified Beauty Tracks · Ambur'}
+            </p>
+            <h2 className="font-editorial text-[clamp(2rem,4.2vw,3.3rem)] leading-[1.1] font-medium text-on-surface text-balance">
+              {lang === 'ta'
+                ? 'உங்கள் தொழில் பயணத்திற்கு ஏற்ற படிப்பைத் தேர்ந்தெடுங்கள்'
+                : 'Choose Your Professional Diploma Track'}
+            </h2>
+          </EditorialReveal>
 
-                <p className="text-sm text-on-surface-variant leading-relaxed mb-6">
-                  {course.description}
-                </p>
+          <StaggerGroup className="grid grid-cols-1 lg:grid-cols-3 gap-7 lg:gap-8">
+            {ACADEMY_COURSES.map((course, idx) => (
+              <StaggerItem key={course.id}>
+                <motion.article
+                  whileHover={{ y: -4 }}
+                  transition={{ duration: 0.24, ease: LUXURY_EASE }}
+                  className="luxury-card-surface group relative h-full porcelain-canvas border border-outline-variant/55 hover:border-[#d6ad45] flex flex-col p-7 sm:p-9"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px] uppercase tracking-[0.16em] mb-4">
+                    <span className="font-semibold text-tertiary tabular-nums">
+                      0{idx + 1} · {course.tier}
+                    </span>
+                    <span className="text-on-surface-variant font-medium tabular-nums">
+                      {course.duration}
+                    </span>
+                  </div>
 
-                <div className="mb-7 flex-1">
-                  <p className="text-[11px] uppercase tracking-wider font-semibold text-tertiary mb-2.5">
-                    {copy.academy.curriculumLabel}
+                  <h3 className="font-editorial text-2xl sm:text-[1.75rem] leading-tight font-semibold text-on-surface group-hover:text-primary transition-colors mb-2">
+                    {course.title}
+                  </h3>
+
+                  <p className="font-editorial text-3xl font-semibold text-primary tabular-nums mb-4">
+                    {course.tuitionLabel}
                   </p>
-                  <ul className="space-y-2.5 text-xs sm:text-sm text-on-surface-variant">
-                    {course.highlights.map((item) => (
-                      <li key={item} className="flex items-start gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-secondary shrink-0 mt-0.5" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
 
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-5 border-t border-outline-variant/45">
-                  <button
-                    type="button"
-                    onClick={() => onOpenBooking(course.inquiryValue)}
-                    className="flex-1 min-h-[44px] py-2.5 px-4 rounded-full bg-primary hover:bg-primary-container text-on-primary text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    {copy.academy.enrolCta}
-                  </button>
-                  <a
-                    href={`https://wa.me/918825438080?text=${encodeURIComponent(
-                      course.whatsappText
-                    )}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="min-h-[44px] py-2.5 px-4 rounded-full bg-surface-container-low hover:bg-secondary-container text-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5 text-secondary" />
-                    <span>{copy.nav.whatsapp}</span>
-                  </a>
-                </div>
-              </motion.article>
-            </StaggerItem>
-          ))}
-        </StaggerGroup>
+                  <p className="text-sm text-on-surface-variant leading-relaxed mb-7">
+                    {course.description}
+                  </p>
+
+                  <div className="mb-8 pt-5 border-t border-outline-variant/50 flex-1">
+                    <p className="text-[11px] uppercase tracking-[0.18em] font-semibold text-tertiary mb-3.5">
+                      {copy.academy.curriculumLabel}
+                    </p>
+                    <ul className="space-y-3 text-sm text-on-surface-variant">
+                      {course.highlights.map((item) => (
+                        <li key={item} className="flex items-start gap-2.5">
+                          <Check className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-5 border-t border-outline-variant/50">
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.98 }}
+                      onClick={() => onOpenBooking(course.inquiryValue)}
+                      className="editorial-btn-solid flex-1 min-h-[46px] py-2.5 px-4 text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <span>{copy.academy.enrolCta}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </motion.button>
+                    <a
+                      href={`https://wa.me/918825438080?text=${encodeURIComponent(
+                        course.whatsappText
+                      )}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="editorial-btn-outline min-h-[46px] py-2.5 px-4 text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>{copy.nav.whatsapp}</span>
+                    </a>
+                  </div>
+                </motion.article>
+              </StaggerItem>
+            ))}
+          </StaggerGroup>
+        </div>
       </section>
     </div>
   );

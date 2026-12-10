@@ -3,21 +3,23 @@ import React from 'react';
 export const OFFICIAL_LOGO_SRC = '/assets/aistudio/be_blush_logo_transparent_78098a2a.png';
 
 interface BrandLogoProps {
-  variant?: 'header' | 'hero' | 'footer' | 'compact';
+  variant?: 'header' | 'hero' | 'footer' | 'compact' | 'intro';
   className?: string;
 }
 
 const SIZE_CLASSES: Record<NonNullable<BrandLogoProps['variant']>, string> = {
-  header: 'h-11 sm:h-12 md:h-14 w-auto',
-  compact: 'h-10 sm:h-11 w-auto',
-  hero: 'h-20 sm:h-24 md:h-28 w-auto',
-  footer: 'h-24 sm:h-28 w-auto',
+  header: 'h-12 sm:h-13 md:h-14 w-auto -ml-2',
+  compact: 'h-12 sm:h-12 w-auto -ml-2',
+  hero: 'h-[4.25rem] sm:h-20 md:h-24 w-auto -ml-3.5 sm:-ml-4 -my-2.5',
+  footer: 'h-24 sm:h-28 w-auto -ml-3.5 -my-2.5',
+  intro: 'h-32 sm:h-40 md:h-44 w-auto',
 };
 
 /**
  * Official BE BLUSH transparent PNG logo renderer.
  * Preserves the exact original artwork, aspect ratio, gold & white colors,
- * without cropping, stretching, or recoloring.
+ * while optically compensating for the PNG's outer transparent margins
+ * so it aligns cleanly with surrounding typography across all mobile & desktop screens.
  */
 export const BrandLogo: React.FC<BrandLogoProps> = ({
   variant = 'header',
@@ -33,3 +35,4 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     />
   );
 };
+
