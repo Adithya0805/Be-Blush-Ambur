@@ -53,7 +53,19 @@
           "minLength": 16,
           "maxLength": 16,
           "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-00$",
-          "description": "Deterministic slot key matching /slotLocks/{slotKey}."
+          "description": "Primary start slot key matching /slotLocks/{slotKey}."
+        },
+        "slotCount": {
+          "type": "integer",
+          "description": "Number of consecutive hourly slots held (1 to 6) computed via the 15-minute grace rule."
+        },
+        "slotKeys": {
+          "type": "array",
+          "description": "Ordered list of consecutive YYYY-MM-DD_HH-00 slot keys atomically locked for this booking."
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "description": "Total estimated service duration in minutes (5 to 480)."
         },
         "date": {
           "type": "string",

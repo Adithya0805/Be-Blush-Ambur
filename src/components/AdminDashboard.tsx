@@ -29,10 +29,12 @@ import {
   confirmBookingSlot,
   dispatchWhatsAppMessage,
   fetchWhatsAppStatus,
+  formatDurationCompact,
   formatHourLabel,
   formatPrettyDate,
   formatReminderTimestamp,
   formatSlotRange,
+  getBookingSlotCount,
   getTodayDateString,
   isReminderDueNow,
   sendWhatsAppTestMessage,
@@ -219,23 +221,32 @@ export const AdminDashboard: React.FC = () => {
   const handleConfirmBooking = async (booking: BookingRecord) => {
     setBusyBookingId(booking.id);
     setFallbackBanner(null);
+    const slotCount = getBookingSlotCount(booking);
+    const slotText =
+      slotCount > 1
+        ? ` (${slotCount} consecutive slots: ${formatSlotRange(booking.hour, slotCount)})`
+        : '';
     try {
       const waResult = await dispatchWhatsAppMessage('confirmation', booking);
       if (waResult.deliveredVia === 'api' && waResult.ok) {
         await confirmBookingSlot(booking, 'api');
-        showToast(`Confirmed ${booking.referenceCode} and sent WhatsApp via Meta Cloud API.`);
+        showToast(
+          `Confirmed ${booking.referenceCode}${slotText} and sent WhatsApp via Meta Cloud API.`
+        );
       } else {
         await confirmBookingSlot(booking, 'manual');
         const url = waResult.whatsappUrl || buildOwnerWhatsAppUrl('confirmation', booking);
         setFallbackBanner({
-          title: `Confirmed ${booking.referenceCode} — Ready to Send WhatsApp`,
+          title: `Confirmed ${booking.referenceCode}${slotText} — Ready to Send WhatsApp`,
           note:
             waResult.error ||
             waResult.note ||
             'Meta Cloud API is not configured yet. Click below to send the pre-filled confirmation on WhatsApp.',
           whatsappUrl: url,
         });
-        showToast(`Confirmed ${booking.referenceCode}. Open the 1-click WhatsApp link to notify client.`);
+        showToast(
+          `Confirmed ${booking.referenceCode}${slotText}. Open the 1-click WhatsApp link to notify client.`
+        );
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to confirm booking.');
@@ -246,12 +257,16 @@ export const AdminDashboard: React.FC = () => {
 
   const handleCancelBooking = async (booking: BookingRecord) => {
     setBusyBookingId(booking.id);
+    const slotCount = getBookingSlotCount(booking);
     try {
       await cancelAndReleaseBooking(booking);
       showToast(
-        `Cancelled ${booking.referenceCode}. ${formatPrettyDate(booking.date)} · ${formatHourLabel(
-          booking.hour
-        )} is now Available live.`
+        `Cancelled ${booking.referenceCode}. ${formatPrettyDate(booking.date)} · ${formatSlotRange(
+          booking.hour,
+          slotCount
+        )}${slotCount > 1 ? ` (all ${slotCount} slots)` : ''} ${
+          slotCount > 1 ? 'are' : 'is'
+        } now Available live.`
       );
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to cancel booking.');
@@ -718,6 +733,7 @@ export const AdminDashboard: React.FC = () => {
             <div className="divide-y divide-outline-variant/25">
               {filteredBookings.map((booking) => {
                 const isBusy = busyBookingId === booking.id;
+                const slotCount = getBookingSlotCount(booking);
                 const due24 = isReminderDueNow(
                   booking.reminder24hDueAt,
                   booking.reminder24hStatus,
@@ -755,8 +771,18 @@ export const AdminDashboard: React.FC = () => {
                         </span>
                         <span aria-hidden="true">·</span>
                         <span className="font-semibold text-on-surface">
-                          {formatPrettyDate(booking.date)} · {formatSlotRange(booking.hour)}
+                          {formatPrettyDate(booking.date)} ·{' '}
+                          {formatSlotRange(booking.hour, slotCount)}
                         </span>
+                        {slotCount > 1 && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-semibold text-tertiary">
+                              {slotCount} Consecutive Slots (~
+                              {formatDurationCompact(booking.estimatedMinutes)})
+                            </span>
+                          </>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -841,7 +867,11 @@ export const AdminDashboard: React.FC = () => {
                             className="px-4 py-2 rounded-full bg-secondary hover:bg-on-secondary-fixed-variant text-on-secondary text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Confirm &amp; WhatsApp</span>
+                            <span>
+                              {slotCount > 1
+                                ? `Confirm ${slotCount} Slots & WhatsApp`
+                                : 'Confirm & WhatsApp'}
+                            </span>
                           </button>
                           <button
                             type="button"
@@ -850,7 +880,9 @@ export const AdminDashboard: React.FC = () => {
                             className="px-3.5 py-2 rounded-full bg-surface-container hover:bg-error-container hover:text-error text-on-surface-variant text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
                           >
                             <XCircle className="w-3.5 h-3.5" />
-                            <span>Release Slot</span>
+                            <span>
+                              {slotCount > 1 ? `Release ${slotCount} Slots` : 'Release Slot'}
+                            </span>
                           </button>
                         </>
                       )}

@@ -28,7 +28,7 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
   const copy = SITE_COPY[lang];
 
   return (
-    <div className="w-full bg-surface min-h-screen">
+    <div className="w-full bg-surface min-h-screen pb-24">
       <SubPageBanner
         kicker={copy.services.kicker}
         title={copy.services.title}
@@ -47,40 +47,34 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
         }
       />
 
-      {/* Signature Salon Highlights */}
-      <section className="max-w-[1440px] mx-auto px-5 lg:px-12 pt-14 pb-12">
-        <EditorialReveal className="mb-8">
-          <h2 className="font-serif-display text-2xl sm:text-3xl font-semibold text-on-surface">
-            {copy.services.featuredHeading}
-          </h2>
-        </EditorialReveal>
-
-        <StaggerGroup className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {SALON_SERVICES.map((service) => (
-            <StaggerItem key={service.id}>
-              <ServiceHighlightCard
-                service={service}
-                bookLabel={copy.services.bookThisService}
-                onBook={onOpenBooking}
-              />
-            </StaggerItem>
-          ))}
-        </StaggerGroup>
+      {/* Primary Centerpiece: Interactive Luxury Salon Booklet & Smart Discovery Menu */}
+      <section className="max-w-[1440px] mx-auto px-5 lg:px-12 pt-10 pb-16">
+        <SalonRateCard onBookSelectedServices={onBookSelectedServices} />
       </section>
 
-      {/* Complete 8-Category 115-Service Rate Card */}
+      {/* Secondary Band: Signature Visual Highlights */}
       <section className="w-full bg-surface-container-low border-t border-outline-variant/50 py-14 lg:py-20">
         <div className="max-w-[1440px] mx-auto px-5 lg:px-12">
-          <EditorialReveal className="flex flex-wrap items-baseline justify-between gap-2 mb-7">
-            <h2 className="font-serif-display text-2xl sm:text-3xl font-semibold text-on-surface">
-              {copy.services.fullMenuHeading}
-            </h2>
-            <p className="text-xs sm:text-sm text-on-surface-variant">
-              8 Categories · Exact Ambur Salon Pricing
+          <EditorialReveal className="mb-8">
+            <p className="text-xs uppercase tracking-[0.15em] text-tertiary font-semibold mb-1.5">
+              BE BLUSH Signature Studio Care
             </p>
+            <h2 className="font-serif-display text-2xl sm:text-3xl font-semibold text-on-surface">
+              {copy.services.featuredHeading}
+            </h2>
           </EditorialReveal>
 
-          <SalonRateCard onBookSelectedServices={onBookSelectedServices} />
+          <StaggerGroup className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {SALON_SERVICES.map((service) => (
+              <StaggerItem key={service.id}>
+                <ServiceHighlightCard
+                  service={service}
+                  bookLabel={copy.services.bookThisService}
+                  onBook={onOpenBooking}
+                />
+              </StaggerItem>
+            ))}
+          </StaggerGroup>
         </div>
       </section>
     </div>

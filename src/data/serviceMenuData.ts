@@ -365,15 +365,294 @@ export const SERVICE_MENU_CATEGORIES: ServiceCategory[] = [
   },
 ];
 
-export const ALL_MENU_SERVICES: Array<
-  MenuServiceItem & { categoryId: ServiceCategoryId; categoryLabel: string; subgroupTitle: string }
-> = SERVICE_MENU_CATEGORIES.flatMap((category) =>
-  category.subgroups.flatMap((subgroup) =>
-    subgroup.items.map((item) => ({
-      ...item,
-      categoryId: category.id,
-      categoryLabel: category.shortLabel,
-      subgroupTitle: subgroup.title,
-    }))
-  )
+export interface EnrichedMenuServiceItem extends MenuServiceItem {
+  categoryId: ServiceCategoryId;
+  categoryLabel: string;
+  subgroupTitle: string;
+  estimatedMinutes: number;
+  isRegularEssential: boolean;
+  isEffectivePick: boolean;
+  benefitHint?: string;
+}
+
+export interface QuickComboRoutine {
+  id: string;
+  title: string;
+  subtitle: string;
+  badge: string;
+  serviceIds: string[];
+}
+
+const SERVICE_DURATION_OVERRIDES: Record<string, number> = {
+  // Threading (quick express grooming)
+  'th-upperlips': 5,
+  'th-forehead': 5,
+  'th-chin': 10,
+  'th-sides': 10,
+  'th-eyebrow': 10,
+  'th-fullface': 20,
+  // Haircuts & Styling
+  'hr-fringe': 15,
+  'hr-kids': 20,
+  'hr-deep-cond': 30,
+  'hr-straight': 30,
+  'hr-ucut': 30,
+  'hr-layer': 45,
+  'hr-split': 45,
+  'hr-adv-layer': 50,
+  'hr-creative': 60,
+  'hc-highlights': 45,
+  'hc-root-touchup': 60,
+  'hc-full-colour': 90,
+  'hc-global-fashion': 120,
+  'hc-global-highlights': 120,
+  'ht-dandruff': 45,
+  'ht-hairfall': 45,
+  'ht-smoothening': 150,
+  'ht-kerasmooth': 150,
+  'ht-keratin': 150,
+  'ht-botox': 150,
+  'ht-nanoplastia': 180,
+  // Spa Therapy
+  'sp-hand': 20,
+  'sp-foot': 30,
+  'sp-back-neck': 30,
+  'sp-hotoil': 35,
+  'sp-hairspa': 45,
+  'sp-pampering': 60,
+  'sp-bodymassage': 60,
+  'sp-polishing': 90,
+  'sp-fullbody': 120,
+  // Skin Care & De-Tan
+  'sk-basic-cleanup': 35,
+  'sk-adv-cleanup': 45,
+  'sk-cleanup-detan': 50,
+  'sk-detan-facial': 60,
+  'sk-gold-facial': 60,
+  'sk-acne-facial': 60,
+  'sk-lightening-facial': 60,
+  'sk-antiageing-facial': 65,
+  'sk-moroccan-facial': 65,
+  'sk-korean-glass': 75,
+  'sk-bridal-facial': 75,
+  'sk-hydra-facial': 75,
+  'sk-adv-hydra': 90,
+  'dt-feet': 15,
+  'dt-underarms': 15,
+  'dt-back-bluelines': 20,
+  'dt-face-neck': 25,
+  'dt-full-arms': 25,
+  'dt-half-legs': 25,
+  'dt-full-legs': 35,
+  'dt-full-body': 75,
+  // Waxing
+  'wx-hot-upperlip': 10,
+  'wx-hot-chinsides': 10,
+  'wx-hot-underarms': 15,
+  'wx-hot-face': 20,
+  'wx-hot-fullarms': 25,
+  'wx-hot-halflegs': 25,
+  'wx-hot-fulllegs': 35,
+  'wx-hot-fullbody': 75,
+  'wx-flv-upperlip': 10,
+  'wx-flv-chinsides': 10,
+  'wx-flv-underarms': 15,
+  'wx-flv-face': 20,
+  'wx-flv-fullarms': 25,
+  'wx-flv-halflegs': 25,
+  'wx-flv-fulllegs': 35,
+  'wx-flv-fullbody': 75,
+  'wx-rol-underarms': 15,
+  'wx-rol-fullarms': 25,
+  'wx-rol-halflegs': 25,
+  'wx-rol-fulllegs': 35,
+  'wx-rol-fullbody': 75,
+  // Hand & Foot
+  'hf-cutfile': 15,
+  'hf-polish': 15,
+  'hf-classic-mani': 35,
+  'hf-spa-mani': 45,
+  'hf-candle-mani': 50,
+  'hf-icecream-mani': 55,
+  'hf-classic-pedi': 45,
+  'hf-spa-pedi': 55,
+  'hf-candle-pedi': 60,
+  'hf-icecream-pedi': 65,
+  // Makeup & Draping
+  'sr-draping': 30,
+  'sr-prepleating': 30,
+  'sr-fluffy': 35,
+  'hd-ironing': 35,
+  'hd-curling': 45,
+  'hd-simple': 45,
+  'hd-advanced': 60,
+  'mk-kids': 45,
+  'mk-party': 60,
+  'mk-classic': 90,
+  'mk-hd': 150,
+  'mk-goddess': 165,
+  'mk-glassy': 165,
+  'mk-signature': 180,
+  'mk-nomakeup': 165,
+  'mk-dewy': 180,
+  'mk-celebrity': 180,
+  'mk-airbrush': 180,
+  // Nail Art
+  'na-gelpolish': 45,
+  'na-ext-polish': 75,
+  'na-ext-art': 90,
+  'na-cateye': 75,
+  'na-longlasting': 105,
+  // Additional
+  'ad-blastdry': 15,
+  'ad-wash-blowdry': 35,
+  'ad-undereye': 30,
+  'ad-layersetting': 40,
+};
+
+export const REGULAR_ESSENTIAL_IDS = new Set<string>([
+  'th-eyebrow',
+  'th-upperlips',
+  'th-fullface',
+  'wx-hot-underarms',
+  'wx-hot-fullarms',
+  'wx-hot-fulllegs',
+  'hr-straight',
+  'hr-ucut',
+  'ad-wash-blowdry',
+  'ad-blastdry',
+  'hf-cutfile',
+  'hf-classic-mani',
+  'dt-face-neck',
+  'sr-draping',
+]);
+
+export const EFFECTIVE_GLOW_IDS = new Set<string>([
+  'dt-face-neck',
+  'dt-full-arms',
+  'hr-deep-cond',
+  'sp-foot',
+  'sp-back-neck',
+  'sk-basic-cleanup',
+  'sp-hotoil',
+  'hc-root-touchup',
+  'sk-cleanup-detan',
+  'sp-hairspa',
+  'sk-detan-facial',
+  'sk-gold-facial',
+]);
+
+const SERVICE_BENEFIT_HINTS: Record<string, string> = {
+  'th-eyebrow': 'Clean, balanced brow arch in minutes',
+  'th-upperlips': 'Quick, gentle everyday facial touch-up',
+  'th-forehead': 'Smooth hairline & forehead finish',
+  'th-fullface': 'Even, soft skin prep before makeup or events',
+  'wx-hot-underarms': 'Quick, smooth comfort with hygienic wax',
+  'wx-hot-fullarms': 'Budget-friendly smooth arms finish',
+  'wx-hot-fulllegs': 'Clean, long-lasting smooth finish',
+  'hr-fringe': 'Fresh face-framing trim in 15 mins',
+  'hr-deep-cond': 'Softens dry ends & restores natural shine',
+  'hr-straight': 'Crisp, neat everyday cut for healthy ends',
+  'hr-ucut': 'Soft rounded shape that keeps full length',
+  'ad-blastdry': 'Fast salon bounce after a wash',
+  'ad-wash-blowdry': 'Cleansed scalp with smooth, bouncy finish',
+  'hf-cutfile': 'Neat nail shaping & clean cuticle tidy',
+  'hf-classic-mani': 'Essential nail grooming, soak & hand care',
+  'dt-feet': 'Quick sandal-tan brightening for feet',
+  'dt-face-neck': 'Removes daily sun dullness for instant freshness',
+  'dt-full-arms': 'Evens sun-tanned arms cleanly',
+  'sp-foot': 'Relieves tired feet with warm soak & scrub',
+  'sp-back-neck': 'Eases daily shoulder & neck tension',
+  'sp-hotoil': 'Deep scalp nourishment & relaxing oil therapy',
+  'sp-hairspa': 'Repairs frizz & boosts silky hair softness',
+  'sk-basic-cleanup': 'Deep pore cleanse for clear, fresh skin',
+  'sk-cleanup-detan': 'Double action pore cleanse + sun-tan removal',
+  'sk-detan-facial': 'Full glow facial for dull or sun-exposed skin',
+  'sk-gold-facial': 'Luminous festive & function-ready glow',
+  'hc-root-touchup': 'Neat grey coverage at the roots',
+  'sr-draping': 'Crisp, secure silk or party saree pinning',
+};
+
+export const QUICK_COMBO_ROUTINES: QuickComboRoutine[] = [
+  {
+    id: 'combo-express-glow',
+    title: 'Express Brow & Glow',
+    subtitle: 'Simple 35-minute refresh before work, college, or a family visit.',
+    badge: 'Most Popular Everyday Pick',
+    serviceIds: ['th-eyebrow', 'th-upperlips', 'dt-face-neck'],
+  },
+  {
+    id: 'combo-everyday-grooming',
+    title: 'Everyday Fresh Grooming',
+    subtitle: 'Essential monthly tidy-up for brows, arms, underarms & nails.',
+    badge: 'Budget Routine',
+    serviceIds: ['th-eyebrow', 'wx-hot-underarms', 'wx-hot-fullarms', 'hf-cutfile'],
+  },
+  {
+    id: 'combo-hair-refresh',
+    title: 'Weekend Hair Refresh',
+    subtitle: 'Trim split ends, nourish deeply, and walk out with a bouncy blow dry.',
+    badge: 'Healthy Hair Care',
+    serviceIds: ['hr-straight', 'hr-deep-cond', 'ad-wash-blowdry'],
+  },
+  {
+    id: 'combo-radiant-skin',
+    title: 'Monthly Skin & Foot Relax',
+    subtitle: 'Clear pores, lift sun tan, shape brows, and unwind with a foot spa.',
+    badge: 'Effective Glow',
+    serviceIds: ['sk-cleanup-detan', 'th-eyebrow', 'sp-foot'],
+  },
+  {
+    id: 'combo-event-ready',
+    title: 'Event Saree & Blow Dry',
+    subtitle: 'Pre-pleated saree ironing, crisp studio draping, and volume blow dry.',
+    badge: 'Function Ready',
+    serviceIds: ['sr-prepleating', 'sr-draping', 'ad-wash-blowdry'],
+  },
+];
+
+export const ALL_MENU_SERVICES: EnrichedMenuServiceItem[] = SERVICE_MENU_CATEGORIES.flatMap(
+  (category) =>
+    category.subgroups.flatMap((subgroup) =>
+      subgroup.items.map((item) => ({
+        ...item,
+        categoryId: category.id,
+        categoryLabel: category.shortLabel,
+        subgroupTitle: subgroup.title,
+        estimatedMinutes: SERVICE_DURATION_OVERRIDES[item.id] ?? 30,
+        isRegularEssential: REGULAR_ESSENTIAL_IDS.has(item.id),
+        isEffectivePick: EFFECTIVE_GLOW_IDS.has(item.id),
+        benefitHint: SERVICE_BENEFIT_HINTS[item.id],
+      }))
+    )
 );
+
+// Everyday-first chapter reading order for the Interactive Luxury Salon Booklet
+const BOOKLET_ORDER: ServiceCategoryId[] = [
+  'threading',
+  'skincare',
+  'hair',
+  'spa',
+  'handfoot',
+  'additional',
+  'makeup',
+  'nailart',
+];
+
+export const BOOKLET_CHAPTERS: ServiceCategory[] = BOOKLET_ORDER.map(
+  (id) => SERVICE_MENU_CATEGORIES.find((cat) => cat.id === id)!
+).filter(Boolean);
+
+export function getServiceById(id: string): EnrichedMenuServiceItem | undefined {
+  return ALL_MENU_SERVICES.find((item) => item.id === id);
+}
+
+export function formatEstimatedDuration(totalMinutes: number): string {
+  if (totalMinutes <= 0) return '0 mins';
+  if (totalMinutes < 60) return `~${totalMinutes} mins`;
+  const hrs = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  if (mins === 0) return `~${hrs} ${hrs === 1 ? 'hr' : 'hrs'}`;
+  return `~${hrs}h ${mins}m`;
+}
+

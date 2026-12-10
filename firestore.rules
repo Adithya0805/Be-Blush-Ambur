@@ -60,6 +60,44 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidBookingSlotFields(data) {
+      return (!('slotCount' in data) || (data.slotCount is int && data.slotCount >= 1 && data.slotCount <= 6 && data.hour + data.slotCount <= 21))
+        && (!('estimatedMinutes' in data) || (data.estimatedMinutes is int && data.estimatedMinutes >= 5 && data.estimatedMinutes <= 480))
+        && (!('slotKeys' in data) || (
+          data.slotKeys is list
+          && data.slotKeys.size() >= 1
+          && data.slotKeys.size() <= 6
+          && data.slotKeys[0] is string
+          && isValidSlotKey(data.slotKeys[0])
+          && data.slotKeys[0] == data.slotKey
+          && ('slotCount' in data && data.slotKeys.size() == data.slotCount)
+        ));
+    }
+
+    function isExactConsecutiveSlotKeys(dateStr, startHour, count, keys) {
+      return keys.size() == count
+        && keys[0] == expectedSlotKey(dateStr, startHour)
+        && (count < 2 || keys[1] == expectedSlotKey(dateStr, startHour + 1))
+        && (count < 3 || keys[2] == expectedSlotKey(dateStr, startHour + 2))
+        && (count < 4 || keys[3] == expectedSlotKey(dateStr, startHour + 3))
+        && (count < 5 || keys[4] == expectedSlotKey(dateStr, startHour + 4))
+        && (count < 6 || keys[5] == expectedSlotKey(dateStr, startHour + 5));
+    }
+
+    function isLockOwnedAfter(bookingId, key) {
+      return existsAfter(/databases/$(database)/documents/slotLocks/$(key))
+        && getAfter(/databases/$(database)/documents/slotLocks/$(key)).data.bookingId == bookingId;
+    }
+
+    function hasAtomicConsecutiveLocks(bookingId, count, keys) {
+      return isLockOwnedAfter(bookingId, keys[0])
+        && (count < 2 || isLockOwnedAfter(bookingId, keys[1]))
+        && (count < 3 || isLockOwnedAfter(bookingId, keys[2]))
+        && (count < 4 || isLockOwnedAfter(bookingId, keys[3]))
+        && (count < 5 || isLockOwnedAfter(bookingId, keys[4]))
+        && (count < 6 || isLockOwnedAfter(bookingId, keys[5]));
+    }
+
     function isValidBooking(data) {
       return data.keys().hasAll([
           'referenceCode', 'slotKey', 'date', 'hour',
@@ -71,7 +109,8 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'referenceCode', 'slotKey', 'date', 'hour',
+          'referenceCode', 'slotKey', 'slotCount', 'slotKeys', 'estimatedMinutes',
+          'date', 'hour',
           'serviceId', 'serviceName', 'priceLabel',
           'customerName', 'customerPhone', 'notes',
           'status', 'confirmationChannel',
@@ -85,6 +124,7 @@ service cloud.firestore {
         && isValidDateStr(data.date)
         && data.hour is int && data.hour >= 9 && data.hour <= 20
         && data.slotKey == expectedSlotKey(data.date, data.hour)
+        && isValidBookingSlotFields(data)
         && data.serviceId is string && data.serviceId.size() >= 2 && data.serviceId.size() <= 40
         && data.serviceName is string && data.serviceName.size() >= 2 && data.serviceName.size() <= 80
         && data.priceLabel is string && data.priceLabel.size() >= 1 && data.priceLabel.size() <= 32
@@ -123,7 +163,14 @@ service cloud.firestore {
             incoming().status == 'held'
             && incoming().bookingId != 'studio_block'
             && existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId))
-            && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.slotKey == slotKey
+            && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.date == incoming().date
+            && (
+              getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.slotKey == slotKey
+              || (
+                'slotKeys' in getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data
+                && slotKey in getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.slotKeys
+              )
+            )
           )
         );
 
@@ -145,14 +192,15 @@ service cloud.firestore {
 
       allow create: if isValidId(bookingId)
         && isValidBooking(incoming())
+        && incoming().keys().hasAll(['slotCount', 'slotKeys', 'estimatedMinutes'])
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && incoming().status == 'held'
         && incoming().confirmationChannel == 'none'
         && incoming().reminder24hStatus == 'pending'
         && incoming().reminder2hStatus == 'pending'
-        && existsAfter(/databases/$(database)/documents/slotLocks/$(incoming().slotKey))
-        && getAfter(/databases/$(database)/documents/slotLocks/$(incoming().slotKey)).data.bookingId == bookingId;
+        && isExactConsecutiveSlotKeys(incoming().date, incoming().hour, incoming().slotCount, incoming().slotKeys)
+        && hasAtomicConsecutiveLocks(bookingId, incoming().slotCount, incoming().slotKeys);
 
       allow update: if isValidId(bookingId)
         && isValidBooking(incoming())

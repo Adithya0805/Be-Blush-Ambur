@@ -148,6 +148,15 @@ export interface SiteCopy {
     notifyWhatsappCta: string;
     bookAnotherCta: string;
     ownerPortalLink: string;
+    startHourBadge: string;
+    autoLinkedBadge: string;
+    needsConsecutiveLabel: string;
+    closesAtNineLabel: string;
+    errBlockTaken: string;
+    autoMultiSlotPrefix: string;
+    singleSlotFitPrefix: string;
+    bagSelectionLabel: string;
+    switchToSingleService: string;
   };
   contact: {
     kicker: string;
@@ -396,6 +405,15 @@ export const SITE_COPY: Record<PortalLanguage, SiteCopy> = {
       notifyWhatsappCta: 'Send Confirmation via WhatsApp',
       bookAnotherCta: 'Book Another Appointment',
       ownerPortalLink: 'Owner Admin Desk',
+      startHourBadge: 'Start',
+      autoLinkedBadge: 'Auto-included',
+      needsConsecutiveLabel: 'Consecutive hrs needed',
+      closesAtNineLabel: 'Closes at 9:00 PM',
+      errBlockTaken: 'One of the consecutive hours in your selected block was just reserved. Please pick another open start time.',
+      autoMultiSlotPrefix: 'Auto-holds consecutive slots',
+      singleSlotFitPrefix: 'Fits in 1 hourly slot (up to 1 hr 15 min grace)',
+      bagSelectionLabel: 'From Your Salon Booking Bag',
+      switchToSingleService: 'Switch to quick service',
     },
     contact: {
       kicker: 'Visit BE BLUSH',
@@ -643,6 +661,15 @@ export const SITE_COPY: Record<PortalLanguage, SiteCopy> = {
       notifyWhatsappCta: 'வாட்ஸ்அப்பில் ஸ்டுடியோவுக்குத் தெரிவி',
       bookAnotherCta: 'மற்றொரு நேரம் முன்பதிவு செய்',
       ownerPortalLink: 'உரிமையாளர் நிர்வாகம்',
+      startHourBadge: 'தொடக்கம்',
+      autoLinkedBadge: 'தானாக இணைக்கப்பட்டது',
+      needsConsecutiveLabel: 'தொடர் நேரம் தேவை',
+      closesAtNineLabel: 'இரவு 9:00 மூடும்',
+      errBlockTaken: 'தேர்ந்தெடுத்த தொடர் நேரங்களில் ஒன்று இப்போது பதிவு செய்யப்பட்டுவிட்டது. வேறொரு நேரத்தைத் தேர்வு செய்க.',
+      autoMultiSlotPrefix: 'தொடர் நேரங்கள் தானாக ஒதுக்கப்படும்',
+      singleSlotFitPrefix: '1 மணி நேரத்தில் அடங்கும் (1 மணி 15 நிமிடம் வரை)',
+      bagSelectionLabel: 'உங்கள் சேவைப் பட்டியலிலிருந்து',
+      switchToSingleService: 'ஒற்றை சேவைக்கு மாறு',
     },
     contact: {
       kicker: 'BE BLUSH-ஐ அணுகவும்',

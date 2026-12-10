@@ -93,6 +93,7 @@ export function App() {
   const [selectedLook, setSelectedLook] = useState<GalleryLook | null>(null);
   const [bookingServiceId, setBookingServiceId] = useState<string>('hd-bridal');
   const [bookingNotes, setBookingNotes] = useState<string>('');
+  const [bookingBagSelection, setBookingBagSelection] = useState<SelectedMenuPayload | null>(null);
 
   const primaryPilotSubmission =
     submissions.find((s) => !s.isDemoSample) || submissions[0];
@@ -169,12 +170,14 @@ export function App() {
       setBookingServiceId(preselectedService);
     }
     setBookingNotes('');
+    setBookingBagSelection(null);
     handleNavigate('slots');
   };
 
   const handleBookSelectedServices = (payload: SelectedMenuPayload) => {
     setBookingServiceId(payload.primaryServiceId);
     setBookingNotes(payload.notesSummary);
+    setBookingBagSelection(payload);
     handleNavigate('slots');
   };
 
@@ -297,6 +300,8 @@ export function App() {
                     lang={portalLang}
                     preselectedServiceId={bookingServiceId}
                     preselectedNotes={bookingNotes}
+                    preselectedBag={bookingBagSelection}
+                    onClearBagSelection={() => setBookingBagSelection(null)}
                     onOpenAdmin={() => handleNavigate('admin')}
                   />
                 )}

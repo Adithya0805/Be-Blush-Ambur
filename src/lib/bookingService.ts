@@ -14,6 +14,9 @@ import {
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 
 export const STUDIO_HOURS = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] as const;
+export const CLOSING_HOUR = 21; // 9:00 PM
+export const GRACE_MINUTES_PER_SLOT = 15;
+export const MAX_CONSECUTIVE_SLOTS = 6;
 
 export type SlotLockStatus = 'held' | 'confirmed' | 'blocked';
 export type BookingStatus = 'held' | 'confirmed' | 'completed' | 'cancelled';
@@ -32,6 +35,9 @@ export interface BookingRecord {
   id: string;
   referenceCode: string;
   slotKey: string;
+  slotCount: number;
+  slotKeys: string[];
+  estimatedMinutes: number;
   date: string;
   hour: number;
   serviceId: string;
@@ -53,6 +59,8 @@ export interface BookingRecord {
 export interface CreateSlotHoldInput {
   date: string;
   hour: number;
+  slotCount?: number;
+  estimatedMinutes?: number;
   serviceId: string;
   serviceName: string;
   priceLabel: string;
@@ -60,6 +68,14 @@ export interface CreateSlotHoldInput {
   customerPhone: string;
   notes: string;
 }
+
+export type SlotBlockAvailability =
+  | { available: true; hours: number[] }
+  | {
+      available: false;
+      reason: 'past' | 'locked' | 'exceeds_closing' | 'blocked_ahead';
+      blockingHour?: number;
+    };
 
 export interface WhatsAppApiStatus {
   ok: boolean;
@@ -115,14 +131,102 @@ export function buildSlotKey(date: string, hour: number): string {
   return `${date}_${pad2(hour)}-00`;
 }
 
+/**
+ * 15-minute grace scaling rule:
+ * - Up to 1 hr 15 min (<= 75 min) -> 1 slot
+ * - 76 – 135 min -> 2 consecutive slots
+ * - 136 – 195 min -> 3 consecutive slots
+ * - Scales automatically with 15 min grace per extra hour up to MAX_CONSECUTIVE_SLOTS.
+ */
+export function calculateRequiredSlots(estimatedMinutes: number): number {
+  if (!Number.isFinite(estimatedMinutes) || estimatedMinutes <= 0) return 1;
+  const raw = Math.ceil((estimatedMinutes - GRACE_MINUTES_PER_SLOT) / 60);
+  return Math.min(MAX_CONSECUTIVE_SLOTS, Math.max(1, raw));
+}
+
+export function getConsecutiveHours(startHour: number, slotCount = 1): number[] {
+  const safeCount = Math.min(MAX_CONSECUTIVE_SLOTS, Math.max(1, Math.floor(slotCount)));
+  return Array.from({ length: safeCount }, (_, idx) => startHour + idx);
+}
+
+export function getConsecutiveSlotKeys(date: string, startHour: number, slotCount = 1): string[] {
+  return getConsecutiveHours(startHour, slotCount).map((hr) => buildSlotKey(date, hr));
+}
+
+export function getBookingSlotCount(
+  booking: Partial<Pick<BookingRecord, 'slotCount' | 'slotKeys'>>
+): number {
+  if (typeof booking.slotCount === 'number' && booking.slotCount >= 1) {
+    return Math.min(MAX_CONSECUTIVE_SLOTS, Math.floor(booking.slotCount));
+  }
+  if (Array.isArray(booking.slotKeys) && booking.slotKeys.length >= 1) {
+    return Math.min(MAX_CONSECUTIVE_SLOTS, booking.slotKeys.length);
+  }
+  return 1;
+}
+
+export function getBookingSlotKeys(
+  booking: Pick<BookingRecord, 'date' | 'hour' | 'slotKey'> &
+    Partial<Pick<BookingRecord, 'slotCount' | 'slotKeys'>>
+): string[] {
+  if (Array.isArray(booking.slotKeys) && booking.slotKeys.length >= 1) {
+    return booking.slotKeys;
+  }
+  const count = getBookingSlotCount(booking);
+  if (count > 1) {
+    return getConsecutiveSlotKeys(booking.date, booking.hour, count);
+  }
+  return [booking.slotKey || buildSlotKey(booking.date, booking.hour)];
+}
+
+export function evaluateConsecutiveStartHour(
+  dateStr: string,
+  startHour: number,
+  requiredSlots: number,
+  slotLocks: Record<number, SlotLockRecord>
+): SlotBlockAvailability {
+  if (isSlotInPast(dateStr, startHour)) {
+    return { available: false, reason: 'past' };
+  }
+  if (slotLocks[startHour]) {
+    return { available: false, reason: 'locked', blockingHour: startHour };
+  }
+  const safeSlots = Math.min(MAX_CONSECUTIVE_SLOTS, Math.max(1, Math.floor(requiredSlots)));
+  const hours = getConsecutiveHours(startHour, safeSlots);
+  if (startHour + safeSlots > CLOSING_HOUR) {
+    return { available: false, reason: 'exceeds_closing' };
+  }
+  for (let i = 1; i < hours.length; i++) {
+    const hr = hours[i];
+    if (isSlotInPast(dateStr, hr)) {
+      return { available: false, reason: 'past', blockingHour: hr };
+    }
+    if (slotLocks[hr]) {
+      return { available: false, reason: 'blocked_ahead', blockingHour: hr };
+    }
+  }
+  return { available: true, hours };
+}
+
 export function formatHourLabel(hour: number): string {
   const period = hour >= 12 ? 'PM' : 'AM';
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
   return `${h12}:00 ${period}`;
 }
 
-export function formatSlotRange(hour: number): string {
-  return `${formatHourLabel(hour)} – ${formatHourLabel(hour + 1)}`;
+export function formatSlotRange(hour: number, slotCount = 1): string {
+  const safeCount = Math.max(1, Math.floor(slotCount));
+  return `${formatHourLabel(hour)} – ${formatHourLabel(hour + safeCount)}`;
+}
+
+export function formatDurationCompact(minutes: number): string {
+  if (!Number.isFinite(minutes) || minutes <= 0) return '60 min';
+  const mins = Math.round(minutes);
+  if (mins < 60) return `${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  if (rem === 0) return `${hrs} ${hrs === 1 ? 'hr' : 'hrs'}`;
+  return `${hrs}h ${rem}m`;
 }
 
 export function formatPrettyDate(dateStr: string): string {
@@ -203,14 +307,23 @@ export function buildClientHoldWhatsAppUrl(booking: {
   serviceName: string;
   date: string;
   hour: number;
+  slotCount?: number;
+  estimatedMinutes?: number;
   notes?: string;
 }): string {
+  const slotCount = booking.slotCount && booking.slotCount > 1 ? booking.slotCount : 1;
+  const slotSuffix =
+    slotCount > 1
+      ? ` (${slotCount} consecutive slots${
+          booking.estimatedMinutes ? ` · ~${formatDurationCompact(booking.estimatedMinutes)}` : ''
+        })`
+      : '';
   const text =
     `Hi BE BLUSH Ambur, I just placed a live slot hold on your website!\n\n` +
     `Ref: ${booking.referenceCode}\n` +
     `Name: ${booking.customerName}\n` +
     `Service: ${booking.serviceName}\n` +
-    `Slot: ${formatPrettyDate(booking.date)} · ${formatSlotRange(booking.hour)}` +
+    `Slot: ${formatPrettyDate(booking.date)} · ${formatSlotRange(booking.hour, slotCount)}${slotSuffix}` +
     `${booking.notes ? `\nNotes: ${booking.notes}` : ''}\n\n` +
     `Please confirm my appointment slot.`;
   return `https://wa.me/918825438080?text=${encodeURIComponent(text)}`;
@@ -220,7 +333,11 @@ export function buildOwnerWhatsAppUrl(
   type: 'confirmation' | 'reminder_24h' | 'reminder_2h',
   booking: BookingRecord
 ): string {
-  const slotDisplay = `${formatPrettyDate(booking.date)}, ${formatSlotRange(booking.hour)}`;
+  const slotCount = getBookingSlotCount(booking);
+  const slotSpan = formatSlotRange(booking.hour, slotCount);
+  const slotDisplay = `${formatPrettyDate(booking.date)}, ${slotSpan}${
+    slotCount > 1 ? ` (${slotCount} slots)` : ''
+  }`;
   const text =
     type === 'confirmation'
       ? `Hello ${booking.customerName}, your appointment at BE BLUSH Beauty Salon & Academy (S.K. Road, Krishnapuram, Ambur) is CONFIRMED!\n\nService: ${booking.serviceName}\nSlot: ${slotDisplay}\nRef: ${booking.referenceCode}\n\nWe will send you reminders 24 hours and 2 hours before your slot.`
@@ -276,12 +393,35 @@ export function subscribeAdminBookings(
       const items: BookingRecord[] = [];
       snapshot.forEach((docSnap) => {
         const d = docSnap.data();
+        const dateStr = String(d.date || '');
+        const startHour = Number(d.hour || 9);
+        const slotKey = String(d.slotKey || buildSlotKey(dateStr, startHour));
+        const slotCount =
+          typeof d.slotCount === 'number' && d.slotCount >= 1
+            ? Math.min(MAX_CONSECUTIVE_SLOTS, Math.floor(d.slotCount))
+            : Array.isArray(d.slotKeys) && d.slotKeys.length >= 1
+            ? Math.min(MAX_CONSECUTIVE_SLOTS, d.slotKeys.length)
+            : 1;
+        const slotKeys =
+          Array.isArray(d.slotKeys) && d.slotKeys.length >= 1
+            ? d.slotKeys.map((k: unknown) => String(k))
+            : slotCount > 1
+            ? getConsecutiveSlotKeys(dateStr, startHour, slotCount)
+            : [slotKey];
+        const estimatedMinutes =
+          typeof d.estimatedMinutes === 'number' && d.estimatedMinutes > 0
+            ? Math.floor(d.estimatedMinutes)
+            : slotCount * 60;
+
         items.push({
           id: docSnap.id,
           referenceCode: String(d.referenceCode || ''),
-          slotKey: String(d.slotKey || ''),
-          date: String(d.date || ''),
-          hour: Number(d.hour || 9),
+          slotKey,
+          slotCount,
+          slotKeys,
+          estimatedMinutes,
+          date: dateStr,
+          hour: startHour,
           serviceId: String(d.serviceId || ''),
           serviceName: String(d.serviceName || ''),
           priceLabel: String(d.priceLabel || ''),
@@ -321,7 +461,26 @@ export async function createSlotHold(input: CreateSlotHoldInput): Promise<Bookin
     throw new Error('Please enter a valid 10-digit WhatsApp mobile number.');
   }
 
-  const slotKey = buildSlotKey(input.date, input.hour);
+  const estimatedMinutes =
+    typeof input.estimatedMinutes === 'number' && input.estimatedMinutes > 0
+      ? Math.min(480, Math.max(5, Math.round(input.estimatedMinutes)))
+      : 60;
+  const slotCount =
+    typeof input.slotCount === 'number' && input.slotCount >= 1
+      ? Math.min(MAX_CONSECUTIVE_SLOTS, Math.max(1, Math.floor(input.slotCount)))
+      : calculateRequiredSlots(estimatedMinutes);
+
+  if (input.hour < 9 || input.hour + slotCount > CLOSING_HOUR) {
+    throw new Error(
+      `This visit needs ${slotCount} consecutive ${
+        slotCount === 1 ? 'hour' : 'hours'
+      } and extends past our 9:00 PM closing time. Please choose an earlier start hour.`
+    );
+  }
+
+  const consecutiveHours = getConsecutiveHours(input.hour, slotCount);
+  const slotKeys = consecutiveHours.map((hr) => buildSlotKey(input.date, hr));
+  const primarySlotKey = slotKeys[0];
   const { bookingId, referenceCode } = generateBookingIds(input.date, input.hour);
   const { reminder24hDueAt, reminder2hDueAt } = computeReminderDueTimestamps(
     input.date,
@@ -329,20 +488,27 @@ export async function createSlotHold(input: CreateSlotHoldInput): Promise<Bookin
   );
 
   const batch = writeBatch(db);
-  const lockRef = doc(db, 'slotLocks', slotKey);
   const bookingRef = doc(db, 'bookings', bookingId);
 
-  batch.set(lockRef, {
-    date: input.date,
-    hour: input.hour,
-    status: 'held',
-    bookingId,
-    updatedAt: serverTimestamp(),
-  });
+  for (let i = 0; i < consecutiveHours.length; i++) {
+    const hr = consecutiveHours[i];
+    const sk = slotKeys[i];
+    const lockRef = doc(db, 'slotLocks', sk);
+    batch.set(lockRef, {
+      date: input.date,
+      hour: hr,
+      status: 'held',
+      bookingId,
+      updatedAt: serverTimestamp(),
+    });
+  }
 
   batch.set(bookingRef, {
     referenceCode,
-    slotKey,
+    slotKey: primarySlotKey,
+    slotCount,
+    slotKeys,
+    estimatedMinutes,
     date: input.date,
     hour: input.hour,
     serviceId: cleanServiceId,
@@ -367,16 +533,21 @@ export async function createSlotHold(input: CreateSlotHoldInput): Promise<Bookin
     const msg = error instanceof Error ? error.message : String(error);
     if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('already')) {
       throw new Error(
-        'This time slot was just reserved by another guest. Please select another available hour.'
+        slotCount > 1
+          ? `One or more of the ${slotCount} consecutive hours was just reserved by another guest. Please select another open block.`
+          : 'This time slot was just reserved by another guest. Please select another available hour.'
       );
     }
-    handleFirestoreError(error, OperationType.WRITE, `slotLocks/${slotKey}`);
+    handleFirestoreError(error, OperationType.WRITE, `slotLocks/${primarySlotKey}`);
   }
 
   return {
     id: bookingId,
     referenceCode,
-    slotKey,
+    slotKey: primarySlotKey,
+    slotCount,
+    slotKeys,
+    estimatedMinutes,
     date: input.date,
     hour: input.hour,
     serviceId: cleanServiceId,
@@ -400,7 +571,7 @@ export async function confirmBookingSlot(
 ): Promise<void> {
   const batch = writeBatch(db);
   const bookingRef = doc(db, 'bookings', booking.id);
-  const lockRef = doc(db, 'slotLocks', booking.slotKey);
+  const linkedSlotKeys = getBookingSlotKeys(booking);
 
   batch.update(bookingRef, {
     status: 'confirmed',
@@ -408,17 +579,20 @@ export async function confirmBookingSlot(
     updatedAt: serverTimestamp(),
   });
 
-  batch.set(
-    lockRef,
-    {
-      date: booking.date,
-      hour: booking.hour,
-      status: 'confirmed',
-      bookingId: booking.id,
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true }
-  );
+  linkedSlotKeys.forEach((sk, idx) => {
+    const lockRef = doc(db, 'slotLocks', sk);
+    batch.set(
+      lockRef,
+      {
+        date: booking.date,
+        hour: booking.hour + idx,
+        status: 'confirmed',
+        bookingId: booking.id,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  });
 
   try {
     await batch.commit();
@@ -430,7 +604,7 @@ export async function confirmBookingSlot(
 export async function cancelAndReleaseBooking(booking: BookingRecord): Promise<void> {
   const batch = writeBatch(db);
   const bookingRef = doc(db, 'bookings', booking.id);
-  const lockRef = doc(db, 'slotLocks', booking.slotKey);
+  const linkedSlotKeys = getBookingSlotKeys(booking);
 
   batch.update(bookingRef, {
     status: 'cancelled',
@@ -439,7 +613,9 @@ export async function cancelAndReleaseBooking(booking: BookingRecord): Promise<v
     updatedAt: serverTimestamp(),
   });
 
-  batch.delete(lockRef);
+  linkedSlotKeys.forEach((sk) => {
+    batch.delete(doc(db, 'slotLocks', sk));
+  });
 
   try {
     await batch.commit();
@@ -527,7 +703,11 @@ export async function dispatchWhatsAppMessage(
   booking: BookingRecord
 ): Promise<WhatsAppSendResult> {
   const token = await getAdminBearerToken();
-  const slotDisplay = `${formatPrettyDate(booking.date)} · ${formatSlotRange(booking.hour)}`;
+  const slotCount = getBookingSlotCount(booking);
+  const slotRange = formatSlotRange(booking.hour, slotCount);
+  const slotDisplay = `${formatPrettyDate(booking.date)} · ${slotRange}${
+    slotCount > 1 ? ` (${slotCount} slots)` : ''
+  }`;
   const res = await fetch('/api/whatsapp/send', {
     method: 'POST',
     headers: {
