@@ -1,217 +1,214 @@
 import React, { useState } from 'react';
-import { Menu, X } from 'lucide-react';
-import { BrandMark } from './BrandMark';
-import { AppRoute, OfferingTab } from '../data/blushData';
+import { AnimatePresence, motion } from 'motion/react';
+import { Menu, X, CalendarCheck, ShieldCheck, ClipboardList, FileCheck2 } from 'lucide-react';
+import { AppRoute } from '../data/blushData';
+import type { PortalLanguage } from '../onboarding/types';
+import { SITE_COPY } from '../data/siteI18n';
+import { BrandLogo } from './BrandLogo';
+import { LanguageSwitcher } from './LanguageSwitcher';
+import { LUXURY_EASE } from './EditorialMotion';
 
 interface HeaderProps {
   currentRoute: AppRoute;
-  activeHomeSection: 'salon' | 'academy' | 'contact';
-  onNavigate: (route: AppRoute, options?: { tab?: OfferingTab; sectionId?: string }) => void;
+  lang: PortalLanguage;
+  onChangeLang: (lang: PortalLanguage) => void;
+  onNavigate: (route: AppRoute) => void;
   onOpenBooking: (preselectedService?: string) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   currentRoute,
-  activeHomeSection,
+  lang,
+  onChangeLang,
   onNavigate,
   onOpenBooking,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const copy = SITE_COPY[lang];
 
-  const handleLinkClick = (
-    e: React.MouseEvent,
-    route: AppRoute,
-    options?: { tab?: OfferingTab; sectionId?: string }
-  ) => {
+  const handleLinkClick = (e: React.MouseEvent, route: AppRoute) => {
     e.preventDefault();
     setMobileMenuOpen(false);
-    onNavigate(route, options);
+    onNavigate(route);
   };
 
-  const isSalonActive = currentRoute === 'home' && activeHomeSection === 'salon';
-  const isAcademyActive = currentRoute === 'home' && activeHomeSection === 'academy';
-  const isGalleryActive = currentRoute === 'gallery';
-  const isSlotsActive = currentRoute === 'slots';
-  const isAdminActive = currentRoute === 'admin';
+  const navLinks: Array<{
+    key: AppRoute;
+    label: string;
+    href: string;
+    active: boolean;
+  }> = [
+    { key: 'home', label: copy.nav.home, href: '#home', active: currentRoute === 'home' },
+    { key: 'about', label: copy.nav.about, href: '#about', active: currentRoute === 'about' },
+    {
+      key: 'services',
+      label: copy.nav.services,
+      href: '#services',
+      active: currentRoute === 'services',
+    },
+    { key: 'bridal', label: copy.nav.bridal, href: '#bridal', active: currentRoute === 'bridal' },
+    {
+      key: 'gallery',
+      label: copy.nav.gallery,
+      href: '#gallery',
+      active: currentRoute === 'gallery',
+    },
+    {
+      key: 'academy',
+      label: copy.nav.academy,
+      href: '#academy',
+      active: currentRoute === 'academy',
+    },
+    {
+      key: 'contact',
+      label: copy.nav.contact,
+      href: '#contact',
+      active: currentRoute === 'contact',
+    },
+  ];
 
   return (
-    <header className="fixed top-0 w-full z-50 bg-surface/92 backdrop-blur-xl border-b border-outline-variant/25">
-      <div className="max-w-[1440px] mx-auto h-16 md:h-20 px-5 lg:px-12 flex items-center justify-between gap-8">
-        {/* Zone 1: Single-line Brand Wordmark */}
-        <div className="flex items-center gap-2 shrink-0">
+    <header className="fixed top-0 left-0 right-0 z-50 bg-[#003b35]/96 backdrop-blur-md border-b border-[#d6ad45]/22">
+      <div className="max-w-[1440px] mx-auto h-16 md:h-20 px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-4 lg:gap-8">
+        {/* Zone 1: Official BE BLUSH Transparent Logo */}
+        <a
+          href="#home"
+          onClick={(e) => handleLinkClick(e, 'home')}
+          aria-label="BE BLUSH Beauty Salon & Academy Home"
+          className="flex items-center shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-[#d6ad45] py-1"
+        >
+          <BrandLogo variant="header" className="hidden sm:block" />
+          <BrandLogo variant="compact" className="sm:hidden" />
+        </a>
+
+        {/* Zone 2: Desktop Single-Line Navigation with Smooth Gold Active Glide */}
+        <nav
+          className="hidden lg:flex items-center gap-6 xl:gap-7"
+          aria-label="Primary navigation"
+        >
+          {navLinks.map((item) => (
+            <a
+              key={item.key}
+              href={item.href}
+              aria-current={item.active ? 'page' : undefined}
+              onClick={(e) => handleLinkClick(e, item.key)}
+              className={`relative text-sm tracking-wide whitespace-nowrap shrink-0 py-2 transition-colors ${
+                item.active
+                  ? 'text-[#d6ad45] font-semibold'
+                  : 'text-[#f8f5ec]/90 hover:text-[#d6ad45] font-medium'
+              }`}
+            >
+              <span>{item.label}</span>
+              {item.active && (
+                <motion.span
+                  layoutId="be-blush-active-nav"
+                  transition={{ duration: 0.28, ease: LUXURY_EASE }}
+                  className="absolute left-0 right-0 bottom-0 h-[2px] rounded-full bg-[#d6ad45]"
+                />
+              )}
+            </a>
+          ))}
+        </nav>
+
+        {/* Zone 3: Language Switcher + Book Appointment CTA / Mobile Drawer Toggle */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <LanguageSwitcher lang={lang} onChange={onChangeLang} tone="emerald" compact />
+
+          <motion.button
+            type="button"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.98 }}
+            transition={{ duration: 0.16, ease: LUXURY_EASE }}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onOpenBooking();
+            }}
+            className="hidden md:inline-flex items-center justify-center min-h-[42px] px-5 py-2 rounded-full bg-[#d6ad45] hover:bg-[#c59b34] text-[#003b35] text-sm font-semibold tracking-wide transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d6ad45]"
+          >
+            {copy.nav.bookAppointment}
+          </motion.button>
+
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileMenuOpen}
-            className="md:hidden w-11 h-11 -ml-2 flex items-center justify-center text-on-surface hover:text-primary transition-colors rounded-lg focus-visible:outline-2 focus-visible:outline-primary"
+            className="lg:hidden w-11 h-11 flex items-center justify-center rounded-xl text-[#f8f5ec] hover:text-[#d6ad45] hover:bg-white/5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#d6ad45]"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
-
-          <a
-            href="#home"
-            data-path="home"
-            onClick={(e) => handleLinkClick(e, 'home', { tab: 'salon' })}
-            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 group focus-visible:outline-2 focus-visible:outline-primary rounded-md"
-          >
-            <BrandMark className="w-8 h-8 shrink-0 transition-transform duration-200 group-hover:scale-105" />
-            <span className="font-serif-display text-lg md:text-xl font-semibold tracking-wide text-primary whitespace-nowrap shrink-0">
-              BE BLUSH
-            </span>
-          </a>
-        </div>
-
-        {/* Zone 2: 5 concise single-line navigation links */}
-        <nav className="hidden md:flex items-center gap-6 lg:gap-8" aria-label="Primary navigation">
-          <a
-            href="#salon-services"
-            data-path="salon-services"
-            aria-current={isSalonActive ? 'page' : undefined}
-            onClick={(e) =>
-              handleLinkClick(e, 'home', { tab: 'salon', sectionId: 'offerings' })
-            }
-            className={`text-sm tracking-wide whitespace-nowrap shrink-0 transition-colors py-1 border-b-2 ${
-              isSalonActive
-                ? 'text-primary font-semibold border-primary'
-                : 'text-on-surface-variant hover:text-on-surface border-transparent font-medium'
-            }`}
-          >
-            Salon Services
-          </a>
-          <a
-            href="#academy-courses"
-            data-path="academy-courses"
-            aria-current={isAcademyActive ? 'page' : undefined}
-            onClick={(e) =>
-              handleLinkClick(e, 'home', { tab: 'academy', sectionId: 'offerings' })
-            }
-            className={`text-sm tracking-wide whitespace-nowrap shrink-0 transition-colors py-1 border-b-2 ${
-              isAcademyActive
-                ? 'text-primary font-semibold border-primary'
-                : 'text-on-surface-variant hover:text-on-surface border-transparent font-medium'
-            }`}
-          >
-            Academy Courses
-          </a>
-          <a
-            href="#gallery"
-            data-path="gallery"
-            aria-current={isGalleryActive ? 'page' : undefined}
-            onClick={(e) => handleLinkClick(e, 'gallery')}
-            className={`text-sm tracking-wide whitespace-nowrap shrink-0 transition-colors py-1 border-b-2 ${
-              isGalleryActive
-                ? 'text-primary font-semibold border-primary'
-                : 'text-on-surface-variant hover:text-on-surface border-transparent font-medium'
-            }`}
-          >
-            Gallery
-          </a>
-          <a
-            href="#slots"
-            data-path="live-slots"
-            aria-current={isSlotsActive ? 'page' : undefined}
-            onClick={(e) => handleLinkClick(e, 'slots')}
-            className={`text-sm tracking-wide whitespace-nowrap shrink-0 transition-colors py-1 border-b-2 ${
-              isSlotsActive
-                ? 'text-primary font-semibold border-primary'
-                : 'text-on-surface-variant hover:text-on-surface border-transparent font-medium'
-            }`}
-          >
-            Live Slots
-          </a>
-          <a
-            href="#admin"
-            data-path="admin"
-            aria-current={isAdminActive ? 'page' : undefined}
-            onClick={(e) => handleLinkClick(e, 'admin')}
-            className={`text-sm tracking-wide whitespace-nowrap shrink-0 transition-colors py-1 border-b-2 ${
-              isAdminActive
-                ? 'text-primary font-semibold border-primary'
-                : 'text-on-surface-variant hover:text-on-surface border-transparent font-medium'
-            }`}
-          >
-            Admin
-          </a>
-        </nav>
-
-        {/* Zone 3: Single Primary Action */}
-        <div className="flex items-center shrink-0">
-          <button
-            type="button"
-            data-path="book-appointment"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              onOpenBooking();
-            }}
-            className="px-5 py-2.5 bg-primary text-on-primary text-sm font-semibold rounded-full shadow-[0_4px_14px_rgba(138,72,83,0.22)] hover:bg-primary-container transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            Book Now
           </button>
         </div>
       </div>
 
-      {/* Mobile Dropdown Drawer */}
-      {mobileMenuOpen && (
-        <div className="md:hidden bg-surface-container-lowest border-t border-outline-variant/30 px-5 py-4 shadow-lg">
-          <nav className="flex flex-col gap-1" aria-label="Mobile navigation drawer">
-            <a
-              href="#salon-services"
-              onClick={(e) =>
-                handleLinkClick(e, 'home', { tab: 'salon', sectionId: 'offerings' })
-              }
-              className={`px-3 py-3 rounded-lg text-sm font-semibold flex items-center justify-between ${
-                isSalonActive ? 'bg-primary-fixed/40 text-primary' : 'text-on-surface'
-              }`}
-            >
-              <span>Salon Services</span>
-              <span className="text-xs text-on-surface-variant">Bridal &amp; Skin</span>
-            </a>
-            <a
-              href="#academy-courses"
-              onClick={(e) =>
-                handleLinkClick(e, 'home', { tab: 'academy', sectionId: 'offerings' })
-              }
-              className={`px-3 py-3 rounded-lg text-sm font-semibold flex items-center justify-between ${
-                isAcademyActive ? 'bg-primary-fixed/40 text-primary' : 'text-on-surface'
-              }`}
-            >
-              <span>Academy Courses</span>
-              <span className="text-xs text-on-surface-variant">Certified Diplomas</span>
-            </a>
-            <a
-              href="#slots"
-              onClick={(e) => handleLinkClick(e, 'slots')}
-              className={`px-3 py-3 rounded-lg text-sm font-semibold flex items-center justify-between ${
-                isSlotsActive ? 'bg-primary-fixed/40 text-primary' : 'text-on-surface'
-              }`}
-            >
-              <span>Live Slot Booking</span>
-              <span className="text-xs text-secondary">9 AM – 9 PM Live</span>
-            </a>
-            <a
-              href="#gallery"
-              onClick={(e) => handleLinkClick(e, 'gallery')}
-              className={`px-3 py-3 rounded-lg text-sm font-semibold flex items-center justify-between ${
-                isGalleryActive ? 'bg-primary-fixed/40 text-primary' : 'text-on-surface'
-              }`}
-            >
-              <span>The Artistry Gallery</span>
-              <span className="text-xs text-on-surface-variant">Lookbook</span>
-            </a>
-            <a
-              href="#admin"
-              onClick={(e) => handleLinkClick(e, 'admin')}
-              className={`px-3 py-3 rounded-lg text-sm font-semibold flex items-center justify-between ${
-                isAdminActive ? 'bg-primary-fixed/40 text-primary' : 'text-on-surface'
-              }`}
-            >
-              <span>Owner Admin Desk</span>
-              <span className="text-xs text-on-surface-variant">Confirm &amp; WhatsApp</span>
-            </a>
-          </nav>
-        </div>
-      )}
+      {/* Animated Mobile & Tablet Navigation Drawer */}
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: LUXURY_EASE }}
+            className="lg:hidden bg-[#002b26] border-t border-[#d6ad45]/20 px-5 pt-4 pb-6 shadow-2xl max-h-[calc(100vh-4rem)] overflow-y-auto"
+          >
+            <nav className="flex flex-col gap-1" aria-label="Mobile navigation drawer">
+              {navLinks.map((item) => (
+                <a
+                  key={item.key}
+                  href={item.href}
+                  onClick={(e) => handleLinkClick(e, item.key)}
+                  className={`min-h-[46px] px-4 py-2.5 rounded-xl text-sm font-medium flex items-center justify-between transition-colors ${
+                    item.active
+                      ? 'bg-[#003b35] text-[#d6ad45] font-semibold border border-[#d6ad45]/30'
+                      : 'text-[#f8f5ec] hover:bg-white/5'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                </a>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenBooking();
+                }}
+                className="mt-3 w-full min-h-[48px] px-5 py-3 rounded-full bg-[#d6ad45] hover:bg-[#c59b34] text-[#003b35] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <CalendarCheck className="w-4 h-4" />
+                <span>{copy.nav.bookAppointment}</span>
+              </button>
+
+              {/* Preserved Management & Phase 1 Portals */}
+              <div className="mt-4 pt-4 border-t border-[#d6ad45]/18 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <a
+                  href="#admin"
+                  onClick={(e) => handleLinkClick(e, 'admin')}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-medium text-[#b7c7b5] inline-flex items-center gap-2"
+                >
+                  <ShieldCheck className="w-4 h-4 text-[#d6ad45] shrink-0" />
+                  <span>{copy.nav.adminPortal}</span>
+                </a>
+                <a
+                  href="#onboarding"
+                  onClick={(e) => handleLinkClick(e, 'onboarding')}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-medium text-[#b7c7b5] inline-flex items-center gap-2"
+                >
+                  <ClipboardList className="w-4 h-4 text-[#d6ad45] shrink-0" />
+                  <span>{copy.nav.clientOnboarding}</span>
+                </a>
+                <a
+                  href="#review"
+                  onClick={(e) => handleLinkClick(e, 'review')}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-medium text-[#b7c7b5] inline-flex items-center gap-2"
+                >
+                  <FileCheck2 className="w-4 h-4 text-[#d6ad45] shrink-0" />
+                  <span>{copy.nav.teamReview}</span>
+                </a>
+              </div>
+            </nav>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 };

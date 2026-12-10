@@ -32,6 +32,8 @@ import {
 } from './storageAndReport';
 import { createBeBlushDraftSubmission } from './initialData';
 import { SupabaseDiagnosticCard } from './SupabaseDiagnosticCard';
+import { BrandLogo } from '../components/BrandLogo';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 
 interface AdminReviewPortalProps {
   lang: PortalLanguage;
@@ -236,31 +238,33 @@ export const AdminReviewPortal: React.FC<AdminReviewPortalProps> = ({
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-40 h-16 bg-surface/95 backdrop-blur-md border-b border-outline-variant/40">
+      {/* Top Bar — Luxury Emerald & Official BE BLUSH Logo */}
+      <header className="sticky top-0 z-40 h-16 md:h-[72px] bg-[#003b35] text-[#f8f5ec] border-b border-[#d6ad45]/25 shadow-sm">
         <div className="max-w-[1280px] mx-auto h-full px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span className="font-serif-display text-lg sm:text-xl font-bold tracking-tight text-primary">
-              BE BLUSH
+          <button
+            type="button"
+            onClick={onOpenPrototype}
+            className="flex items-center gap-3 shrink-0 cursor-pointer text-left"
+          >
+            <BrandLogo variant="compact" />
+            <span className="hidden md:inline text-xs text-[#f8f5ec]/80 border-l border-[#d6ad45]/35 pl-3">
+              Internal Requirements Review Desk
             </span>
-            <span className="hidden md:inline text-xs text-on-surface-variant border-l border-outline-variant/60 pl-2.5">
-              Internal Administrator Requirements Review
-            </span>
-          </div>
+          </button>
 
-          <nav className="flex items-center gap-1.5 sm:gap-2">
+          <nav className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={onOpenClientPortal}
-              className="min-h-[38px] px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[38px] px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium text-[#f8f5ec]/85 hover:text-white hover:bg-white/10 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
             >
-              <ClipboardList className="w-3.5 h-3.5" />
+              <ClipboardList className="w-3.5 h-3.5 text-[#d6ad45]" />
               <span>{copy.clientPortalLink}</span>
             </button>
 
             <button
               type="button"
-              className="min-h-[38px] px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium bg-primary text-on-primary inline-flex items-center gap-1.5"
+              className="min-h-[38px] px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-[#d6ad45] text-[#003b35] inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>{copy.internalReviewLink}</span>
@@ -269,34 +273,15 @@ export const AdminReviewPortal: React.FC<AdminReviewPortalProps> = ({
             <button
               type="button"
               onClick={onOpenPrototype}
-              className="min-h-[38px] px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium text-on-surface-variant hover:text-primary hover:bg-surface-container-low hidden lg:inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[38px] px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium text-[#f8f5ec]/85 hover:text-[#d6ad45] hover:bg-white/10 hidden lg:inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
             >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>{copy.prototypeLink}</span>
+              <ExternalLink className="w-3.5 h-3.5 text-[#d6ad45]" />
+              <span>{lang === 'ta' ? 'பொது இணையதளம்' : 'Public Website'}</span>
             </button>
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div className="inline-flex rounded-full border border-outline-variant/60 bg-surface-container-lowest p-0.5">
-              <button
-                type="button"
-                onClick={() => onChangeLang('en')}
-                className={`px-2 py-1 rounded-full text-xs font-semibold cursor-pointer ${
-                  lang === 'en' ? 'bg-primary text-on-primary' : 'text-on-surface-variant'
-                }`}
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeLang('ta')}
-                className={`px-2 py-1 rounded-full text-xs font-semibold cursor-pointer ${
-                  lang === 'ta' ? 'bg-primary text-on-primary' : 'text-on-surface-variant'
-                }`}
-              >
-                தமிழ்
-              </button>
-            </div>
+            <LanguageSwitcher lang={lang} onChange={onChangeLang} tone="emerald" />
 
             {(user || demoUnlocked) && (
               <button
@@ -305,7 +290,7 @@ export const AdminReviewPortal: React.FC<AdminReviewPortalProps> = ({
                   setDemoUnlocked(false);
                   if (user) void signOut(auth);
                 }}
-                className="min-h-[36px] px-3 py-1.5 rounded-full border border-outline-variant/60 text-xs font-semibold text-on-surface-variant hover:text-primary inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[36px] px-3 py-1.5 rounded-full border border-[#f8f5ec]/25 text-xs font-semibold text-[#f8f5ec] hover:border-[#d6ad45] hover:text-[#d6ad45] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Sign Out</span>

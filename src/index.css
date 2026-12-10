@@ -1,65 +1,80 @@
 @import "tailwindcss";
 
 @theme {
-  /* Warm South Indian Bridal Gold & Blush Rose Palette */
-  --color-surface: #fff9f7;
-  --color-background: #fff9f7;
-  --color-surface-bright: #fff9f7;
-  --color-surface-dim: #e5d8d4;
+  /* =========================================================================
+   * BE BLUSH — OFFICIAL MODERN LUXURY BEAUTY EDITORIAL PALETTE
+   * 45% Warm Ivory (#F8F5EC) · 30% Luxury Emerald (#003B35)
+   * 15% Pure White (#FFFFFF) · 8% Champagne Gold (#D6AD45) · 2% Soft Sage (#B7C7B5)
+   * Charcoal Typography (#252A28)
+   * ========================================================================= */
+
+  /* Warm Ivory Canvas & Pure White Surfaces */
+  --color-surface: #f8f5ec;
+  --color-background: #f8f5ec;
+  --color-surface-bright: #fcfaf4;
+  --color-surface-dim: #e9e4d6;
   --color-surface-container-lowest: #ffffff;
-  --color-surface-container-low: #faf2ef;
-  --color-surface-container: #f4e9e5;
-  --color-surface-container-high: #eee0db;
-  --color-surface-container-highest: #e8d8d2;
-  --color-surface-variant: #e8d8d2;
+  --color-surface-container-low: #f3efe3;
+  --color-surface-container: #ece7d8;
+  --color-surface-container-high: #e4decb;
+  --color-surface-container-highest: #dcd5bf;
+  --color-surface-variant: #e4decb;
 
-  /* Bridal Maroon-Rose Primary */
-  --color-primary: #8a3b4b;
-  --color-primary-container: #a64f60;
-  --color-primary-fixed: #ffd9df;
-  --color-primary-fixed-dim: #ffb1be;
+  /* Luxury Emerald Green Primary (#003B35) */
+  --color-primary: #003b35;
+  --color-primary-container: #07524a;
+  --color-primary-fixed: #d3e5df;
+  --color-primary-fixed-dim: #b7c7b5;
   --color-on-primary: #ffffff;
-  --color-on-primary-container: #fffbff;
-  --color-on-primary-fixed: #390814;
-  --color-on-primary-fixed-variant: #6e2938;
+  --color-on-primary-container: #f8f5ec;
+  --color-on-primary-fixed: #002420;
+  --color-on-primary-fixed-variant: #003b35;
 
-  /* Botanical Sage Secondary (Live Slots & WhatsApp) */
-  --color-secondary: #2f6535;
-  --color-secondary-container: #c5f0c1;
-  --color-secondary-fixed: #c5f0c1;
-  --color-secondary-fixed-dim: #a0d69c;
+  /* Soft Sage Secondary (#B7C7B5) + Accessible Deep Emerald-Sage Ink */
+  --color-secondary: #1e5948;
+  --color-secondary-container: #e3ece2;
+  --color-secondary-fixed: #b7c7b5;
+  --color-secondary-fixed-dim: #9db29b;
   --color-on-secondary: #ffffff;
-  --color-on-secondary-container: #204c25;
-  --color-on-secondary-fixed: #052108;
-  --color-on-secondary-fixed-variant: #1b4b20;
+  --color-on-secondary-container: #003b35;
+  --color-on-secondary-fixed: #0c261f;
+  --color-on-secondary-fixed-variant: #164437;
 
-  /* Temple Champagne Gold Tertiary */
-  --color-tertiary: #9a6827;
-  --color-tertiary-container: #b88236;
-  --color-tertiary-fixed: #faebd1;
-  --color-tertiary-fixed-dim: #e5c38b;
-  --color-on-tertiary: #ffffff;
-  --color-on-tertiary-container: #fffcf7;
-  --color-on-tertiary-fixed: #2e1b04;
-  --color-on-tertiary-fixed-variant: #734b16;
+  /* Champagne Gold Accent (#D6AD45) */
+  --color-tertiary: #9e781f;
+  --color-tertiary-container: #d6ad45;
+  --color-tertiary-fixed: #f7eccd;
+  --color-tertiary-fixed-dim: #e4c675;
+  --color-on-tertiary: #003b35;
+  --color-on-tertiary-container: #003b35;
+  --color-on-tertiary-fixed: #2b1f04;
+  --color-on-tertiary-fixed-variant: #735613;
 
-  --color-on-surface: #1f1819;
-  --color-on-background: #1f1819;
-  --color-on-surface-variant: #574546;
-  --color-outline: #8a7473;
-  --color-outline-variant: #dfcbc6;
-  --color-inverse-surface: #342c2d;
-  --color-inverse-on-surface: #f9f0ee;
-  --color-error: #ba1a1a;
-  --color-error-container: #ffdad6;
+  /* Direct Brand Tokens for Explicit Editorial Use */
+  --color-brand-emerald: #003b35;
+  --color-brand-emerald-deep: #002b26;
+  --color-brand-gold: #d6ad45;
+  --color-brand-gold-hover: #c59b34;
+  --color-brand-ivory: #f8f5ec;
+  --color-brand-sage: #b7c7b5;
+  --color-brand-charcoal: #252a28;
 
-  /* Editorial Gold & Rose Accents */
-  --color-accent-gold: #b88236;
-  --color-accent-gold-soft: #fbf1df;
-  --color-accent-berry: #8a3b4b;
+  /* Charcoal & Structural Hairlines */
+  --color-on-surface: #252a28;
+  --color-on-background: #252a28;
+  --color-on-surface-variant: #4f5854;
+  --color-outline: #737e79;
+  --color-outline-variant: #d6d0c2;
+  --color-inverse-surface: #003b35;
+  --color-inverse-on-surface: #f8f5ec;
+  --color-error: #a62626;
+  --color-error-container: #fdeaea;
 
+  /* Typography System */
   --font-display: "Playfair Display", Georgia, serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-editorial: "Cormorant Garamond", "Playfair Display", Georgia, serif;
+  --font-sans: "Inter", "Noto Sans Tamil", system-ui, -apple-system, sans-serif;
+  --font-tamil: "Noto Sans Tamil", "Inter", system-ui, sans-serif;
 }
 
 @layer base {
@@ -68,17 +83,27 @@
     font-family: var(--font-sans);
     background-color: var(--color-surface);
     color: var(--color-on-surface);
+    -webkit-tap-highlight-color: rgba(214, 173, 69, 0.18);
+  }
+
+  html[lang="ta"] body {
+    font-family: var(--font-tamil);
   }
 
   body {
     margin: 0;
     padding: 0;
-    overscroll-behavior: none;
+    overscroll-behavior-x: none;
+    overflow-x: hidden;
   }
 
   h1, h2, h3, .font-serif-display {
     font-family: var(--font-display);
   }
+}
+
+.font-editorial {
+  font-family: var(--font-editorial);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -93,18 +118,36 @@
   text-wrap: balance;
 }
 
-/* Warm South Indian Bridal Gold & Blush Hero Backdrop */
-.bridal-hero-wash {
+/* Luxury Emerald Editorial Hero Surface (Restrained, High-Contrast) */
+.emerald-luxury-surface {
+  background-color: #003b35;
   background-image:
-    radial-gradient(60% 56% at 12% 14%, rgba(255, 217, 223, 0.45) 0%, rgba(255, 217, 223, 0) 66%),
-    radial-gradient(52% 54% at 88% 18%, rgba(250, 235, 209, 0.65) 0%, rgba(250, 235, 209, 0) 68%);
+    radial-gradient(62% 58% at 88% 18%, rgba(214, 173, 69, 0.11) 0%, rgba(214, 173, 69, 0) 68%),
+    radial-gradient(48% 52% at 10% 92%, rgba(183, 199, 181, 0.09) 0%, rgba(183, 199, 181, 0) 64%);
 }
 
-.text-bridal-gold {
-  background: linear-gradient(115deg, #8a3b4b 0%, #a64f60 45%, #b88236 92%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+/* Warm Ivory Editorial Surface for Onboarding Welcome & Feature Sections */
+.bridal-hero-wash {
+  background-color: #f8f5ec;
+  background-image:
+    radial-gradient(58% 54% at 14% 12%, rgba(183, 199, 181, 0.2) 0%, rgba(183, 199, 181, 0) 66%),
+    radial-gradient(52% 54% at 88% 16%, rgba(214, 173, 69, 0.12) 0%, rgba(214, 173, 69, 0) 68%);
+}
+
+/* Subtle Compositor-Only Entrance */
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-editorial-in {
+  animation: fadeSlideUp 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

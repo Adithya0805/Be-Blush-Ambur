@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AppRoute, GalleryLook, OfferingTab } from './data/blushData';
+import { AnimatePresence, MotionConfig } from 'motion/react';
+import { AppRoute, GalleryLook } from './data/blushData';
 import { Header } from './components/Header';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Footer } from './components/Footer';
 import { HomePage } from './components/HomePage';
+import { AboutPage } from './components/pages/AboutPage';
+import { ServicesPage } from './components/pages/ServicesPage';
+import { BridalPage } from './components/pages/BridalPage';
+import { AcademyPage } from './components/pages/AcademyPage';
+import { ContactPage } from './components/pages/ContactPage';
 import { GalleryHub } from './components/GalleryHub';
 import { LiveSlotsPage } from './components/LiveSlotsPage';
 import { AdminDashboard } from './components/AdminDashboard';
 import { LookDetailModal } from './components/LookDetailModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { PageTransition } from './components/EditorialMotion';
 import type { SelectedMenuPayload } from './components/SalonRateCard';
 import { ClientRequirementsPortal } from './onboarding/ClientRequirementsPortal';
 import { AdminReviewPortal } from './onboarding/AdminReviewPortal';
@@ -22,14 +29,33 @@ const STORAGE_KEY = 'beblush_saved_looks';
 const LANG_STORAGE_KEY = 'beblush_phase1_lang';
 
 function routeFromHash(hash: string): AppRoute {
-  if (hash === '#review') return 'review';
-  if (hash === '#home' || hash === '#salon' || hash === '#academy' || hash === '#inquiry') {
-    return 'home';
+  switch (hash) {
+    case '#about':
+      return 'about';
+    case '#services':
+    case '#salon':
+      return 'services';
+    case '#bridal':
+      return 'bridal';
+    case '#gallery':
+      return 'gallery';
+    case '#academy':
+      return 'academy';
+    case '#contact':
+    case '#inquiry':
+      return 'contact';
+    case '#slots':
+    case '#book':
+      return 'slots';
+    case '#admin':
+      return 'admin';
+    case '#onboarding':
+      return 'onboarding';
+    case '#review':
+      return 'review';
+    default:
+      return 'home';
   }
-  if (hash === '#gallery') return 'gallery';
-  if (hash === '#slots' || hash === '#book') return 'slots';
-  if (hash === '#admin') return 'admin';
-  return 'onboarding';
 }
 
 export function App() {
@@ -37,10 +63,10 @@ export function App() {
     if (typeof window !== 'undefined') {
       return routeFromHash(window.location.hash);
     }
-    return 'onboarding';
+    return 'home';
   });
 
-  // Phase 1 Requirements Collection state (shared between Client Portal & Internal Review Desk)
+  // Bilingual language state shared across Public Website, Sub-Pages, Booking & Portals
   const [portalLang, setPortalLang] = useState<PortalLanguage>(() => {
     try {
       const saved = localStorage.getItem(LANG_STORAGE_KEY);
@@ -49,15 +75,13 @@ export function App() {
       return 'en';
     }
   });
+
+  // Phase 1 Requirements Collection state (preserved intact)
   const [submissions, setSubmissions] = useState<RequirementsSubmission[]>(() =>
     loadAllSubmissions()
   );
 
-  // Preserved Salon Prototype state
-  const [activeTab, setActiveTab] = useState<OfferingTab>('salon');
-  const [activeHomeSection, setActiveHomeSection] = useState<'salon' | 'academy' | 'contact'>(
-    'salon'
-  );
+  // Gallery saved looks & booking preselection state
   const [savedLookIds, setSavedLookIds] = useState<string[]>(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
@@ -72,6 +96,13 @@ export function App() {
 
   const primaryPilotSubmission =
     submissions.find((s) => !s.isDemoSample) || submissions[0];
+
+  // Sync <html lang="en|ta"> so Noto Sans Tamil activates cleanly
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = portalLang;
+    }
+  }, [portalLang]);
 
   const handleChangeLang = useCallback((nextLang: PortalLanguage) => {
     setPortalLang(nextLang);
@@ -113,58 +144,19 @@ export function App() {
 
   useEffect(() => {
     const onHashChange = () => {
-      setCurrentRoute(routeFromHash(window.location.hash));
+      const nextRoute = routeFromHash(window.location.hash);
+      setCurrentRoute(nextRoute);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  const handleNavigate = useCallback(
-    (route: AppRoute, options?: { tab?: OfferingTab; sectionId?: string }) => {
-      setCurrentRoute(route);
-
-      if (
-        route === 'onboarding' ||
-        route === 'review' ||
-        route === 'gallery' ||
-        route === 'slots' ||
-        route === 'admin'
-      ) {
-        window.history.replaceState(null, '', `#${route}`);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-
-      if (options?.tab) {
-        setActiveTab(options.tab);
-        setActiveHomeSection(options.tab);
-      }
-
-      if (options?.sectionId === 'inquiry') {
-        setActiveHomeSection('contact');
-      }
-
-      const targetHash = options?.sectionId ? `#${options.sectionId}` : '#home';
-      window.history.replaceState(null, '', targetHash);
-
-      setTimeout(() => {
-        if (options?.sectionId) {
-          const el = document.getElementById(options.sectionId);
-          if (el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            return;
-          }
-        }
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }, 40);
-    },
-    []
-  );
-
-  const handleTabChange = (tab: OfferingTab) => {
-    setActiveTab(tab);
-    setActiveHomeSection(tab);
-  };
+  const handleNavigate = useCallback((route: AppRoute) => {
+    setCurrentRoute(route);
+    window.history.replaceState(null, '', `#${route}`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
   const handleToggleSave = (id: string) => {
     setSavedLookIds((prev) =>
@@ -191,105 +183,149 @@ export function App() {
     handleOpenLiveBooking(look.inquiryValue);
   };
 
-  // Phase 1 Client Requirements Portal (Default Route)
+  // Phase 1 Client Requirements Portal (#onboarding)
   if (currentRoute === 'onboarding' && primaryPilotSubmission) {
     return (
-      <ErrorBoundary>
-        <ClientRequirementsPortal
-          lang={portalLang}
-          onChangeLang={handleChangeLang}
-          submission={primaryPilotSubmission}
-          onUpdateSubmission={handleUpdatePrimarySubmission}
-          onSaveDraft={handlePersistSubmission}
-          onOpenInternalReview={() => handleNavigate('review')}
-          onOpenPrototype={() => handleNavigate('home')}
-        />
-      </ErrorBoundary>
+      <MotionConfig reducedMotion="user">
+        <ErrorBoundary>
+          <ClientRequirementsPortal
+            lang={portalLang}
+            onChangeLang={handleChangeLang}
+            submission={primaryPilotSubmission}
+            onUpdateSubmission={handleUpdatePrimarySubmission}
+            onSaveDraft={handlePersistSubmission}
+            onOpenInternalReview={() => handleNavigate('review')}
+            onOpenPrototype={() => handleNavigate('home')}
+          />
+        </ErrorBoundary>
+      </MotionConfig>
     );
   }
 
-  // Phase 1 Internal Administrator Requirements Review Desk
+  // Phase 1 Internal Administrator Requirements Review Desk (#review)
   if (currentRoute === 'review') {
     return (
-      <ErrorBoundary>
-        <AdminReviewPortal
-          lang={portalLang}
-          onChangeLang={handleChangeLang}
-          submissions={submissions}
-          onSaveSubmission={(next) => handlePersistSubmission(next)}
-          onAddDemoSample={handleAddDemoSample}
-          onOpenClientPortal={() => handleNavigate('onboarding')}
-          onOpenPrototype={() => handleNavigate('home')}
-        />
-      </ErrorBoundary>
+      <MotionConfig reducedMotion="user">
+        <ErrorBoundary>
+          <AdminReviewPortal
+            lang={portalLang}
+            onChangeLang={handleChangeLang}
+            submissions={submissions}
+            onSaveSubmission={(next) => handlePersistSubmission(next)}
+            onAddDemoSample={handleAddDemoSample}
+            onOpenClientPortal={() => handleNavigate('onboarding')}
+            onOpenPrototype={() => handleNavigate('home')}
+          />
+        </ErrorBoundary>
+      </MotionConfig>
     );
   }
 
-  // Preserved BE BLUSH Salon Prototype Routes (#home, #gallery, #slots, #admin)
+  // Multi-Page BE BLUSH Luxury Website, Sub-Pages, 5-Step Live Booking & Owner Admin Desk
   return (
-    <ErrorBoundary>
-      <div className="min-h-screen flex flex-col bg-surface text-on-surface">
-        <Header
-          currentRoute={currentRoute}
-          activeHomeSection={activeHomeSection}
-          onNavigate={handleNavigate}
-          onOpenBooking={handleOpenLiveBooking}
-        />
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <div className="min-h-screen flex flex-col bg-surface text-on-surface">
+          <Header
+            currentRoute={currentRoute}
+            lang={portalLang}
+            onChangeLang={handleChangeLang}
+            onNavigate={handleNavigate}
+            onOpenBooking={handleOpenLiveBooking}
+          />
 
-        <main className="flex-1 w-full pt-16 md:pt-20">
-          {currentRoute === 'home' && (
-            <HomePage
-              activeTab={activeTab}
-              onTabChange={handleTabChange}
-              onOpenGallery={() => handleNavigate('gallery')}
-              onOpenBooking={handleOpenLiveBooking}
-              onBookSelectedServices={handleBookSelectedServices}
-            />
-          )}
-          {currentRoute === 'gallery' && (
-            <GalleryHub
-              savedLookIds={savedLookIds}
-              onToggleSave={handleToggleSave}
-              onSelectLook={setSelectedLook}
-              onOpenBooking={handleOpenLiveBooking}
-            />
-          )}
-          {currentRoute === 'slots' && (
-            <LiveSlotsPage
-              preselectedServiceId={bookingServiceId}
-              preselectedNotes={bookingNotes}
-              onOpenAdmin={() => handleNavigate('admin')}
-            />
-          )}
-          {currentRoute === 'admin' && <AdminDashboard />}
-        </main>
+          <main className="flex-1 w-full pt-16 md:pt-20">
+            <AnimatePresence mode="wait">
+              <PageTransition routeKey={currentRoute}>
+                {currentRoute === 'home' && (
+                  <HomePage
+                    lang={portalLang}
+                    onNavigate={handleNavigate}
+                    onOpenBooking={handleOpenLiveBooking}
+                  />
+                )}
+                {currentRoute === 'about' && (
+                  <AboutPage
+                    lang={portalLang}
+                    onBackHome={() => handleNavigate('home')}
+                    onOpenBooking={handleOpenLiveBooking}
+                    onOpenContact={() => handleNavigate('contact')}
+                  />
+                )}
+                {currentRoute === 'services' && (
+                  <ServicesPage
+                    lang={portalLang}
+                    onBackHome={() => handleNavigate('home')}
+                    onOpenBooking={handleOpenLiveBooking}
+                    onBookSelectedServices={handleBookSelectedServices}
+                  />
+                )}
+                {currentRoute === 'bridal' && (
+                  <BridalPage
+                    lang={portalLang}
+                    onBackHome={() => handleNavigate('home')}
+                    onOpenBooking={handleOpenLiveBooking}
+                    onOpenServices={() => handleNavigate('services')}
+                  />
+                )}
+                {currentRoute === 'academy' && (
+                  <AcademyPage
+                    lang={portalLang}
+                    onBackHome={() => handleNavigate('home')}
+                    onOpenBooking={handleOpenLiveBooking}
+                  />
+                )}
+                {currentRoute === 'contact' && (
+                  <ContactPage
+                    lang={portalLang}
+                    onBackHome={() => handleNavigate('home')}
+                    onOpenBooking={handleOpenLiveBooking}
+                  />
+                )}
+                {currentRoute === 'gallery' && (
+                  <GalleryHub
+                    lang={portalLang}
+                    savedLookIds={savedLookIds}
+                    onToggleSave={handleToggleSave}
+                    onSelectLook={setSelectedLook}
+                    onOpenBooking={handleOpenLiveBooking}
+                    onBackHome={() => handleNavigate('home')}
+                  />
+                )}
+                {currentRoute === 'slots' && (
+                  <LiveSlotsPage
+                    lang={portalLang}
+                    preselectedServiceId={bookingServiceId}
+                    preselectedNotes={bookingNotes}
+                    onOpenAdmin={() => handleNavigate('admin')}
+                  />
+                )}
+                {currentRoute === 'admin' && <AdminDashboard />}
+              </PageTransition>
+            </AnimatePresence>
+          </main>
 
-        <Footer onNavigate={handleNavigate} onOpenBooking={() => handleOpenLiveBooking()} />
+          <Footer
+            lang={portalLang}
+            onNavigate={handleNavigate}
+            onOpenBooking={() => handleOpenLiveBooking()}
+          />
 
-        <MobileBottomNav
-          currentRoute={currentRoute}
-          activeHomeSection={activeHomeSection}
-          onNavigate={handleNavigate}
-        />
+          <MobileBottomNav
+            lang={portalLang}
+            onOpenBooking={() => handleOpenLiveBooking()}
+          />
 
-        {/* Subtle return control back to Phase 1 Requirements Portal */}
-        <button
-          type="button"
-          onClick={() => handleNavigate('onboarding')}
-          className="fixed bottom-20 md:bottom-5 left-4 z-40 min-h-[40px] px-4 py-2 rounded-full bg-on-surface text-surface text-xs font-semibold shadow-lg hover:bg-primary transition-colors cursor-pointer"
-        >
-          ← Phase 1 Requirements Portal
-        </button>
-
-        <LookDetailModal
-          look={selectedLook}
-          isSaved={selectedLook ? savedLookIds.includes(selectedLook.id) : false}
-          onToggleSave={handleToggleSave}
-          onClose={() => setSelectedLook(null)}
-          onBookLook={handleBookLook}
-        />
-      </div>
-    </ErrorBoundary>
+          <LookDetailModal
+            look={selectedLook}
+            isSaved={selectedLook ? savedLookIds.includes(selectedLook.id) : false}
+            onToggleSave={handleToggleSave}
+            onClose={() => setSelectedLook(null)}
+            onBookLook={handleBookLook}
+          />
+        </div>
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }
 

@@ -4,7 +4,6 @@ import {
   ArrowRight,
   CheckCircle2,
   Save,
-  Globe,
   ClipboardList,
   ShieldCheck,
   ExternalLink,
@@ -17,6 +16,8 @@ import type {
 } from './types';
 import { ONBOARDING_SECTIONS, UI_COPY } from './i18n';
 import { analyzeSubmission, isSupabaseConfigured } from './storageAndReport';
+import { BrandLogo } from '../components/BrandLogo';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { WelcomeView } from './WelcomeView';
 import { Section2Services } from './Section2Services';
 import { Section3Staff } from './Section3Staff';
@@ -138,8 +139,8 @@ export const ClientRequirementsPortal: React.FC<ClientRequirementsPortalProps> =
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
-      {/* Phase 1 Top Navigation Bar */}
-      <header className="sticky top-0 z-40 h-16 bg-surface/95 backdrop-blur-md border-b border-outline-variant/40 print:hidden">
+      {/* Phase 1 Top Navigation Bar — Luxury Emerald & Official BE BLUSH Logo */}
+      <header className="sticky top-0 z-40 h-16 md:h-[72px] bg-[#003b35] text-[#f8f5ec] border-b border-[#d6ad45]/25 shadow-sm print:hidden">
         <div className="max-w-[1280px] mx-auto h-full px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-3">
           {/* Brand */}
           <button
@@ -148,13 +149,11 @@ export const ClientRequirementsPortal: React.FC<ClientRequirementsPortalProps> =
               setViewMode('welcome');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="flex items-center gap-2.5 text-left shrink-0 cursor-pointer"
+            className="flex items-center gap-3 text-left shrink-0 cursor-pointer"
           >
-            <span className="font-serif-display text-lg sm:text-xl font-bold tracking-tight text-primary">
-              BE BLUSH
-            </span>
-            <span className="hidden md:inline text-xs text-on-surface-variant border-l border-outline-variant/60 pl-2.5">
-              {lang === 'ta' ? 'நிலை 1 · தகவல் சேகரிப்பு' : 'Phase 1 · Requirements Portal'}
+            <BrandLogo variant="compact" />
+            <span className="hidden md:inline text-xs text-[#f8f5ec]/80 border-l border-[#d6ad45]/35 pl-3">
+              {lang === 'ta' ? 'நிலை 1 · தகவல் சேகரிப்பு' : 'Phase 1 · Client Onboarding'}
             </span>
           </button>
 
@@ -163,10 +162,10 @@ export const ClientRequirementsPortal: React.FC<ClientRequirementsPortalProps> =
             <button
               type="button"
               onClick={() => setViewMode('welcome')}
-              className={`min-h-[38px] px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                 viewMode === 'welcome'
-                  ? 'bg-primary text-on-primary'
-                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low'
+                  ? 'bg-[#d6ad45] text-[#003b35] font-semibold'
+                  : 'text-[#f8f5ec]/85 hover:text-white hover:bg-white/10'
               }`}
             >
               <Home className="w-3.5 h-3.5" />
@@ -176,10 +175,10 @@ export const ClientRequirementsPortal: React.FC<ClientRequirementsPortalProps> =
             <button
               type="button"
               onClick={() => handleStartOrJump(activeSection)}
-              className={`min-h-[38px] px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                 viewMode === 'wizard'
-                  ? 'bg-primary text-on-primary'
-                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low'
+                  ? 'bg-[#d6ad45] text-[#003b35] font-semibold'
+                  : 'text-[#f8f5ec]/85 hover:text-white hover:bg-white/10'
               }`}
             >
               <ClipboardList className="w-3.5 h-3.5" />
@@ -189,9 +188,9 @@ export const ClientRequirementsPortal: React.FC<ClientRequirementsPortalProps> =
             <button
               type="button"
               onClick={onOpenInternalReview}
-              className="min-h-[38px] px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+              className="min-h-[38px] px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium text-[#f8f5ec]/85 hover:text-white hover:bg-white/10 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
             >
-              <ShieldCheck className="w-3.5 h-3.5" />
+              <ShieldCheck className="w-3.5 h-3.5 text-[#d6ad45]" />
               <span className="hidden sm:inline">{copy.internalReviewLink}</span>
               <span className="sm:hidden">Review</span>
             </button>
@@ -199,40 +198,16 @@ export const ClientRequirementsPortal: React.FC<ClientRequirementsPortalProps> =
             <button
               type="button"
               onClick={onOpenPrototype}
-              className="min-h-[38px] px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium text-on-surface-variant hover:text-primary hover:bg-surface-container-low hidden lg:inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+              className="min-h-[38px] px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium text-[#f8f5ec]/85 hover:text-[#d6ad45] hover:bg-white/10 hidden lg:inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
             >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>{copy.prototypeLink}</span>
+              <ExternalLink className="w-3.5 h-3.5 text-[#d6ad45]" />
+              <span>{lang === 'ta' ? 'பொது இணையதளம்' : 'Public Website'}</span>
             </button>
           </nav>
 
           {/* Language Toggle */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Globe className="w-3.5 h-3.5 text-on-surface-variant hidden sm:inline" />
-            <div className="inline-flex rounded-full border border-outline-variant/60 bg-surface-container-lowest p-0.5">
-              <button
-                type="button"
-                onClick={() => onChangeLang('en')}
-                className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                  lang === 'en'
-                    ? 'bg-primary text-on-primary'
-                    : 'text-on-surface-variant hover:text-on-surface'
-                }`}
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeLang('ta')}
-                className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                  lang === 'ta'
-                    ? 'bg-primary text-on-primary'
-                    : 'text-on-surface-variant hover:text-on-surface'
-                }`}
-              >
-                தமிழ்
-              </button>
-            </div>
+          <div className="flex items-center shrink-0">
+            <LanguageSwitcher lang={lang} onChange={onChangeLang} tone="emerald" />
           </div>
         </div>
       </header>
@@ -504,26 +479,30 @@ export const ClientRequirementsPortal: React.FC<ClientRequirementsPortalProps> =
         )}
       </main>
 
-      {/* Subtle Footer */}
-      <footer className="border-t border-outline-variant/30 py-6 mt-10 print:hidden">
-        <div className="max-w-[1200px] mx-auto px-5 lg:px-10 flex flex-wrap items-center justify-between gap-3 text-xs text-on-surface-variant">
-          <p>
-            BE BLUSH Beauty Salon &amp; Academy · Ambur, Tamil Nadu · Phase 1 Client Discovery Portal
-          </p>
-          <div className="flex items-center gap-4">
+      {/* Luxury Emerald Footer */}
+      <footer className="bg-[#003b35] text-[#f8f5ec] border-t border-[#d6ad45]/25 py-7 mt-10 print:hidden">
+        <div className="max-w-[1200px] mx-auto px-5 lg:px-10 flex flex-wrap items-center justify-between gap-4 text-xs text-[#f8f5ec]/80">
+          <div className="flex items-center gap-3">
+            <BrandLogo variant="compact" />
+            <p>
+              BE BLUSH Beauty Salon &amp; Academy · Ambur, Tamil Nadu · Phase 1 Client Discovery
+              Portal
+            </p>
+          </div>
+          <div className="flex items-center gap-5">
             <button
               type="button"
               onClick={onOpenInternalReview}
-              className="hover:text-primary font-medium cursor-pointer"
+              className="hover:text-[#d6ad45] font-medium cursor-pointer transition-colors"
             >
               {copy.internalReviewLink}
             </button>
             <button
               type="button"
               onClick={onOpenPrototype}
-              className="hover:text-primary font-medium cursor-pointer"
+              className="hover:text-[#d6ad45] font-medium cursor-pointer transition-colors"
             >
-              {copy.prototypeLink}
+              {lang === 'ta' ? 'பொது இணையதளம்' : 'Public Website'}
             </button>
           </div>
         </div>
