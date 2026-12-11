@@ -1,12 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Menu, X, CalendarCheck, ShieldCheck, ClipboardList, FileCheck2 } from 'lucide-react';
+import {
+  Menu,
+  X,
+  CalendarCheck,
+  ShieldCheck,
+  ClipboardList,
+  FileCheck2,
+  PhoneCall,
+  MessageCircle,
+} from 'lucide-react';
 import { AppRoute } from '../data/blushData';
 import type { PortalLanguage } from '../onboarding/types';
 import { SITE_COPY } from '../data/siteI18n';
 import { BrandLogo } from './BrandLogo';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { LUXURY_EASE, LUXURY_SPRING, ScrollProgressBar } from './EditorialMotion';
+import { useScrollChromeVisibility } from '../hooks/useScrollChromeVisibility';
 
 interface HeaderProps {
   currentRoute: AppRoute;
@@ -24,15 +34,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenBooking,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
+  const { chromeVisible, isScrolled } = useScrollChromeVisibility();
   const copy = SITE_COPY[lang];
-
-  useEffect(() => {
-    const onScroll = () => setIsScrolled(window.scrollY > 18);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -86,10 +89,13 @@ export const Header: React.FC<HeaderProps> = ({
 
   const hasFullBleedHero = currentRoute !== 'admin' && currentRoute !== 'onboarding' && currentRoute !== 'review';
   const isHeroTransparent = hasFullBleedHero && !isScrolled && !mobileMenuOpen;
+  const isHeaderHidden = !chromeVisible && !mobileMenuOpen;
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 border-b ${
+      className={`fixed top-0 left-0 right-0 z-50 transform-gpu transition-[transform,background-color,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] border-b ${
+        isHeaderHidden ? '-translate-y-full pointer-events-none' : 'translate-y-0'
+      } ${
         isHeroTransparent
           ? 'bg-gradient-to-b from-[#001d19]/70 via-[#001d19]/28 to-transparent border-white/10'
           : isScrolled
@@ -229,6 +235,27 @@ export const Header: React.FC<HeaderProps> = ({
                   <CalendarCheck className="w-4 h-4" />
                   <span>{copy.nav.bookAppointment}</span>
                 </motion.button>
+
+                <div className="mt-2.5 grid grid-cols-2 gap-2">
+                  <a
+                    href="tel:+918825438080"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#003b35] border border-[#d6ad45]/35 text-[#f8f5ec] text-xs font-semibold inline-flex items-center justify-center gap-1.5 tabular-nums whitespace-nowrap"
+                  >
+                    <PhoneCall className="w-3.5 h-3.5 text-[#d6ad45] shrink-0" />
+                    <span>+91 88254 38080</span>
+                  </a>
+                  <a
+                    href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH,%20I%20would%20like%20to%20enquire%20about%20an%20appointment."
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#003b35] border border-[#b7c7b5]/40 text-[#f8f5ec] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 text-[#d6ad45] shrink-0" />
+                    <span>{copy.nav.whatsapp}</span>
+                  </a>
+                </div>
 
                 {/* Preserved Management & Phase 1 Portals */}
                 <div className="mt-4 pt-4 border-t border-[#d6ad45]/18 grid grid-cols-1 sm:grid-cols-3 gap-2">

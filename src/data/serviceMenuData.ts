@@ -1,3 +1,7 @@
+import bridalGoldImg from '../assets/images/bridal_gold_silk_saree_1796104924799.jpg';
+import hydraSpaImg from '../assets/images/korean_hydrafacial_spa_1796104926601.jpg';
+import floralBunImg from '../assets/images/reception_floral_bun_1796104927102.jpg';
+
 export type ServiceCategoryId =
   | 'makeup'
   | 'skincare'
@@ -46,7 +50,7 @@ export const SERVICE_MENU_CATEGORIES: ServiceCategory[] = [
     title: 'Makeup, Saree Draping & Hair Styling',
     tagline:
       'From everyday party glam to 14-hour South Indian bridal airbrush finishes, Kanchipuram box-pleating, and reception updos.',
-    image: '/src/assets/images/bridal_gold_silk_saree_1796104924799.jpg',
+    image: bridalGoldImg,
     imageAlt: 'South Indian bride in gold Kanchipuram silk saree with HD bridal makeup at BE BLUSH Ambur',
     subgroups: [
       {
@@ -103,7 +107,7 @@ export const SERVICE_MENU_CATEGORIES: ServiceCategory[] = [
     title: 'Skin Care, Advanced Facials, De-Tan & Waxing',
     tagline:
       'Clinical facials, Korean glass-skin hydration, full-body de-tan rituals, and hygienic Hot, Flavour, and Roll-On waxing.',
-    image: '/src/assets/images/korean_hydrafacial_spa_1796104926601.jpg',
+    image: hydraSpaImg,
     imageAlt: 'Signature HydraFacial and clinical skin care ritual at BE BLUSH Ambur',
     subgroups: [
       {
@@ -186,7 +190,7 @@ export const SERVICE_MENU_CATEGORIES: ServiceCategory[] = [
     title: 'Haircuts, Colouring & Smoothing Treatments',
     tagline:
       'Precision cuts, dimensional global colour, scalp care, and shoulder-length Keratin, Hair Botox, and Nanoplastia smoothing.',
-    image: '/src/assets/images/reception_floral_bun_1796104927102.jpg',
+    image: floralBunImg,
     imageAlt: 'Glossy luxury hair styling and smoothing artistry at BE BLUSH Ambur',
     subgroups: [
       {

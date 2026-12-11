@@ -9,6 +9,7 @@ import {
   Phone,
   Calendar,
   MapPin,
+  MessageCircle,
 } from 'lucide-react';
 import { GALLERY_ITEMS, GalleryCategory, GalleryLook } from '../data/blushData';
 import type { PortalLanguage } from '../onboarding/types';
@@ -97,7 +98,12 @@ export const GalleryHub: React.FC<GalleryHubProps> = ({
         imageSrc={HOME_IMAGES.floralBun}
         imageAlt="BE BLUSH bridal floral hair styling and lookbook portfolio in Ambur"
         backLabel={copy.homeSummary.backToHome}
-        onBackHome={onBackHome || (() => {})}
+        onBackHome={
+          onBackHome ??
+          (() => {
+            window.location.hash = 'home';
+          })
+        }
         action={
           <motion.button
             type="button"
@@ -398,6 +404,15 @@ export const GalleryHub: React.FC<GalleryHubProps> = ({
                 <Calendar className="w-4 h-4" />
                 <span>{copy.nav.bookAppointment}</span>
               </motion.button>
+              <a
+                href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH%20Ambur,%20I%20loved%20the%20looks%20in%20your%20gallery%20and%20would%20like%20to%20consult%20with%20your%20stylist."
+                target="_blank"
+                rel="noreferrer"
+                className="min-h-[46px] px-6 py-3 bg-[#d6ad45] hover:bg-[#c59b34] text-[#002823] text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>WhatsApp Stylist</span>
+              </a>
               <a
                 href="tel:+918825438080"
                 className="min-h-[46px] px-6 py-3 border border-white/25 hover:border-[#d6ad45] text-[#f8f5ec] hover:text-[#d6ad45] text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap tabular-nums"

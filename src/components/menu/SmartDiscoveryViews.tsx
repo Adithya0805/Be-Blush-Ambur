@@ -10,10 +10,10 @@ import {
 } from '../../data/serviceMenuData';
 import { LUXURY_EASE } from '../EditorialMotion';
 
-export type DiscoveryMode = 'booklet' | 'regulars' | 'under500' | 'effective' | 'combos';
+export type DiscoveryMode = 'booklet' | 'all' | 'regulars' | 'under500' | 'effective' | 'combos';
 
 interface SmartDiscoveryViewsProps {
-  mode: Exclude<DiscoveryMode, 'booklet'>;
+  mode: Exclude<DiscoveryMode, 'booklet' | 'all'>;
   selectedIds: string[];
   onToggleItem: (id: string) => void;
   onToggleCombo: (serviceIds: string[], isAllSelected: boolean) => void;

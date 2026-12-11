@@ -62,10 +62,10 @@ export const StudioMapCard: React.FC = () => {
 
       {/* Bottom Studio Tag & Open Maps CTA */}
       <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
-        <div className="bg-surface-container-lowest/95 backdrop-blur-md px-3.5 py-1.5 rounded-full shadow-sm flex items-center gap-2 border border-outline-variant/30">
-          <Navigation className="w-3.5 h-3.5 text-secondary" />
-          <span className="text-xs font-semibold text-on-surface whitespace-nowrap">
-            Ambur Central Studio · S.K. Road
+        <div className="min-w-0 bg-surface-container-lowest/95 backdrop-blur-md px-3 py-1.5 rounded-full shadow-sm flex items-center gap-1.5 border border-outline-variant/35">
+          <Navigation className="w-3.5 h-3.5 text-secondary shrink-0" />
+          <span className="text-[11px] sm:text-xs font-semibold text-on-surface truncate">
+            Ambur Studio · S.K. Road
           </span>
         </div>
 
@@ -73,10 +73,10 @@ export const StudioMapCard: React.FC = () => {
           href={mapsUrl}
           target="_blank"
           rel="noreferrer"
-          className="bg-surface-container-lowest/95 hover:bg-primary hover:text-on-primary text-primary px-3.5 py-1.5 rounded-full shadow-sm text-xs font-semibold flex items-center gap-1.5 transition-colors border border-outline-variant/30 whitespace-nowrap"
+          className="shrink-0 bg-surface-container-lowest/95 hover:bg-primary hover:text-on-primary text-primary px-3 sm:px-3.5 py-1.5 rounded-full shadow-sm text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition-colors border border-outline-variant/35 whitespace-nowrap"
         >
           <span>Get Directions</span>
-          <ExternalLink className="w-3.5 h-3.5" />
+          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
         </a>
       </div>
     </div>

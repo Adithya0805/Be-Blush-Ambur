@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react';
-import { ArrowDown, ArrowRight, Minus, Plus } from 'lucide-react';
+import { ArrowDown, ArrowRight, Clock, MapPin, MessageCircle, Minus, Phone, Plus } from 'lucide-react';
 import type { AppRoute } from '../../data/blushData';
 import { HOME_IMAGES, type ReineHomeCopy } from '../../data/reineHomeData';
 import { ResilientImage } from '../ResilientImage';
@@ -149,13 +149,16 @@ export const HomeUpperSections: React.FC<HomeUpperSectionsProps> = ({
           </motion.div>
         </motion.div>
 
-        {/* Quiet Editorial Scroll Indicator */}
-        <motion.a
-          href="#mind-body-radiance"
+        {/* Quiet Editorial Scroll Indicator (Button — avoids resetting hash router) */}
+        <motion.button
+          type="button"
+          onClick={() => {
+            document.getElementById('mind-body-radiance')?.scrollIntoView({ behavior: 'smooth' });
+          }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.8, delay: 0.65 }}
-          className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 hidden sm:flex flex-col items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] text-[#f8f5ec]/70 hover:text-[#d6ad45] transition-colors"
+          className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 hidden sm:flex flex-col items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] text-[#f8f5ec]/75 hover:text-[#d6ad45] transition-colors cursor-pointer"
         >
           <span>{content.hero.scrollLabel}</span>
           <motion.span
@@ -164,8 +167,51 @@ export const HomeUpperSections: React.FC<HomeUpperSectionsProps> = ({
           >
             <ArrowDown className="w-3.5 h-3.5" />
           </motion.span>
-        </motion.a>
+        </motion.button>
       </section>
+
+      {/* Direct Studio Essentials & 1-Tap Lead Strip (Mobile & Desktop Scannability) */}
+      <div className="w-full bg-white border-b border-outline-variant/50">
+        <div className="max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10 py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 text-xs text-on-surface-variant">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+            <a
+              href="https://www.google.com/maps/search/?api=1&query=S.K.+Road+Krishnapuram+Ambur+Tamil+Nadu+635802"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-on-surface hover:text-primary font-medium transition-colors"
+            >
+              <MapPin className="w-3.5 h-3.5 text-tertiary shrink-0" />
+              <span>S.K. Road, Krishnapuram, Ambur</span>
+            </a>
+            <span className="inline-flex items-center gap-1.5 tabular-nums">
+              <Clock className="w-3.5 h-3.5 text-tertiary shrink-0" />
+              <span>9:00 AM – 9:00 PM · Muhurtham from 4:00 AM</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-4 tabular-nums">
+            <a
+              href="tel:+918825438080"
+              className="inline-flex items-center gap-1.5 font-semibold text-primary hover:text-tertiary transition-colors"
+            >
+              <Phone className="w-3.5 h-3.5 text-tertiary shrink-0" />
+              <span>+91 88254 38080</span>
+            </a>
+            <span aria-hidden="true" className="text-outline-variant">
+              |
+            </span>
+            <a
+              href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH%20Ambur,%20I%20would%20like%20to%20enquire%20about%20services%20or%20book%20an%20appointment."
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 font-semibold text-primary hover:text-tertiary transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5 text-tertiary shrink-0" />
+              <span>WhatsApp</span>
+            </a>
+          </div>
+        </div>
+      </div>
 
       {/* =====================================================================
        * 2. ASYMMETRIC SPLIT ABOUT ("MIND, BODY & RADIANCE" — REINE PAGE 1)
@@ -290,7 +336,7 @@ export const HomeUpperSections: React.FC<HomeUpperSectionsProps> = ({
             {/* Pure White Elevated Editorial Panel */}
             <EditorialReveal
               delay={0.08}
-              className="lg:col-span-7 bg-white shadow-[0_24px_64px_-28px_rgba(0,40,35,0.16)] border border-outline-variant/35 px-6 py-10 sm:px-11 sm:py-14 lg:pl-20 lg:pr-14 lg:py-16 -mt-6 mx-3 sm:mx-6 lg:mt-0 lg:mx-0"
+              className="relative z-20 lg:col-span-7 bg-white shadow-[0_24px_64px_-28px_rgba(0,40,35,0.16)] border border-outline-variant/35 px-6 py-10 sm:px-11 sm:py-14 lg:pl-20 lg:pr-14 lg:py-16 -mt-6 mx-3 sm:mx-6 lg:mt-0 lg:mx-0"
             >
               <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-3.5">
                 {content.accordionSplit.kicker}
@@ -456,7 +502,7 @@ export const HomeUpperSections: React.FC<HomeUpperSectionsProps> = ({
                           <span className="text-xs text-on-surface-variant">
                             {item.duration}
                           </span>
-                          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary opacity-0 group-hover:opacity-100 transition-opacity duration-200 inline-flex items-center gap-1">
+                          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200 inline-flex items-center gap-1">
                             <span>{content.menuLedger.bookItemLabel}</span>
                             <ArrowRight className="w-3 h-3" />
                           </span>

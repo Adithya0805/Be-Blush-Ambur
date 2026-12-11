@@ -184,9 +184,14 @@ export const Footer: React.FC<FooterProps> = ({
             <div className="flex flex-col gap-3 text-sm">
               <div className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-[#d6ad45] shrink-0 mt-1" />
-                <span className="text-[#f8f5ec]/85">
+                <a
+                  href="https://www.google.com/maps/search/?api=1&query=S.K.+Road+Krishnapuram+Ambur+Tamil+Nadu+635802"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#f8f5ec]/85 hover:text-[#d6ad45] transition-colors"
+                >
                   S.K. Road, Krishnapuram, Ambur, Tamil Nadu 635802
-                </span>
+                </a>
               </div>
               <div className="flex items-start gap-2.5">
                 <Phone className="w-4 h-4 text-[#d6ad45] shrink-0 mt-1" />
@@ -230,13 +235,13 @@ export const Footer: React.FC<FooterProps> = ({
                   <span>{copy.nav.whatsapp}</span>
                 </a>
                 <a
-                  href="https://instagram.com"
+                  href="https://www.instagram.com/beblush_ambur/"
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#b7c7b5] hover:text-white transition-colors"
                 >
                   <Camera className="w-4 h-4" />
-                  <span>Instagram</span>
+                  <span>@beblush_ambur</span>
                 </a>
               </div>
             </div>

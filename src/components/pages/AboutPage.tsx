@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, CalendarCheck, Minus, Plus } from 'lucide-react';
+import { ArrowRight, CalendarCheck, MessageCircle, Minus, PhoneCall, Plus } from 'lucide-react';
 import type { PortalLanguage } from '../../onboarding/types';
 import { SITE_COPY } from '../../data/siteI18n';
 import { HOME_IMAGES } from '../../data/reineHomeData';
@@ -225,7 +225,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
 
           <EditorialReveal
             delay={0.08}
-            className="lg:col-span-7 bg-white shadow-[0_24px_64px_-28px_rgba(0,40,35,0.16)] border border-outline-variant/35 px-6 py-10 sm:px-11 sm:py-14 lg:pl-20 lg:pr-14 lg:py-16 -mt-6 mx-3 sm:mx-6 lg:mt-0 lg:mx-0"
+            className="relative z-20 lg:col-span-7 bg-white shadow-[0_24px_64px_-28px_rgba(0,40,35,0.16)] border border-outline-variant/35 px-6 py-10 sm:px-11 sm:py-14 lg:pl-20 lg:pr-14 lg:py-16 -mt-6 mx-3 sm:mx-6 lg:mt-0 lg:mx-0"
           >
             <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-3">
               {lang === 'ta' ? 'ஏன் BE BLUSH?' : 'Why Guests Choose Us'}
@@ -290,14 +290,32 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                 ? 'வாரத்தின் 7 நாட்களும் திறந்திருக்கும். மணப்பெண் ஆலோசனை மற்றும் அகாடமி சேர்க்கைக்கு நேரடியாக வருகை தரலாம்.'
                 : 'Open seven days a week in Krishnapuram, Ambur. Walk in for everyday salon rituals or reserve your private bridal consultation.'}
             </p>
-            <button
-              type="button"
-              onClick={onOpenContact}
-              className="editorial-btn-outline min-h-[46px] px-7 py-2.5 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 cursor-pointer"
-            >
-              <span>{copy.homeSummary.finalCtaContact}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <a
+                href="tel:+918825438080"
+                className="editorial-btn-solid min-h-[46px] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-2 tabular-nums whitespace-nowrap"
+              >
+                <PhoneCall className="w-3.5 h-3.5 text-[#e6c770]" />
+                <span>+91 88254 38080</span>
+              </a>
+              <a
+                href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH,%20I%20would%20like%20to%20visit%20your%20Ambur%20studio."
+                target="_blank"
+                rel="noreferrer"
+                className="editorial-btn-outline min-h-[46px] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-2 whitespace-nowrap"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>{copy.nav.whatsapp}</span>
+              </a>
+              <button
+                type="button"
+                onClick={onOpenContact}
+                className="min-h-[46px] px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-primary hover:text-tertiary inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <span>{copy.homeSummary.finalCtaContact}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </EditorialReveal>
 
           <EditorialReveal delay={0.08} className="lg:col-span-7">

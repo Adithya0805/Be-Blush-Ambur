@@ -94,7 +94,7 @@
     margin: 0;
     padding: 0;
     overscroll-behavior-x: none;
-    overflow-x: hidden;
+    overflow-x: clip;
     text-rendering: optimizeLegibility;
   }
 

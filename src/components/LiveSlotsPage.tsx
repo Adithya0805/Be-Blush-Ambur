@@ -368,9 +368,9 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
 
       {/* Architectural 5-Step Journey Strip */}
       <div className="w-full bg-white border-b border-outline-variant/45">
-        <div className="max-w-[1260px] mx-auto px-5 sm:px-8 lg:px-10 py-4">
+        <div className="max-w-[1260px] mx-auto px-3 sm:px-8 lg:px-10 py-3.5">
           <ol
-            className="grid grid-cols-5 gap-2 sm:gap-4"
+            className="grid grid-cols-5 gap-1.5 sm:gap-4"
             aria-label="Booking progress steps"
           >
             {steps.map((st) => {
@@ -378,7 +378,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
               return (
                 <li
                   key={st.num}
-                  className={`relative px-2 sm:px-3.5 py-2.5 border transition-colors text-center sm:text-left ${
+                  className={`relative px-1.5 sm:px-3.5 py-2 sm:py-2.5 border transition-colors text-center sm:text-left ${
                     st.done
                       ? 'bg-[#FAF7F4] border-[#d6ad45]/65 text-on-surface'
                       : isCurrent
@@ -416,7 +416,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
         </div>
       </div>
 
-      <div className="w-full max-w-[1260px] mx-auto px-5 sm:px-8 lg:px-10 py-10 lg:py-14">
+      <div className="w-full max-w-[1260px] mx-auto px-4 sm:px-8 lg:px-10 pt-8 pb-28 md:py-12 lg:py-14">
         {/* Step 5: Confirmation Ticket */}
         <AnimatePresence>
           {confirmedTicket &&
@@ -1108,11 +1108,16 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                   </motion.button>
                 </form>
 
-                <div className="mt-6 pt-5 border-t border-outline-variant/45 flex items-center justify-between text-xs text-on-surface-variant">
-                  <span className="inline-flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-[#003b35]" />
+                <div className="mt-6 pt-5 border-t border-outline-variant/45 flex flex-wrap items-center justify-between gap-3 text-xs text-on-surface-variant">
+                  <a
+                    href="https://www.google.com/maps/search/?api=1&query=S.K.+Road+Krishnapuram+Ambur+Tamil+Nadu+635802"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 hover:text-[#003b35] transition-colors"
+                  >
+                    <MapPin className="w-3.5 h-3.5 text-[#003b35] shrink-0" />
                     <span>S.K. Road, Krishnapuram</span>
-                  </span>
+                  </a>
                   <button
                     type="button"
                     onClick={onOpenAdmin}

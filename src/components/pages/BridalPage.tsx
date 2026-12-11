@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Clock, MessageCircle } from 'lucide-react';
+import { ArrowRight, Clock, MessageCircle, PhoneCall } from 'lucide-react';
 import type { PortalLanguage } from '../../onboarding/types';
 import { SITE_COPY } from '../../data/siteI18n';
 import { HOME_IMAGES } from '../../data/reineHomeData';
@@ -209,7 +209,7 @@ export const BridalPage: React.FC<BridalPageProps> = ({
                       <span className="text-xs text-on-surface-variant">
                         {pkg.note} · {pkg.duration}
                       </span>
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
                         {copy.nav.bookNow} →
                       </span>
                     </div>
@@ -239,7 +239,7 @@ export const BridalPage: React.FC<BridalPageProps> = ({
                       <span className="text-xs text-on-surface-variant">
                         {pkg.note} · {pkg.duration}
                       </span>
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
                         {copy.nav.bookNow} →
                       </span>
                     </div>
@@ -274,9 +274,14 @@ export const BridalPage: React.FC<BridalPageProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-5">
               {BRIDAL_ADDONS.map((addon) => (
-                <div key={addon.id} className="flex flex-col">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-sm sm:text-[15px] font-semibold text-on-surface">
+                <button
+                  key={addon.id}
+                  type="button"
+                  onClick={() => onOpenBooking('hd-bridal')}
+                  className="group w-full text-left py-1 flex flex-col cursor-pointer"
+                >
+                  <div className="flex items-baseline justify-between gap-2 w-full">
+                    <span className="text-sm sm:text-[15px] font-semibold text-on-surface group-hover:text-primary transition-colors">
                       {addon.name}
                     </span>
                     <span aria-hidden="true" className="editorial-dotted-leader" />
@@ -284,8 +289,13 @@ export const BridalPage: React.FC<BridalPageProps> = ({
                       {addon.price}
                     </span>
                   </div>
-                  <span className="text-xs text-on-surface-variant mt-0.5">{addon.duration}</span>
-                </div>
+                  <div className="flex items-center justify-between gap-2 mt-0.5 w-full">
+                    <span className="text-xs text-on-surface-variant">{addon.duration}</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-tertiary opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
+                      {copy.nav.bookNow} →
+                    </span>
+                  </div>
+                </button>
               ))}
             </div>
           </div>
@@ -408,18 +418,34 @@ export const BridalPage: React.FC<BridalPageProps> = ({
                 ? 'உங்கள் திருமண தேதியை முன்பதிவு செய்தவுடன், தேவையான 3+ தொடர் மணிநேர ஸ்லாட்கள் பிரத்யேகமாக உங்களுக்கு ஒதுக்கப்படும்.'
                 : 'Reserve your Muhurtham date early to lock dedicated consecutive studio hours, complimentary saree drop-off planning, and personalised pre-bridal HydraFacial timing.'}
             </p>
-            <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3">
               <motion.button
                 type="button"
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.98 }}
                 transition={{ duration: 0.18, ease: LUXURY_EASE }}
                 onClick={() => onOpenBooking('hd-bridal')}
-                className="editorial-btn-outline-light min-h-[48px] px-8 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 cursor-pointer"
+                className="editorial-btn-outline-light min-h-[48px] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 cursor-pointer"
               >
                 <Clock className="w-4 h-4" />
                 <span>{copy.bridal.bookBridalCta}</span>
               </motion.button>
+              <a
+                href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH,%20I%20would%20like%20to%20check%20Muhurtham%20Bridal%20slot%20availability."
+                target="_blank"
+                rel="noreferrer"
+                className="min-h-[48px] px-6 py-3 border border-white/30 hover:border-[#d6ad45] text-[#f8f5ec] hover:text-[#d6ad45] text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+              >
+                <MessageCircle className="w-4 h-4 text-[#d6ad45]" />
+                <span>{copy.nav.whatsapp}</span>
+              </a>
+              <a
+                href="tel:+918825438080"
+                className="min-h-[48px] px-5 py-3 text-[#f8f5ec]/90 hover:text-[#e6c770] text-xs font-semibold tracking-[0.06em] inline-flex items-center gap-2 transition-colors tabular-nums whitespace-nowrap"
+              >
+                <PhoneCall className="w-4 h-4 text-[#e6c770]" />
+                <span>+91 88254 38080</span>
+              </a>
             </div>
           </EditorialReveal>
 

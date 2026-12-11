@@ -448,7 +448,7 @@ export const HomeLowerSections: React.FC<HomeLowerSectionsProps> = ({
         <div className="max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10">
           <div className="relative grid grid-cols-1 lg:grid-cols-12 items-center">
             {/* Pure White Elevated Editorial Panel Left */}
-            <EditorialReveal className="lg:col-span-7 order-2 lg:order-1 bg-white shadow-[0_24px_64px_-28px_rgba(0,40,35,0.16)] border border-outline-variant/35 px-6 py-10 sm:px-11 sm:py-14 lg:pl-14 lg:pr-20 lg:py-16 -mt-6 mx-3 sm:mx-6 lg:mt-0 lg:mx-0">
+            <EditorialReveal className="relative z-20 lg:col-span-7 order-2 lg:order-1 bg-white shadow-[0_24px_64px_-28px_rgba(0,40,35,0.16)] border border-outline-variant/35 px-6 py-10 sm:px-11 sm:py-14 lg:pl-14 lg:pr-20 lg:py-16 -mt-6 mx-3 sm:mx-6 lg:mt-0 lg:mx-0">
               <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-3.5">
                 {content.academyOverlap.kicker}
               </p>
@@ -739,7 +739,15 @@ export const HomeLowerSections: React.FC<HomeLowerSectionsProps> = ({
                 {content.instagram.kicker}
               </p>
               <h2 className="font-editorial text-2xl sm:text-3xl font-medium text-on-surface">
-                Follow: <span className="italic text-primary">{content.instagram.handle}</span>
+                Follow:{' '}
+                <a
+                  href="https://www.instagram.com/beblush_ambur/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="italic text-primary hover:text-tertiary underline-offset-4 hover:underline transition-colors"
+                >
+                  {content.instagram.handle}
+                </a>
               </h2>
             </div>
 

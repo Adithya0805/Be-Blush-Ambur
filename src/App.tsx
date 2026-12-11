@@ -174,18 +174,25 @@ export function App() {
   }, [savedLookIds]);
 
   useEffect(() => {
-    const onHashChange = () => {
+    const syncRouteFromLocation = () => {
       const nextRoute = routeFromHash(window.location.hash);
       setCurrentRoute(nextRoute);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('hashchange', syncRouteFromLocation);
+    window.addEventListener('popstate', syncRouteFromLocation);
+    return () => {
+      window.removeEventListener('hashchange', syncRouteFromLocation);
+      window.removeEventListener('popstate', syncRouteFromLocation);
+    };
   }, []);
 
   const handleNavigate = useCallback((route: AppRoute) => {
     setCurrentRoute(route);
-    window.history.replaceState(null, '', `#${route}`);
+    const nextHash = `#${route}`;
+    if (window.location.hash !== nextHash) {
+      window.history.pushState(null, '', nextHash);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -356,6 +363,8 @@ export function App() {
 
           <MobileBottomNav
             lang={portalLang}
+            currentRoute={currentRoute}
+            onNavigate={handleNavigate}
             onOpenBooking={() => handleOpenLiveBooking()}
           />
 

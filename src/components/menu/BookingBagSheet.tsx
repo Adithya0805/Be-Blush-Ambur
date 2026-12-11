@@ -16,6 +16,7 @@ import {
 } from '../../data/serviceMenuData';
 import { calculateRequiredSlots } from '../../lib/bookingService';
 import { LUXURY_EASE } from '../EditorialMotion';
+import { useScrollChromeVisibility } from '../../hooks/useScrollChromeVisibility';
 
 interface BookingBagSheetProps {
   selectedItems: EnrichedMenuServiceItem[];
@@ -49,6 +50,7 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
   onProceedBooking,
 }) => {
   const requiredSlots = calculateRequiredSlots(totalMinutes);
+  const { chromeVisible } = useScrollChromeVisibility();
 
   useEffect(() => {
     if (!bagOpen) return;
@@ -70,9 +72,11 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
             exit={{ opacity: 0, y: 28 }}
             transition={{ duration: 0.28, ease: LUXURY_EASE }}
             aria-live="polite"
-            className="fixed left-3 right-3 sm:left-6 sm:right-6 bottom-[76px] md:bottom-5 z-40 max-w-[1160px] mx-auto"
+            className={`fixed left-3 right-3 sm:left-6 sm:right-6 md:bottom-5 z-40 max-w-[1160px] mx-auto transition-[bottom] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              chromeVisible ? 'bottom-[68px]' : 'bottom-3'
+            }`}
           >
-            <div className="bg-[#003b35] text-[#f8f5ec] border border-[#d6ad45]/45 rounded-2xl shadow-[0_18px_42px_rgba(0,43,38,0.35)] px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="bg-[#002823]/98 backdrop-blur-md text-[#f8f5ec] border border-[#d6ad45]/50 shadow-[0_18px_42px_rgba(0,22,18,0.45)] px-3.5 sm:px-5 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
               {/* Left: Animated Count Badge + Live Total, Duration & Auto Slot Count */}
               <button
                 type="button"
@@ -232,7 +236,7 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
               </div>
 
               {/* Scrollable Selected Items & Low-Cost Add-On Suggestions */}
-              <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-5 space-y-5">
+              <div className="flex-1 overflow-y-auto overscroll-contain px-5 sm:px-7 py-5 space-y-5">
                 {/* Smart Duration Slot-Allocation Callout */}
                 <div
                   className={`rounded-2xl px-4 py-3 border text-xs leading-relaxed ${

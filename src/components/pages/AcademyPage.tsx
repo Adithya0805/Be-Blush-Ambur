@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, Check, GraduationCap, MessageCircle } from 'lucide-react';
+import { ArrowRight, Check, GraduationCap, MessageCircle, PhoneCall } from 'lucide-react';
 import { ACADEMY_COURSES } from '../../data/blushData';
 import type { PortalLanguage } from '../../onboarding/types';
 import { SITE_COPY } from '../../data/siteI18n';
@@ -41,17 +41,28 @@ export const AcademyPage: React.FC<AcademyPageProps> = ({
         backLabel={copy.homeSummary.backToHome}
         onBackHome={onBackHome}
         action={
-          <motion.button
-            type="button"
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.98 }}
-            transition={{ duration: 0.18, ease: LUXURY_EASE }}
-            onClick={() => onOpenBooking('master-bridal')}
-            className="editorial-btn-outline-light min-h-[48px] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
-          >
-            <GraduationCap className="w-4 h-4" />
-            <span>{copy.academy.enrolCta}</span>
-          </motion.button>
+          <div className="flex flex-wrap items-center gap-3">
+            <motion.button
+              type="button"
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.98 }}
+              transition={{ duration: 0.18, ease: LUXURY_EASE }}
+              onClick={() => onOpenBooking('master-bridal')}
+              className="editorial-btn-outline-light min-h-[48px] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+            >
+              <GraduationCap className="w-4 h-4" />
+              <span>{copy.academy.enrolCta}</span>
+            </motion.button>
+            <a
+              href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH,%20please%20share%20Beauty%20Academy%20course%20fees%20and%20upcoming%20batch%20dates."
+              target="_blank"
+              rel="noreferrer"
+              className="min-h-[48px] px-6 py-3 border border-white/35 hover:border-[#d6ad45] text-[#f8f5ec] hover:text-[#d6ad45] text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+            >
+              <MessageCircle className="w-4 h-4 text-[#d6ad45]" />
+              <span>{lang === 'ta' ? 'வாட்ஸ்அப் சேர்க்கை' : 'WhatsApp Admissions'}</span>
+            </a>
+          </div>
         }
       />
 
@@ -73,7 +84,7 @@ export const AcademyPage: React.FC<AcademyPageProps> = ({
 
           <EditorialReveal
             delay={0.08}
-            className="lg:col-span-7 bg-white shadow-[0_24px_64px_-28px_rgba(0,40,35,0.16)] border border-outline-variant/35 px-6 py-10 sm:px-11 sm:py-14 lg:pl-20 lg:pr-14 lg:py-16 -mt-6 mx-3 sm:mx-6 lg:mt-0 lg:mx-0"
+            className="relative z-20 lg:col-span-7 bg-white shadow-[0_24px_64px_-28px_rgba(0,40,35,0.16)] border border-outline-variant/35 px-6 py-10 sm:px-11 sm:py-14 lg:pl-20 lg:pr-14 lg:py-16 -mt-6 mx-3 sm:mx-6 lg:mt-0 lg:mx-0"
           >
             <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-3">
               {lang === 'ta' ? 'நேரடி பயிற்சி முறை' : 'Practical Studio Mentorship'}
@@ -97,6 +108,25 @@ export const AcademyPage: React.FC<AcademyPageProps> = ({
                   </div>
                 </div>
               ))}
+            </div>
+
+            <div className="mt-8 pt-6 border-t border-outline-variant/50 flex flex-wrap items-center gap-3">
+              <a
+                href="tel:+918825438080"
+                className="editorial-btn-solid min-h-[46px] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-2 tabular-nums whitespace-nowrap"
+              >
+                <PhoneCall className="w-3.5 h-3.5 text-[#e6c770]" />
+                <span>{lang === 'ta' ? 'அகாடமி அழைப்பு' : 'Call Admissions'}</span>
+              </a>
+              <a
+                href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH,%20please%20send%20the%20Beauty%20Academy%20syllabus%20and%20fee%20details."
+                target="_blank"
+                rel="noreferrer"
+                className="editorial-btn-outline min-h-[46px] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-2 whitespace-nowrap"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>{lang === 'ta' ? 'கட்டண விவரம் பெறுக' : 'Get Fee Brochure'}</span>
+              </a>
             </div>
           </EditorialReveal>
         </div>

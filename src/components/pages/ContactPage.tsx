@@ -125,9 +125,14 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                   <span className="text-[11px] uppercase tracking-[0.16em] font-semibold text-primary block mb-1">
                     {copy.contact.addressLabel}
                   </span>
-                  <p className="text-sm sm:text-[15px] text-on-surface-variant leading-relaxed">
+                  <a
+                    href="https://www.google.com/maps/search/?api=1&query=S.K.+Road+Krishnapuram+Ambur+Tamil+Nadu+635802"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm sm:text-[15px] text-on-surface-variant hover:text-primary leading-relaxed transition-colors block"
+                  >
                     S.K. Road, Krishnapuram, Ambur, Tamil Nadu 635802
-                  </p>
+                  </a>
                 </div>
               </div>
 
@@ -184,7 +189,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
               </a>
 
               <a
-                href="https://instagram.com"
+                href="https://www.instagram.com/beblush_ambur/"
                 target="_blank"
                 rel="noreferrer"
                 className="editorial-btn-outline min-h-[46px] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-2"

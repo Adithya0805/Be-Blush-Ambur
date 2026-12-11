@@ -1,3 +1,10 @@
+import heroBackdropImg from '../assets/images/hero_bridal_portrait_1796104924796.jpg';
+import bridalGoldImg from '../assets/images/bridal_gold_silk_saree_1796104924799.jpg';
+import hydraSpaImg from '../assets/images/korean_hydrafacial_spa_1796104926601.jpg';
+import floralBunImg from '../assets/images/reception_floral_bun_1796104927102.jpg';
+import pastelBridalImg from '../assets/images/bridal_pastel_christian_1796104925420.jpg';
+import academyStudioImg from '../assets/images/academy_bridal_mentorship_1796104926756.jpg';
+
 export type AppRoute =
   | 'onboarding'
   | 'review'
@@ -81,7 +88,7 @@ export interface GalleryLook {
 }
 
 export const HERO_IMAGE = {
-  src: '/src/assets/images/hero_bridal_portrait_1796104924796.jpg',
+  src: heroBackdropImg,
   alt: 'South Indian bride styled with luminous bridal makeup, antique temple gold necklace, and fresh jasmine hair styling.',
 };
 
@@ -94,7 +101,7 @@ export const SALON_SERVICES: SalonService[] = [
     priceValue: 10000,
     description:
       'Personalised South Indian and contemporary bridal makeup with saree draping, jewellery placement, and long-wearing skin preparation.',
-    image: '/src/assets/images/bridal_gold_silk_saree_1796104924799.jpg',
+    image: bridalGoldImg,
     imageAlt:
       'Traditional South Indian bride styled in silk saree with temple jewellery and luminous bridal makeup.',
     whatsappText: "Hi BE BLUSH, I'm interested in Bridal Makeup.",
@@ -114,7 +121,7 @@ export const SALON_SERVICES: SalonService[] = [
     priceValue: 4000,
     description:
       'Multi-step deep cleansing, gentle exfoliation, hydration infusion, and calming barrier care tailored for pre-bridal and monthly skin health.',
-    image: '/src/assets/images/korean_hydrafacial_spa_1796104926601.jpg',
+    image: hydraSpaImg,
     imageAlt:
       'Aesthetic skincare treatment session in a calm salon room.',
     whatsappText: "Hi BE BLUSH, I'm interested in Hydra Facial.",
@@ -134,7 +141,7 @@ export const SALON_SERVICES: SalonService[] = [
     priceValue: 4300,
     description:
       'Shoulder-length Keratin smoothing, precision cuts, hair colouring, and event updos designed to leave hair manageable and glossy.',
-    image: '/src/assets/images/reception_floral_bun_1796104927102.jpg',
+    image: floralBunImg,
     imageAlt:
       'Glossy styled dark hair with structured reception floral bun.',
     whatsappText: "Hi BE BLUSH, I'm interested in Keratin Hair Treatment.",
@@ -154,7 +161,7 @@ export const SALON_SERVICES: SalonService[] = [
     priceValue: 18000,
     description:
       'Structured hands-on beauty education covering bridal makeup, cosmetology fundamentals, and professional hair architecture.',
-    image: '/src/assets/images/academy_bridal_mentorship_1796104926756.jpg',
+    image: academyStudioImg,
     imageAlt:
       'Beauty academy instructor mentoring a student at illuminated studio mirrors.',
     whatsappText: "Hi BE BLUSH, I'm interested in BE BLUSH Academy courses.",
@@ -281,7 +288,7 @@ export const GALLERY_ITEMS: GalleryLook[] = [
     location: 'S.K. Road Studio, Ambur',
     finishBadge: 'HD Bridal',
     durationOrTier: '3.5 Hours',
-    image: '/src/assets/images/bridal_gold_silk_saree_1796104924799.jpg',
+    image: bridalGoldImg,
     imageAlt:
       'Editorial portrait of a South Indian bride in a silk saree with temple jewellery and jasmine hair styling.',
     inclusions: [
@@ -311,7 +318,7 @@ export const GALLERY_ITEMS: GalleryLook[] = [
     location: 'Krishnapuram, Ambur',
     finishBadge: 'Airbrush Finish',
     durationOrTier: '3.5 Hours',
-    image: '/src/assets/images/bridal_pastel_christian_1796104925420.jpg',
+    image: pastelBridalImg,
     imageAlt:
       'Contemporary pastel bridal makeup portrait with soft glowing complexion and low bun.',
     inclusions: [
@@ -341,7 +348,7 @@ export const GALLERY_ITEMS: GalleryLook[] = [
     location: 'Krishnapuram, Ambur',
     finishBadge: '30-Day Course',
     durationOrTier: 'Academy Training',
-    image: '/src/assets/images/academy_bridal_mentorship_1796104926756.jpg',
+    image: academyStudioImg,
     imageAlt:
       'Beauty academy instructor mentoring a student at illuminated studio mirrors.',
     inclusions: [
@@ -371,7 +378,7 @@ export const GALLERY_ITEMS: GalleryLook[] = [
     location: 'Krishnapuram, Ambur',
     finishBadge: 'Hydra Facial',
     durationOrTier: '60 – 90 Mins',
-    image: '/src/assets/images/korean_hydrafacial_spa_1796104926601.jpg',
+    image: hydraSpaImg,
     imageAlt:
       'Client receiving a soothing Hydra Facial skin care treatment in a calm salon room.',
     inclusions: [
@@ -401,7 +408,7 @@ export const GALLERY_ITEMS: GalleryLook[] = [
     location: 'Krishnapuram, Ambur',
     finishBadge: 'Floral Styling',
     durationOrTier: '60 – 90 Mins',
-    image: '/src/assets/images/reception_floral_bun_1796104927102.jpg',
+    image: floralBunImg,
     imageAlt:
       'Back view of a structured bridal reception floral bun with fresh pastel blossoms.',
     inclusions: [
@@ -461,7 +468,7 @@ export const GALLERY_ITEMS: GalleryLook[] = [
     location: 'S.K. Road Studio, Ambur',
     finishBadge: 'Muhurtham Bridal',
     durationOrTier: '3.5 Hours',
-    image: '/src/assets/images/hero_bridal_portrait_1796104924796.jpg',
+    image: heroBackdropImg,
     imageAlt:
       'Muhurtham bride wearing antique temple gold necklace and fresh jasmine braided jada.',
     inclusions: [
@@ -490,7 +497,7 @@ export const GALLERY_ITEMS: GalleryLook[] = [
     location: 'Krishnapuram, Ambur',
     finishBadge: 'Reception Ready',
     durationOrTier: '3 Hours',
-    image: '/src/assets/images/bridal_pastel_christian_1796104925420.jpg',
+    image: pastelBridalImg,
     imageAlt:
       'Evening reception makeup portrait with luminous finish and tailored styling.',
     inclusions: [
@@ -519,7 +526,7 @@ export const GALLERY_ITEMS: GalleryLook[] = [
     location: 'Krishnapuram, Ambur',
     finishBadge: 'Keratin Treatment',
     durationOrTier: '2.5 Hours',
-    image: '/src/assets/images/reception_floral_bun_1796104927102.jpg',
+    image: floralBunImg,
     imageAlt:
       'Smooth glossy dark hair waves styled after keratin smoothing treatment.',
     inclusions: [

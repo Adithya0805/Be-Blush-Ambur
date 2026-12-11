@@ -1,5 +1,11 @@
 import type { AppRoute } from './blushData';
 import type { PortalLanguage } from '../onboarding/types';
+import heroBackdropImg from '../assets/images/hero_bridal_portrait_1796104924796.jpg';
+import bridalGoldImg from '../assets/images/bridal_gold_silk_saree_1796104924799.jpg';
+import hydraSpaImg from '../assets/images/korean_hydrafacial_spa_1796104926601.jpg';
+import floralBunImg from '../assets/images/reception_floral_bun_1796104927102.jpg';
+import pastelBridalImg from '../assets/images/bridal_pastel_christian_1796104925420.jpg';
+import academyStudioImg from '../assets/images/academy_bridal_mentorship_1796104926756.jpg';
 
 export interface HomeDottedMenuItem {
   id: string;
@@ -172,12 +178,12 @@ export interface ReineHomeCopy {
 }
 
 export const HOME_IMAGES = {
-  heroBackdrop: '/src/assets/images/hero_bridal_portrait_1796104924796.jpg',
-  bridalGold: '/src/assets/images/bridal_gold_silk_saree_1796104924799.jpg',
-  hydraSpa: '/src/assets/images/korean_hydrafacial_spa_1796104926601.jpg',
-  floralBun: '/src/assets/images/reception_floral_bun_1796104927102.jpg',
-  pastelBridal: '/src/assets/images/bridal_pastel_christian_1796104925420.jpg',
-  academyStudio: '/src/assets/images/academy_bridal_mentorship_1796104926756.jpg',
+  heroBackdrop: heroBackdropImg,
+  bridalGold: bridalGoldImg,
+  hydraSpa: hydraSpaImg,
+  floralBun: floralBunImg,
+  pastelBridal: pastelBridalImg,
+  academyStudio: academyStudioImg,
 } as const;
 
 export const REINE_HOME_COPY: Record<PortalLanguage, ReineHomeCopy> = {
