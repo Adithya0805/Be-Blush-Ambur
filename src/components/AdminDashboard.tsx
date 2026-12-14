@@ -1,54 +1,69 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import {
-  ShieldCheck,
-  LogOut,
-  CheckCircle2,
-  XCircle,
-  Bell,
-  MessageCircle,
-  Clock,
-  Calendar,
-  Search,
-  Copy,
-  Check,
-  Send,
-  Lock,
-  Unlock,
   AlertCircle,
+  Bell,
+  BellPlus,
+  Calendar,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Crown,
   ExternalLink,
+  Lock,
+  LogOut,
+  MessageCircle,
+  Plus,
   RefreshCw,
+  Scissors,
+  Search,
+  Send,
+  ShieldCheck,
+  Unlock,
+  XCircle,
 } from 'lucide-react';
 import { auth, googleProvider, OWNER_ADMIN_EMAIL } from '../lib/firebase';
 import {
   BookingRecord,
   BookingStatus,
+  BRIDAL_HOURS,
+  buildOwnerWaitlistReplyUrl,
   buildOwnerWhatsAppUrl,
   cancelAndReleaseBooking,
+  ChairId,
   completeBooking,
   confirmBookingSlot,
+  createEmptyDualChairLocks,
   dispatchWhatsAppMessage,
+  DualChairDateLocks,
   fetchWhatsAppStatus,
   formatDurationCompact,
   formatHourLabel,
   formatPrettyDate,
   formatReminderTimestamp,
   formatSlotRange,
+  formatWaitlistWindowLabel,
   getBookingSlotCount,
+  getChairLabel,
   getTodayDateString,
   isReminderDueNow,
+  SALON_HOURS,
   sendWhatsAppTestMessage,
-  SlotLockRecord,
-  STUDIO_HOURS,
   subscribeAdminBookings,
-  subscribeDateSlotLocks,
+  subscribeAdminWaitlist,
+  subscribeDateSlotLocksByChair,
   toggleStudioHourBlock,
   updateBookingMessagingStatus,
+  updateWaitlistStatus,
+  WaitlistRequestRecord,
   WhatsAppApiStatus,
 } from '../lib/bookingService';
+import { WalkInBookingModal } from './admin/WalkInBookingModal';
 
-type AdminTab = 'bookings' | 'hours' | 'whatsapp';
+type AdminTab = 'bookings' | 'hours' | 'waitlist' | 'whatsapp';
 type StatusFilter = 'all' | BookingStatus;
+type ChairFilter = 'all' | ChairId;
 
 interface FallbackBanner {
   title: string;
@@ -81,16 +96,32 @@ export const AdminDashboard: React.FC = () => {
   const [loadingBookings, setLoadingBookings] = useState(true);
   const [bookingsError, setBookingsError] = useState('');
 
+  // Priority Waitlist Queue
+  const [waitlist, setWaitlist] = useState<WaitlistRequestRecord[]>([]);
+  const [waitlistBusyId, setWaitlistBusyId] = useState<string | null>(null);
+
+  // Filters
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [chairFilter, setChairFilter] = useState<ChairFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [dateFilter, setDateFilter] = useState('');
 
-  // Live slots for Today (summary KPI) & selected schedule manager date
+  // Live dual-chair locks for Today (KPI) & Schedule Manager
   const todayStr = getTodayDateString();
-  const [todayLocks, setTodayLocks] = useState<Record<number, SlotLockRecord>>({});
+  const [todayDualLocks, setTodayDualLocks] = useState<DualChairDateLocks>(
+    createEmptyDualChairLocks()
+  );
   const [scheduleDate, setScheduleDate] = useState<string>(todayStr);
-  const [scheduleLocks, setScheduleLocks] = useState<Record<number, SlotLockRecord>>({});
-  const [togglingHour, setTogglingHour] = useState<number | null>(null);
+  const [scheduleDualLocks, setScheduleDualLocks] = useState<DualChairDateLocks>(
+    createEmptyDualChairLocks()
+  );
+  const [togglingKey, setTogglingKey] = useState<string | null>(null);
+
+  // Walk-In Quick-Book Drawer
+  const [walkInOpen, setWalkInOpen] = useState(false);
+  const [walkInWaitlistTarget, setWalkInWaitlistTarget] = useState<WaitlistRequestRecord | null>(
+    null
+  );
 
   // WhatsApp API Status & Dispatch state
   const [waStatus, setWaStatus] = useState<WhatsAppApiStatus | null>(null);
@@ -119,10 +150,11 @@ export const AdminDashboard: React.FC = () => {
     user && user.emailVerified && user.email?.toLowerCase() === OWNER_ADMIN_EMAIL.toLowerCase()
   );
 
-  // Subscribe to bookings & WhatsApp API status only when verified owner is signed in
+  // Subscribe to bookings, waitlist & WhatsApp status when verified owner is signed in
   useEffect(() => {
     if (!authReady || !isAuthorizedOwner) {
       setBookings([]);
+      setWaitlist([]);
       setLoadingBookings(false);
       return;
     }
@@ -141,24 +173,30 @@ export const AdminDashboard: React.FC = () => {
       }
     );
 
-    const unsubToday = subscribeDateSlotLocks(todayStr, (locks) => setTodayLocks(locks));
+    const unsubWaitlist = subscribeAdminWaitlist(
+      (items) => setWaitlist(items),
+      () => {}
+    );
+
+    const unsubToday = subscribeDateSlotLocksByChair(todayStr, (locks) => setTodayDualLocks(locks));
 
     fetchWhatsAppStatus()
       .then(setWaStatus)
-      .catch(() => {
-        setWaStatus(null);
-      });
+      .catch(() => setWaStatus(null));
 
     return () => {
       unsubBookings();
+      unsubWaitlist();
       unsubToday();
     };
   }, [authReady, isAuthorizedOwner, todayStr]);
 
-  // Subscribe to Studio Hours Manager selected date
+  // Subscribe to Dual-Chair Studio Hours Manager selected date
   useEffect(() => {
     if (!isAuthorizedOwner) return;
-    const unsub = subscribeDateSlotLocks(scheduleDate, (locks) => setScheduleLocks(locks));
+    const unsub = subscribeDateSlotLocksByChair(scheduleDate, (locks) =>
+      setScheduleDualLocks(locks)
+    );
     return () => unsub();
   }, [isAuthorizedOwner, scheduleDate]);
 
@@ -183,27 +221,32 @@ export const AdminDashboard: React.FC = () => {
     setActionToast(msg);
     setTimeout(() => {
       setActionToast((prev) => (prev === msg ? '' : prev));
-    }, 5000);
+    }, 5500);
   };
 
   const metrics = useMemo(() => {
-    const todayOccupied = Object.keys(todayLocks).length;
-    const todayFree = Math.max(0, STUDIO_HOURS.length - todayOccupied);
+    const salonFree = Math.max(0, SALON_HOURS.length - Object.keys(todayDualLocks.salon).length);
+    const bridalFree = Math.max(
+      0,
+      BRIDAL_HOURS.length - Object.keys(todayDualLocks.bridal).length
+    );
     const pendingHolds = bookings.filter((b) => b.status === 'held').length;
     const confirmedCount = bookings.filter((b) => b.status === 'confirmed').length;
+    const waitingCount = waitlist.filter((w) => w.status === 'waiting').length;
     const dueReminders = bookings.reduce((acc, b) => {
       let count = acc;
       if (isReminderDueNow(b.reminder24hDueAt, b.reminder24hStatus, b.status)) count++;
       if (isReminderDueNow(b.reminder2hDueAt, b.reminder2hStatus, b.status)) count++;
       return count;
     }, 0);
-    return { todayFree, pendingHolds, confirmedCount, dueReminders };
-  }, [bookings, todayLocks]);
+    return { salonFree, bridalFree, pendingHolds, confirmedCount, waitingCount, dueReminders };
+  }, [bookings, todayDualLocks, waitlist]);
 
   const filteredBookings = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return bookings.filter((b) => {
       if (statusFilter !== 'all' && b.status !== statusFilter) return false;
+      if (chairFilter !== 'all' && b.chairId !== chairFilter) return false;
       if (dateFilter && b.date !== dateFilter) return false;
       if (
         q &&
@@ -216,7 +259,7 @@ export const AdminDashboard: React.FC = () => {
       }
       return true;
     });
-  }, [bookings, statusFilter, dateFilter, searchQuery]);
+  }, [bookings, statusFilter, chairFilter, dateFilter, searchQuery]);
 
   const handleConfirmBooking = async (booking: BookingRecord) => {
     setBusyBookingId(booking.id);
@@ -261,12 +304,9 @@ export const AdminDashboard: React.FC = () => {
     try {
       await cancelAndReleaseBooking(booking);
       showToast(
-        `Cancelled ${booking.referenceCode}. ${formatPrettyDate(booking.date)} · ${formatSlotRange(
-          booking.hour,
-          slotCount
-        )}${slotCount > 1 ? ` (all ${slotCount} slots)` : ''} ${
-          slotCount > 1 ? 'are' : 'is'
-        } now Available live.`
+        `Cancelled ${booking.referenceCode}. ${getChairLabel(booking.chairId)} · ${formatPrettyDate(
+          booking.date
+        )} ${formatSlotRange(booking.hour, slotCount)} is now Available live.`
       );
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to cancel booking.');
@@ -370,21 +410,51 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
-  const handleToggleHour = async (hour: number) => {
-    const existing = scheduleLocks[hour];
+  const handleToggleChairHour = async (chairId: ChairId, hour: number) => {
+    const existing = scheduleDualLocks[chairId][hour];
     if (existing && existing.status !== 'blocked') return;
-    setTogglingHour(hour);
+    const key = `${chairId}-${hour}`;
+    setTogglingKey(key);
     try {
-      await toggleStudioHourBlock(scheduleDate, hour, Boolean(existing));
+      await toggleStudioHourBlock(
+        scheduleDate,
+        hour,
+        Boolean(existing),
+        chairId,
+        existing?.slotKey
+      );
       showToast(
         existing
-          ? `Reopened ${formatHourLabel(hour)} on ${formatPrettyDate(scheduleDate)}.`
-          : `Blocked ${formatHourLabel(hour)} on ${formatPrettyDate(scheduleDate)}.`
+          ? `Reopened ${getChairLabel(chairId)} · ${formatHourLabel(hour)} on ${formatPrettyDate(
+              scheduleDate
+            )}.`
+          : `Blocked ${getChairLabel(chairId)} · ${formatHourLabel(hour)} on ${formatPrettyDate(
+              scheduleDate
+            )}.`
       );
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to update studio hour.');
     } finally {
-      setTogglingHour(null);
+      setTogglingKey(null);
+    }
+  };
+
+  const handleWaitlistStatus = async (
+    req: WaitlistRequestRecord,
+    nextStatus: 'contacted' | 'dismissed'
+  ) => {
+    setWaitlistBusyId(req.id);
+    try {
+      await updateWaitlistStatus(req.id, nextStatus);
+      showToast(
+        nextStatus === 'contacted'
+          ? `Marked ${req.customerName} as contacted.`
+          : `Dismissed waitlist request from ${req.customerName}.`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update waitlist entry.');
+    } finally {
+      setWaitlistBusyId(null);
     }
   };
 
@@ -449,8 +519,9 @@ export const AdminDashboard: React.FC = () => {
             Owner Sign-In Required
           </h1>
           <p className="text-sm text-on-surface-variant leading-relaxed mb-6">
-            Sign in with your verified Google owner account ({OWNER_ADMIN_EMAIL}) to confirm live
-            slot holds, block studio hours, and dispatch WhatsApp reminders.
+            Sign in with your verified Google owner account ({OWNER_ADMIN_EMAIL}) to manage
+            dual-chair bookings, log walk-ins, handle the priority waitlist, and dispatch WhatsApp
+            reminders.
           </p>
 
           {authError && (
@@ -482,9 +553,9 @@ export const AdminDashboard: React.FC = () => {
             Owner Access Restricted
           </h1>
           <p className="text-sm text-on-surface-variant leading-relaxed mb-6">
-            You are signed in as <span className="font-semibold text-on-surface">{user.email}</span>.
-            Only the verified BE BLUSH owner account ({OWNER_ADMIN_EMAIL}) can view customer phone
-            numbers and confirm studio slots.
+            You are signed in as <span className="font-semibold text-on-surface">{user.email}</span>
+            . Only the verified BE BLUSH owner account ({OWNER_ADMIN_EMAIL}) can view customer
+            phone numbers and confirm studio slots.
           </p>
           <button
             type="button"
@@ -505,25 +576,38 @@ export const AdminDashboard: React.FC = () => {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 mb-6 border-b border-outline-variant/25">
         <div>
           <div className="text-xs text-on-surface-variant mb-1">
-            BE BLUSH Console / <span className="text-primary font-semibold">Slot Confirmations &amp; WhatsApp</span>
+            BE BLUSH Console /{' '}
+            <span className="text-primary font-semibold">
+              Dual-Chair Schedule, Walk-In Desk &amp; Waitlist
+            </span>
           </div>
           <h1 className="font-serif-display text-3xl font-semibold text-on-surface">
-            Owner Booking &amp; Reminder Desk
+            Owner Booking &amp; Studio Desk
           </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="text-xs text-on-surface-variant">
-            <span className="font-semibold text-on-surface">WhatsApp Mode:</span>{' '}
+          <button
+            type="button"
+            onClick={() => {
+              setWalkInWaitlistTarget(null);
+              setWalkInOpen(true);
+            }}
+            className="px-4 py-2.5 rounded-full bg-[#002823] hover:bg-[#003b35] text-[#e6c770] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Walk-In / Phone Booking</span>
+          </button>
+
+          <div className="text-xs text-on-surface-variant hidden sm:block">
+            <span className="font-semibold text-on-surface">WhatsApp:</span>{' '}
             {waStatus?.configured ? (
-              <span className="text-secondary font-semibold">Meta Cloud API Active</span>
+              <span className="text-secondary font-semibold">Cloud API Active</span>
             ) : (
-              <span className="text-primary font-semibold">1-Click Fallback (Ready)</span>
+              <span className="text-primary font-semibold">1-Click Ready</span>
             )}
           </div>
-          <span className="text-outline-variant" aria-hidden="true">
-            ·
-          </span>
+
           <button
             type="button"
             onClick={handleSignOut}
@@ -574,13 +658,23 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* Single-Elevation KPI Strip */}
+      {/* Dual-Chair KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-7 tabular-nums">
         <div className="bg-surface-container-lowest border border-outline-variant/30 rounded-xl p-4">
-          <span className="text-xs text-on-surface-variant block">Today&apos;s Free Slots</span>
-          <span className="font-serif-display text-2xl font-bold text-secondary mt-1 block">
-            {metrics.todayFree} / {STUDIO_HOURS.length}
-          </span>
+          <span className="text-xs text-on-surface-variant block">Today&apos;s Open Capacity</span>
+          <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+            <span className="font-serif-display text-2xl font-bold text-secondary">
+              {metrics.salonFree}/{SALON_HOURS.length}
+            </span>
+            <span className="text-[11px] text-on-surface-variant">Salon</span>
+            <span aria-hidden="true" className="text-outline-variant">
+              ·
+            </span>
+            <span className="font-serif-display text-2xl font-bold text-[#8c6b1c]">
+              {metrics.bridalFree}/{BRIDAL_HOURS.length}
+            </span>
+            <span className="text-[11px] text-on-surface-variant">Bridal</span>
+          </div>
         </div>
         <div className="bg-surface-container-lowest border border-outline-variant/30 rounded-xl p-4">
           <span className="text-xs text-on-surface-variant block">Pending Holds</span>
@@ -595,16 +689,28 @@ export const AdminDashboard: React.FC = () => {
           </span>
         </div>
         <div className="bg-surface-container-lowest border border-outline-variant/30 rounded-xl p-4">
-          <span className="text-xs text-on-surface-variant block">Due Reminders Now</span>
-          <span className="font-serif-display text-2xl font-bold text-primary mt-1 block">
-            {metrics.dueReminders}
+          <span className="text-xs text-on-surface-variant block">
+            Waitlist Waiting · Due Reminders
           </span>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="font-serif-display text-2xl font-bold text-[#8c6b1c]">
+              {metrics.waitingCount}
+            </span>
+            <span className="text-[11px] text-on-surface-variant">waitlist</span>
+            <span aria-hidden="true" className="text-outline-variant">
+              ·
+            </span>
+            <span className="font-serif-display text-2xl font-bold text-primary">
+              {metrics.dueReminders}
+            </span>
+            <span className="text-[11px] text-on-surface-variant">due</span>
+          </div>
         </div>
       </div>
 
       {/* Workspace Segmented Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-        <div className="inline-flex p-1 bg-surface-container rounded-xl">
+        <div className="inline-flex p-1 bg-surface-container rounded-xl overflow-x-auto max-w-full no-scrollbar">
           <button
             type="button"
             onClick={() => setActiveTab('bookings')}
@@ -625,7 +731,18 @@ export const AdminDashboard: React.FC = () => {
                 : 'text-on-surface-variant hover:text-on-surface'
             }`}
           >
-            Block Studio Hours
+            Dual-Chair Hours
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('waitlist')}
+            className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer tabular-nums ${
+              activeTab === 'waitlist'
+                ? 'bg-surface-container-lowest text-primary shadow-sm'
+                : 'text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            Priority Waitlist ({metrics.waitingCount})
           </button>
           <button
             type="button"
@@ -636,7 +753,7 @@ export const AdminDashboard: React.FC = () => {
                 : 'text-on-surface-variant hover:text-on-surface'
             }`}
           >
-            WhatsApp Auto-Message Setup
+            WhatsApp Setup
           </button>
         </div>
 
@@ -661,24 +778,47 @@ export const AdminDashboard: React.FC = () => {
       {activeTab === 'bookings' && (
         <div className="bg-surface-container-lowest border border-outline-variant/30 rounded-2xl overflow-hidden">
           {/* Toolbar */}
-          <div className="p-4 border-b border-outline-variant/25 flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {(['all', 'held', 'confirmed', 'completed', 'cancelled'] as StatusFilter[]).map(
-                (st) => (
+          <div className="p-4 border-b border-outline-variant/25 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {(['all', 'held', 'confirmed', 'completed', 'cancelled'] as StatusFilter[]).map(
+                  (st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setStatusFilter(st)}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors whitespace-nowrap cursor-pointer ${
+                        statusFilter === st
+                          ? 'bg-primary text-on-primary'
+                          : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      {st === 'held' ? 'On Hold' : st}
+                    </button>
+                  )
+                )}
+              </div>
+
+              <span className="text-outline-variant hidden sm:inline" aria-hidden="true">
+                |
+              </span>
+
+              <div className="flex items-center gap-1">
+                {(['all', 'salon', 'bridal'] as ChairFilter[]).map((ch) => (
                   <button
-                    key={st}
+                    key={ch}
                     type="button"
-                    onClick={() => setStatusFilter(st)}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors whitespace-nowrap cursor-pointer ${
-                      statusFilter === st
-                        ? 'bg-primary text-on-primary'
+                    onClick={() => setChairFilter(ch)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      chairFilter === ch
+                        ? 'bg-[#002823] text-[#e6c770]'
                         : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'
                     }`}
                   >
-                    {st === 'held' ? 'On Hold' : st}
+                    {ch === 'all' ? 'All Chairs' : getChairLabel(ch)}
                   </button>
-                )
-              )}
+                ))}
+              </div>
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -726,7 +866,7 @@ export const AdminDashboard: React.FC = () => {
                 No bookings match this view
               </h2>
               <p className="text-xs text-on-surface-variant mt-1">
-                New holds placed on the Live Slots page appear here immediately in real time.
+                New holds placed online or walk-ins added from the desk appear here in real time.
               </p>
             </div>
           ) : (
@@ -757,6 +897,15 @@ export const AdminDashboard: React.FC = () => {
                         </span>
                         <span aria-hidden="true">·</span>
                         <span
+                          className={`font-semibold ${
+                            booking.chairId === 'bridal' ? 'text-[#8c6b1c]' : 'text-[#003b35]'
+                          }`}
+                        >
+                          {getChairLabel(booking.chairId)}
+                          {booking.hour < 9 ? ' (Muhurtham)' : ''}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span
                           className={`font-semibold capitalize ${
                             booking.status === 'confirmed'
                               ? 'text-secondary'
@@ -767,8 +916,18 @@ export const AdminDashboard: React.FC = () => {
                               : 'text-on-surface-variant'
                           }`}
                         >
-                          {booking.status === 'held' ? 'On Hold (Needs Confirmation)' : booking.status}
+                          {booking.status === 'held'
+                            ? 'On Hold (Needs Confirmation)'
+                            : booking.status}
                         </span>
+                        {booking.source !== 'online' && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="uppercase tracking-wider text-[10px] font-semibold text-on-surface-variant">
+                              {booking.source === 'walkin' ? 'Walk-In' : 'Waitlist'}
+                            </span>
+                          </>
+                        )}
                         <span aria-hidden="true">·</span>
                         <span className="font-semibold text-on-surface">
                           {formatPrettyDate(booking.date)} ·{' '}
@@ -778,7 +937,7 @@ export const AdminDashboard: React.FC = () => {
                           <>
                             <span aria-hidden="true">·</span>
                             <span className="font-semibold text-tertiary">
-                              {slotCount} Consecutive Slots (~
+                              {slotCount} Slots (~
                               {formatDurationCompact(booking.estimatedMinutes)})
                             </span>
                           </>
@@ -796,7 +955,7 @@ export const AdminDashboard: React.FC = () => {
                           +{booking.customerPhone}
                         </a>
                         <span className="text-xs text-on-surface-variant">
-                          {booking.serviceName} ({booking.priceLabel})
+                          {booking.serviceName} ({booking.priceLabel}) · Pay at Studio
                         </span>
                       </div>
 
@@ -806,7 +965,6 @@ export const AdminDashboard: React.FC = () => {
                         </p>
                       )}
 
-                      {/* 24h & 2h Reminder Status Line (Clean unboxed metadata) */}
                       <div className="flex flex-wrap items-center gap-3 text-[11px] text-on-surface-variant pt-1 tabular-nums">
                         <span>
                           24h Reminder:{' '}
@@ -942,17 +1100,17 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: STUDIO HOURS BLOCKER */}
+      {/* TAB 2: DUAL-CHAIR STUDIO HOURS MANAGER */}
       {activeTab === 'hours' && (
-        <div className="bg-surface-container-lowest border border-outline-variant/30 rounded-2xl p-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+        <div className="bg-surface-container-lowest border border-outline-variant/30 rounded-2xl p-6 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h2 className="font-serif-display text-xl font-semibold text-on-surface">
-                Live Studio Hour Availability Control
+                Dual-Chair Live Schedule Control
               </h2>
               <p className="text-xs text-on-surface-variant mt-1">
-                Block specific hours for off-site bridal muhurthams or academy exams. Changes appear
-                immediately on the public Live Slots page.
+                Block or reopen hours independently on Salon Chair (9 AM – 9 PM) and Bridal Suite
+                (4 AM – 9 PM Muhurtham).
               </p>
             </div>
             <input
@@ -966,65 +1124,283 @@ export const AdminDashboard: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 tabular-nums">
-            {STUDIO_HOURS.map((hour) => {
-              const lock = scheduleLocks[hour];
-              const isCustomerSlot = Boolean(lock && lock.status !== 'blocked');
-              const isBlocked = lock?.status === 'blocked';
-              const isBusy = togglingHour === hour;
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Salon Chair Column */}
+            <div className="border border-outline-variant/30 rounded-xl p-4 bg-surface/50 space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-outline-variant/25">
+                <span className="text-sm font-semibold text-[#003b35] inline-flex items-center gap-2">
+                  <Scissors className="w-4 h-4" />
+                  <span>Salon Chair · 9 AM – 9 PM</span>
+                </span>
+                <span className="text-[11px] text-on-surface-variant tabular-nums">
+                  {SALON_HOURS.length - Object.keys(scheduleDualLocks.salon).length} open
+                </span>
+              </div>
 
-              return (
-                <button
-                  key={hour}
-                  type="button"
-                  disabled={isCustomerSlot || isBusy}
-                  onClick={() => handleToggleHour(hour)}
-                  className={`p-4 rounded-xl border text-left transition-colors flex flex-col justify-between min-h-[88px] ${
-                    isCustomerSlot
-                      ? 'bg-surface-container-low border-outline-variant/25 text-on-surface-variant cursor-not-allowed'
-                      : isBlocked
-                      ? 'bg-primary-fixed/35 border-primary/40 text-on-surface hover:bg-primary-fixed/55 cursor-pointer'
-                      : 'bg-surface border-outline-variant/40 hover:border-primary text-on-surface cursor-pointer'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-bold">{formatHourLabel(hour)}</span>
-                    {isBlocked ? (
-                      <Lock className="w-4 h-4 text-primary" />
-                    ) : !isCustomerSlot ? (
-                      <Unlock className="w-4 h-4 text-secondary" />
-                    ) : null}
-                  </div>
-                  <div className="text-xs mt-2 flex items-center justify-between">
-                    <span className="text-on-surface-variant">{formatHourLabel(hour + 1)}</span>
-                    <span
-                      className={
-                        isBlocked
-                          ? 'text-primary font-semibold'
-                          : isCustomerSlot
-                          ? 'text-on-surface-variant font-medium'
-                          : 'text-secondary font-semibold'
-                      }
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 tabular-nums">
+                {SALON_HOURS.map((hour) => {
+                  const lock = scheduleDualLocks.salon[hour];
+                  const isCustomerSlot = Boolean(lock && lock.status !== 'blocked');
+                  const isBlocked = lock?.status === 'blocked';
+                  const isBusy = togglingKey === `salon-${hour}`;
+
+                  return (
+                    <button
+                      key={`salon-${hour}`}
+                      type="button"
+                      disabled={isCustomerSlot || isBusy}
+                      onClick={() => handleToggleChairHour('salon', hour)}
+                      className={`p-3 rounded-xl border text-left transition-colors flex flex-col justify-between min-h-[76px] ${
+                        isCustomerSlot
+                          ? 'bg-surface-container-low border-outline-variant/25 text-on-surface-variant cursor-not-allowed'
+                          : isBlocked
+                          ? 'bg-primary-fixed/35 border-primary/40 text-on-surface hover:bg-primary-fixed/55 cursor-pointer'
+                          : 'bg-white border-outline-variant/40 hover:border-[#003b35] text-on-surface cursor-pointer'
+                      }`}
                     >
-                      {isBusy
-                        ? 'Saving...'
-                        : isBlocked
-                        ? 'Blocked (Tap to Open)'
-                        : lock?.status === 'held'
-                        ? 'Client Hold'
-                        : lock?.status === 'confirmed'
-                        ? 'Confirmed'
-                        : 'Open (Tap to Block)'}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold">{formatHourLabel(hour)}</span>
+                        {isBlocked ? (
+                          <Lock className="w-3.5 h-3.5 text-primary" />
+                        ) : !isCustomerSlot ? (
+                          <Unlock className="w-3.5 h-3.5 text-secondary" />
+                        ) : null}
+                      </div>
+                      <span
+                        className={`text-[11px] mt-2 ${
+                          isBlocked
+                            ? 'text-primary font-semibold'
+                            : isCustomerSlot
+                            ? 'text-on-surface-variant'
+                            : 'text-secondary font-semibold'
+                        }`}
+                      >
+                        {isBusy
+                          ? 'Saving...'
+                          : isBlocked
+                          ? 'Blocked'
+                          : lock?.status === 'held'
+                          ? 'Client Hold'
+                          : lock?.status === 'confirmed'
+                          ? 'Confirmed'
+                          : 'Open'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Bridal Suite Column (Includes 4 AM - 8 AM Muhurtham) */}
+            <div className="border border-[#d6ad45]/45 rounded-xl p-4 bg-[#fbf6e9]/50 space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-[#d6ad45]/35">
+                <span className="text-sm font-semibold text-[#8c6b1c] inline-flex items-center gap-2">
+                  <Crown className="w-4 h-4" />
+                  <span>Bridal Suite · 4 AM – 9 PM (Muhurtham)</span>
+                </span>
+                <span className="text-[11px] text-on-surface-variant tabular-nums">
+                  {BRIDAL_HOURS.length - Object.keys(scheduleDualLocks.bridal).length} open
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 tabular-nums">
+                {BRIDAL_HOURS.map((hour) => {
+                  const lock = scheduleDualLocks.bridal[hour];
+                  const isCustomerSlot = Boolean(lock && lock.status !== 'blocked');
+                  const isBlocked = lock?.status === 'blocked';
+                  const isBusy = togglingKey === `bridal-${hour}`;
+                  const isMuhurtham = hour < 9;
+
+                  return (
+                    <button
+                      key={`bridal-${hour}`}
+                      type="button"
+                      disabled={isCustomerSlot || isBusy}
+                      onClick={() => handleToggleChairHour('bridal', hour)}
+                      className={`p-3 rounded-xl border text-left transition-colors flex flex-col justify-between min-h-[76px] ${
+                        isCustomerSlot
+                          ? 'bg-surface-container-low border-outline-variant/25 text-on-surface-variant cursor-not-allowed'
+                          : isBlocked
+                          ? 'bg-primary-fixed/35 border-primary/40 text-on-surface hover:bg-primary-fixed/55 cursor-pointer'
+                          : isMuhurtham
+                          ? 'bg-[#fbf6e9] border-[#d6ad45]/55 hover:border-[#003b35] text-on-surface cursor-pointer'
+                          : 'bg-white border-outline-variant/40 hover:border-[#003b35] text-on-surface cursor-pointer'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold">{formatHourLabel(hour)}</span>
+                        {isBlocked ? (
+                          <Lock className="w-3.5 h-3.5 text-primary" />
+                        ) : !isCustomerSlot ? (
+                          <Unlock className="w-3.5 h-3.5 text-[#8c6b1c]" />
+                        ) : null}
+                      </div>
+                      <span
+                        className={`text-[11px] mt-2 ${
+                          isBlocked
+                            ? 'text-primary font-semibold'
+                            : isCustomerSlot
+                            ? 'text-on-surface-variant'
+                            : isMuhurtham
+                            ? 'text-[#8c6b1c] font-semibold'
+                            : 'text-secondary font-semibold'
+                        }`}
+                      >
+                        {isBusy
+                          ? 'Saving...'
+                          : isBlocked
+                          ? 'Blocked'
+                          : lock?.status === 'held'
+                          ? 'Bridal Hold'
+                          : lock?.status === 'confirmed'
+                          ? 'Confirmed'
+                          : isMuhurtham
+                          ? 'Muhurtham'
+                          : 'Open'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
       )}
 
-      {/* TAB 3: META WHATSAPP CLOUD API SETUP GUIDE */}
+      {/* TAB 3: PRIORITY WAITLIST QUEUE */}
+      {activeTab === 'waitlist' && (
+        <div className="bg-surface-container-lowest border border-outline-variant/30 rounded-2xl overflow-hidden">
+          <div className="p-5 border-b border-outline-variant/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="font-serif-display text-xl font-semibold text-on-surface">
+                Priority Waitlist Queue
+              </h2>
+              <p className="text-xs text-on-surface-variant mt-0.5">
+                Guests who requested alerts on fully booked dates. Message them on WhatsApp or
+                convert directly into a confirmed slot.
+              </p>
+            </div>
+          </div>
+
+          {waitlist.length === 0 ? (
+            <div className="p-12 text-center">
+              <BellPlus className="w-8 h-8 text-outline mx-auto mb-3" />
+              <h3 className="font-serif-display text-lg font-semibold text-on-surface">
+                No waitlist requests yet
+              </h3>
+              <p className="text-xs text-on-surface-variant mt-1">
+                When guests join the waitlist on busy days, they appear here in real time.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-outline-variant/25">
+              {waitlist.map((req) => {
+                const isBusy = waitlistBusyId === req.id;
+                return (
+                  <div
+                    key={req.id}
+                    className="p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4 hover:bg-surface-container-low/40 transition-colors"
+                  >
+                    <div className="space-y-1.5 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+                        <span
+                          className={`font-semibold uppercase tracking-wider text-[10px] px-2 py-0.5 rounded ${
+                            req.status === 'waiting'
+                              ? 'bg-[#f7eccd] text-[#002823]'
+                              : req.status === 'booked'
+                              ? 'bg-secondary-container text-secondary'
+                              : 'bg-surface-container text-on-surface-variant'
+                          }`}
+                        >
+                          {req.status}
+                        </span>
+                        <span className="font-semibold text-on-surface">
+                          {formatPrettyDate(req.date)} ·{' '}
+                          {formatWaitlistWindowLabel(req.preferredWindow)}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-semibold text-[#8c6b1c]">
+                          {getChairLabel(req.chairId)}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                        <h3 className="text-base font-semibold text-on-surface">
+                          {req.customerName}
+                        </h3>
+                        <a
+                          href={`tel:+${req.customerPhone}`}
+                          className="text-xs font-medium text-primary hover:underline tabular-nums"
+                        >
+                          +{req.customerPhone}
+                        </a>
+                        <span className="text-xs text-on-surface-variant">
+                          {req.serviceName} ({req.priceLabel}) · {req.slotCount}{' '}
+                          {req.slotCount === 1 ? 'slot' : 'slots'}
+                        </span>
+                      </div>
+
+                      {req.notes && (
+                        <p className="text-xs text-on-surface-variant italic">Note: {req.notes}</p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <a
+                        href={buildOwnerWaitlistReplyUrl(req)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-4 py-2 rounded-full bg-secondary hover:bg-on-secondary-fixed-variant text-on-secondary text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>WhatsApp Guest</span>
+                      </a>
+
+                      {(req.status === 'waiting' || req.status === 'contacted') && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWalkInWaitlistTarget(req);
+                              setWalkInOpen(true);
+                            }}
+                            className="px-4 py-2 rounded-full bg-[#002823] text-[#e6c770] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Convert to Booking</span>
+                          </button>
+
+                          {req.status === 'waiting' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleWaitlistStatus(req, 'contacted')}
+                              className="px-3.5 py-2 rounded-full bg-surface-container text-on-surface text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              Mark Contacted
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleWaitlistStatus(req, 'dismissed')}
+                            className="px-3 py-2 text-xs text-on-surface-variant hover:text-error cursor-pointer disabled:opacity-50"
+                          >
+                            Dismiss
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: META WHATSAPP CLOUD API SETUP GUIDE */}
       {activeTab === 'whatsapp' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-7 space-y-6">
@@ -1056,8 +1432,8 @@ export const AdminDashboard: React.FC = () => {
                     <strong className="text-on-surface block">
                       Create a Meta Developer App with WhatsApp Product
                     </strong>
-                    Go to <span className="font-mono text-xs">developers.facebook.com</span> → Create
-                    App (Business type) → Add <strong>WhatsApp</strong>. Copy your{' '}
+                    Go to <span className="font-mono text-xs">developers.facebook.com</span> →
+                    Create App (Business type) → Add <strong>WhatsApp</strong>. Copy your{' '}
                     <strong>Phone Number ID</strong> from API Setup.
                   </div>
                 </li>
@@ -1069,7 +1445,8 @@ export const AdminDashboard: React.FC = () => {
                     </strong>
                     In Meta Business Settings → System Users → create an Admin System User, assign
                     your WhatsApp account, and generate a non-expiring token with{' '}
-                    <span className="font-mono text-xs">whatsapp_business_messaging</span> permission.
+                    <span className="font-mono text-xs">whatsapp_business_messaging</span>{' '}
+                    permission.
                   </div>
                 </li>
                 <li className="flex gap-3">
@@ -1097,7 +1474,6 @@ export const AdminDashboard: React.FC = () => {
               </ol>
             </div>
 
-            {/* Copyable Meta Utility Templates */}
             <div className="bg-surface-container-lowest border border-outline-variant/30 rounded-2xl p-6 space-y-5">
               <h3 className="font-serif-display text-lg font-semibold text-on-surface">
                 Copy-Ready Meta Utility Templates
@@ -1161,7 +1537,6 @@ export const AdminDashboard: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Column: Live Connection Inspector & Test Sender */}
           <div className="lg:col-span-5 space-y-6">
             <div className="bg-surface-container-lowest border border-outline-variant/30 rounded-2xl p-6">
               <h3 className="font-serif-display text-lg font-semibold text-on-surface mb-4">
@@ -1172,7 +1547,9 @@ export const AdminDashboard: React.FC = () => {
                 <div className="flex justify-between py-2 border-b border-outline-variant/20">
                   <dt className="text-on-surface-variant">Delivery Mode</dt>
                   <dd className="font-semibold text-on-surface">
-                    {waStatus?.configured ? 'Meta Cloud API (Automated)' : '1-Click WhatsApp Fallback'}
+                    {waStatus?.configured
+                      ? 'Meta Cloud API (Automated)'
+                      : '1-Click WhatsApp Fallback'}
                   </dd>
                 </div>
                 <div className="flex justify-between py-2 border-b border-outline-variant/20">
@@ -1258,6 +1635,29 @@ export const AdminDashboard: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* 5-Second Walk-In / Waitlist Conversion Modal */}
+      <WalkInBookingModal
+        isOpen={walkInOpen}
+        initialDate={scheduleDate}
+        initialWaitlist={walkInWaitlistTarget}
+        onClose={() => {
+          setWalkInOpen(false);
+          setWalkInWaitlistTarget(null);
+        }}
+        onCreated={(created) => {
+          showToast(
+            `Confirmed ${created.referenceCode} (${getChairLabel(created.chairId)} · ${formatPrettyDate(
+              created.date
+            )} ${formatSlotRange(created.hour, created.slotCount)})!`
+          );
+          setFallbackBanner({
+            title: `Walk-In Confirmed (${created.referenceCode}) — Send Guest Pass`,
+            note: 'Share the confirmed booking reference on WhatsApp so the guest can reschedule or view reminders anytime.',
+            whatsappUrl: buildOwnerWhatsAppUrl('confirmation', created),
+          });
+        }}
+      />
     </div>
   );
 };

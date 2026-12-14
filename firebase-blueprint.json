@@ -2,7 +2,7 @@
   "entities": {
     "SlotLock": {
       "title": "SlotLock",
-      "description": "Public anonymous slot occupancy lock keyed by YYYY-MM-DD_HH-00 for live hourly availability (9 AM - 9 PM).",
+      "description": "Public anonymous dual-chair slot occupancy lock keyed by YYYY-MM-DD_{chairId}_HH-00 (with legacy YYYY-MM-DD_HH-00 support) for live hourly availability (4 AM - 8 AM Bridal Muhurtham, 9 AM - 9 PM Salon & Bridal).",
       "type": "object",
       "properties": {
         "date": {
@@ -12,9 +12,14 @@
           "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
           "description": "Appointment date in YYYY-MM-DD format."
         },
+        "chairId": {
+          "type": "string",
+          "enum": ["salon", "bridal"],
+          "description": "Studio chair identifier supporting 2 parallel appointments per hour (Salon Chair or Bridal Suite)."
+        },
         "hour": {
           "type": "integer",
-          "description": "24-hour slot start hour from 9 to 20 (9:00 AM to 8:00 PM start, ending 9:00 PM)."
+          "description": "24-hour slot start hour: 4 to 20 for bridal chair (4 AM - 8 AM Muhurtham + 9 AM - 9 PM), 9 to 20 for salon chair."
         },
         "status": {
           "type": "string",
@@ -34,11 +39,11 @@
           "description": "Server timestamp of the last status update."
         }
       },
-      "required": ["date", "hour", "status", "bookingId", "updatedAt"]
+      "required": ["date", "chairId", "hour", "status", "bookingId", "updatedAt"]
     },
     "Booking": {
       "title": "Booking",
-      "description": "Private customer slot booking record containing PII, confirmation state, and 24h/2h WhatsApp reminder tracking.",
+      "description": "Private customer slot booking record containing PII, chair assignment, 2-hour cutoff timestamp, pay-at-studio terms, and WhatsApp reminder tracking.",
       "type": "object",
       "properties": {
         "referenceCode": {
@@ -48,11 +53,23 @@
           "pattern": "^BB-[A-Z0-9\\-]+$",
           "description": "Human-readable booking confirmation reference code."
         },
+        "passKey": {
+          "type": "string",
+          "minLength": 17,
+          "maxLength": 42,
+          "pattern": "^BB-[A-Z0-9\\-]+_[0-9]{10,15}$",
+          "description": "Deterministic composite key (referenceCode_customerPhone) linking to /bookingPasses/{passKey} for zero-enumeration guest self-service."
+        },
+        "chairId": {
+          "type": "string",
+          "enum": ["salon", "bridal"],
+          "description": "Assigned parallel chair (salon or bridal)."
+        },
         "slotKey": {
           "type": "string",
           "minLength": 16,
-          "maxLength": 16,
-          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-00$",
+          "maxLength": 24,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}_((salon|bridal)_)?[0-9]{2}-00$",
           "description": "Primary start slot key matching /slotLocks/{slotKey}."
         },
         "slotCount": {
@@ -61,7 +78,7 @@
         },
         "slotKeys": {
           "type": "array",
-          "description": "Ordered list of consecutive YYYY-MM-DD_HH-00 slot keys atomically locked for this booking."
+          "description": "Ordered list of consecutive chair-scoped slot keys atomically locked for this booking."
         },
         "estimatedMinutes": {
           "type": "integer",
@@ -76,7 +93,11 @@
         },
         "hour": {
           "type": "integer",
-          "description": "Hourly start time (9 to 20)."
+          "description": "Hourly start time (4 to 20 for bridal, 9 to 20 for salon)."
+        },
+        "startEpochMs": {
+          "type": "integer",
+          "description": "Appointment start time in Unix epoch milliseconds used for server-enforced 2-hour reschedule/cancel cutoff."
         },
         "serviceId": {
           "type": "string",
@@ -113,12 +134,22 @@
           "type": "string",
           "minLength": 0,
           "maxLength": 280,
-          "description": "Optional customer notes or bridal/course preferences."
+          "description": "Optional customer notes, wedding venue, or saree pre-pleat drop-off details."
         },
         "status": {
           "type": "string",
           "enum": ["held", "confirmed", "completed", "cancelled"],
           "description": "Booking lifecycle status."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["online", "walkin", "waitlist"],
+          "description": "Origin channel of the appointment."
+        },
+        "paymentTerms": {
+          "type": "string",
+          "enum": ["pay_at_studio"],
+          "description": "Payment terms (zero advance fee, pay at studio)."
         },
         "confirmationChannel": {
           "type": "string",
@@ -179,6 +210,223 @@
         "updatedAt"
       ]
     },
+    "BookingPass": {
+      "title": "BookingPass",
+      "description": "Exact-key guest self-service appointment pass (keyed by referenceCode_customerPhone, list disabled) enabling secure lookup, reschedule, and cancel up to 2 hours before start.",
+      "type": "object",
+      "properties": {
+        "bookingId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Linked private booking document ID."
+        },
+        "referenceCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24,
+          "pattern": "^BB-[A-Z0-9\\-]+$",
+          "description": "Booking confirmation code."
+        },
+        "chairId": {
+          "type": "string",
+          "enum": ["salon", "bridal"],
+          "description": "Assigned parallel chair."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Appointment date in YYYY-MM-DD format."
+        },
+        "hour": {
+          "type": "integer",
+          "description": "Appointment start hour (4 to 20)."
+        },
+        "slotKey": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 24,
+          "description": "Primary chair-scoped slot lock key."
+        },
+        "slotCount": {
+          "type": "integer",
+          "description": "Consecutive hourly slots (1 to 6)."
+        },
+        "slotKeys": {
+          "type": "array",
+          "description": "Ordered list of consecutive slot keys."
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "description": "Estimated service duration in minutes."
+        },
+        "startEpochMs": {
+          "type": "integer",
+          "description": "Unix epoch ms of appointment start for 2-hour cutoff verification."
+        },
+        "serviceName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Booked service title."
+        },
+        "priceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Display price."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Guest name."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 280,
+          "description": "Optional guest notes or bridal Muhurtham details."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["held", "confirmed", "completed", "cancelled"],
+          "description": "Synchronized booking lifecycle status."
+        },
+        "paymentTerms": {
+          "type": "string",
+          "enum": ["pay_at_studio"],
+          "description": "No advance fee — pay at studio."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "bookingId",
+        "referenceCode",
+        "chairId",
+        "date",
+        "hour",
+        "slotKey",
+        "slotCount",
+        "slotKeys",
+        "estimatedMinutes",
+        "startEpochMs",
+        "serviceName",
+        "priceLabel",
+        "customerName",
+        "notes",
+        "status",
+        "paymentTerms",
+        "updatedAt"
+      ]
+    },
+    "WaitlistRequest": {
+      "title": "WaitlistRequest",
+      "description": "Priority waitlist request submitted by guests when a date or preferred time band has no open consecutive blocks.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Requested date in YYYY-MM-DD format."
+        },
+        "chairId": {
+          "type": "string",
+          "enum": ["salon", "bridal"],
+          "description": "Requested chair (salon or bridal)."
+        },
+        "preferredWindow": {
+          "type": "string",
+          "enum": ["muhurtham", "morning", "afternoon", "evening", "any"],
+          "description": "Guest's preferred time window."
+        },
+        "serviceId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Requested service identifier."
+        },
+        "serviceName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Requested service title."
+        },
+        "priceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Display price string."
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "description": "Estimated visit duration in minutes."
+        },
+        "slotCount": {
+          "type": "integer",
+          "description": "Required consecutive hourly slots (1 to 6)."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Guest full name (PII)."
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 16,
+          "pattern": "^[0-9]{10,15}$",
+          "description": "Normalized guest WhatsApp digits (PII)."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 280,
+          "description": "Optional notes or venue timing."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "contacted", "booked", "dismissed"],
+          "description": "Waitlist processing status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "date",
+        "chairId",
+        "preferredWindow",
+        "serviceId",
+        "serviceName",
+        "priceLabel",
+        "estimatedMinutes",
+        "slotCount",
+        "customerName",
+        "customerPhone",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "AdminRecord": {
       "title": "AdminRecord",
       "description": "Trusted admin allowlist document keyed by Firebase Auth UID.",
@@ -202,11 +450,19 @@
   "firestore": {
     "/slotLocks/{slotKey}": {
       "schema": { "$ref": "#/entities/SlotLock" },
-      "description": "Anonymous live slot occupancy locks for 9 AM - 9 PM hourly scheduling."
+      "description": "Anonymous dual-chair live slot occupancy locks for 4 AM - 8 AM Bridal Muhurtham and 9 AM - 9 PM studio scheduling."
     },
     "/bookings/{bookingId}": {
       "schema": { "$ref": "#/entities/Booking" },
-      "description": "Private customer slot bookings and WhatsApp reminder logs."
+      "description": "Private customer slot bookings, walk-in bookings, and WhatsApp reminder logs."
+    },
+    "/bookingPasses/{passKey}": {
+      "schema": { "$ref": "#/entities/BookingPass" },
+      "description": "Exact-key guest self-service appointment passes (zero listing) for lookup, reschedule, and cancel."
+    },
+    "/waitlistRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/WaitlistRequest" },
+      "description": "Guest priority waitlist requests for full dates or time windows."
     },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },

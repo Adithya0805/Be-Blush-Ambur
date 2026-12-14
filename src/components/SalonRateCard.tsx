@@ -1,32 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import {
-  Search,
-  X,
-  Plus,
-  Check,
-  BookOpen,
-  List,
-  Sparkles,
-  IndianRupee,
-  Layers,
-  Star,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-} from 'lucide-react';
+import { Check, Plus, Search, X } from 'lucide-react';
 import {
   ALL_MENU_SERVICES,
   BOOKLET_CHAPTERS,
   EnrichedMenuServiceItem,
+  ServiceCategory,
   ServiceCategoryId,
   WaxingVariantId,
   formatEstimatedDuration,
 } from '../data/serviceMenuData';
-import { ResilientImage } from './ResilientImage';
 import { LUXURY_EASE, LUXURY_SPRING } from './EditorialMotion';
 import { BookingBagSheet } from './menu/BookingBagSheet';
-import { DiscoveryMode, SmartDiscoveryViews } from './menu/SmartDiscoveryViews';
 import { calculateRequiredSlots } from '../lib/bookingService';
 import { useScrollChromeVisibility } from '../hooks/useScrollChromeVisibility';
 
@@ -43,24 +28,24 @@ interface SalonRateCardProps {
   onBookSelectedServices: (payload: SelectedMenuPayload) => void;
 }
 
+type ActiveMenuTab = ServiceCategoryId | 'all';
+
 const WAXING_TABS: Array<{ id: WaxingVariantId; label: string }> = [
-  { id: 'hot', label: 'Hot Wax' },
-  { id: 'flavour', label: 'Flavour Wax' },
-  { id: 'rollon', label: 'Roll-On Wax' },
+  { id: 'hot', label: 'Hot' },
+  { id: 'flavour', label: 'Flavour' },
+  { id: 'rollon', label: 'Roll-On' },
 ];
 
-const DISCOVERY_TABS: Array<{
-  id: DiscoveryMode;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: 'all', label: 'Full Menu (115)', icon: List },
-  { id: 'booklet', label: 'Chapter Booklet', icon: BookOpen },
-  { id: 'regulars', label: 'Everyday Regulars', icon: Star },
-  { id: 'under500', label: 'Under ₹500', icon: IndianRupee },
-  { id: 'effective', label: 'Effective Glow', icon: Sparkles },
-  { id: 'combos', label: 'Quick Combos', icon: Layers },
-];
+const SHORT_TAB_LABEL: Record<ServiceCategoryId, string> = {
+  threading: 'Threading',
+  skincare: 'Skin & Wax',
+  hair: 'Hair',
+  makeup: 'Makeup',
+  spa: 'Spa',
+  handfoot: 'Hands & Feet',
+  nailart: 'Nail Art',
+  additional: 'Add-Ons',
+};
 
 const QUICK_ADDON_PRIORITY_IDS = [
   'th-eyebrow',
@@ -75,33 +60,30 @@ function formatInr(amount: number): string {
   return `₹${amount.toLocaleString('en-IN')}`;
 }
 
+/**
+ * Clean, distraction-free BE BLUSH Salon Menu Card.
+ * One sticky category bar, clear service & price rows, zero extra taglines or nested sliders,
+ * and smooth directional motion whenever switching between service types.
+ */
 export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServices }) => {
-  const [viewMode, setViewMode] = useState<DiscoveryMode>('booklet');
-  const [activeCategoryId, setActiveCategoryId] = useState<ServiceCategoryId>('threading');
-  const [flipDirection, setFlipDirection] = useState<1 | -1>(1);
+  const [activeTab, setActiveTab] = useState<ActiveMenuTab>('threading');
+  const [direction, setDirection] = useState<1 | -1>(1);
   const [waxingVariant, setWaxingVariant] = useState<WaxingVariantId>('hot');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bagOpen, setBagOpen] = useState(false);
-  const { chromeVisible } = useScrollChromeVisibility();
 
-  const bookletTopRef = useRef<HTMLDivElement>(null);
-  const mobileChipRefs = useRef<Partial<Record<ServiceCategoryId, HTMLButtonElement | null>>>({});
+  const { chromeVisible } = useScrollChromeVisibility();
+  const listTopRef = useRef<HTMLDivElement>(null);
+  const tabButtonRefs = useRef<Partial<Record<ActiveMenuTab, HTMLButtonElement | null>>>({});
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const isSearching = normalizedQuery.length > 0;
 
-  const activeChapterIndex = Math.max(
-    0,
-    BOOKLET_CHAPTERS.findIndex((cat) => cat.id === activeCategoryId)
+  const allTabOrder: ActiveMenuTab[] = useMemo(
+    () => [...BOOKLET_CHAPTERS.map((c) => c.id), 'all'],
+    []
   );
-  const activeChapter = BOOKLET_CHAPTERS[activeChapterIndex] ?? BOOKLET_CHAPTERS[0];
-  const prevChapter =
-    activeChapterIndex > 0 ? BOOKLET_CHAPTERS[activeChapterIndex - 1] : null;
-  const nextChapter =
-    activeChapterIndex < BOOKLET_CHAPTERS.length - 1
-      ? BOOKLET_CHAPTERS[activeChapterIndex + 1]
-      : null;
 
   const enrichedById = useMemo(() => {
     const map = new Map<string, EnrichedMenuServiceItem>();
@@ -114,7 +96,7 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
   const searchResults = useMemo(() => {
     if (!isSearching) return [];
     return ALL_MENU_SERVICES.filter((item) => {
-      const haystack = `${item.name} ${item.qualifier ?? ''} ${item.subgroupTitle} ${item.categoryLabel} ${item.benefitHint ?? ''}`.toLowerCase();
+      const haystack = `${item.name} ${item.qualifier ?? ''} ${item.subgroupTitle} ${item.categoryLabel}`.toLowerCase();
       return haystack.includes(normalizedQuery);
     });
   }, [isSearching, normalizedQuery]);
@@ -139,69 +121,45 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
     [selectedItems]
   );
 
-  const quickAddOns = useMemo(
-    () =>
-      QUICK_ADDON_PRIORITY_IDS.map((id) => enrichedById.get(id))
-        .filter((item): item is EnrichedMenuServiceItem =>
-          Boolean(item && !selectedIds.includes(item.id))
-        )
-        .slice(0, 3),
-    [enrichedById, selectedIds]
-  );
+  const quickAddOns = useMemo(() => {
+    return QUICK_ADDON_PRIORITY_IDS.filter((id) => !selectedIds.includes(id))
+      .map((id) => enrichedById.get(id))
+      .filter((x): x is EnrichedMenuServiceItem => x !== undefined)
+      .slice(0, 3);
+  }, [selectedIds, enrichedById]);
 
-  // Keep active chapter chip centered in the sticky mobile horizontal ribbon
   useEffect(() => {
-    const chip = mobileChipRefs.current[activeCategoryId];
-    if (chip) {
-      chip.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    const el = tabButtonRefs.current[activeTab];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
-  }, [activeCategoryId, viewMode]);
+  }, [activeTab]);
 
-  const scrollToBookletTop = () => {
-    const el = bookletTopRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    // Scroll back cleanly to the top of the menu content whenever user is below it
-    if (rect.top < 88 || rect.top > window.innerHeight * 0.55) {
-      const targetY = window.scrollY + rect.top - 96;
-      window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
-    }
-  };
+  const handleSelectTab = (nextTab: ActiveMenuTab) => {
+    if (nextTab === activeTab) return;
+    const prevIdx = allTabOrder.indexOf(activeTab);
+    const nextIdx = allTabOrder.indexOf(nextTab);
+    setDirection(nextIdx >= prevIdx ? 1 : -1);
+    setActiveTab(nextTab);
 
-  const selectChapter = (nextId: ServiceCategoryId, shouldScrollTop = true) => {
-    const targetIdx = BOOKLET_CHAPTERS.findIndex((c) => c.id === nextId);
-    if (targetIdx === -1) return;
-    setFlipDirection(targetIdx >= activeChapterIndex ? 1 : -1);
-    setActiveCategoryId(nextId);
-    if (shouldScrollTop) {
-      requestAnimationFrame(scrollToBookletTop);
-    }
-  };
-
-  const scrollToFullMenuChapter = (chapterId: ServiceCategoryId) => {
-    setActiveCategoryId(chapterId);
-    const targetEl = document.getElementById(`full-menu-chapter-${chapterId}`);
-    if (targetEl) {
-      const y = window.scrollY + targetEl.getBoundingClientRect().top - 148;
-      window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
-    }
+    // Smoothly return to top of menu list only if user scrolled down inside previous category
+    requestAnimationFrame(() => {
+      const el = listTopRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.top < 72) {
+        window.scrollTo({
+          top: Math.max(0, window.scrollY + rect.top - 78),
+          behavior: 'smooth',
+        });
+      }
+    });
   };
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
-  };
-
-  const handleToggleCombo = (serviceIds: string[], isAllSelected: boolean) => {
-    setSelectedIds((prev) => {
-      if (isAllSelected) {
-        return prev.filter((id) => !serviceIds.includes(id));
-      }
-      const next = new Set(prev);
-      serviceIds.forEach((id) => next.add(id));
-      return Array.from(next);
-    });
   };
 
   const buildBookingPayload = (): SelectedMenuPayload => {
@@ -215,14 +173,18 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
       .join(', ');
     const safeMinutes = Math.max(15, totalMinutes);
     const requiredSlots = calculateRequiredSlots(safeMinutes);
-    const prefix = `Selected Services (${selectedItems.length}, ${formatEstimatedDuration(safeMinutes)}, ${requiredSlots} ${requiredSlots === 1 ? 'slot' : 'slots'}): `;
+    const prefix = `Selected Services (${selectedItems.length}, ${formatEstimatedDuration(
+      safeMinutes
+    )}, ${requiredSlots} ${requiredSlots === 1 ? 'slot' : 'slots'}): `;
     const notesSummary = `${prefix}${listText}`.slice(0, 275);
     const summaryTitle = (
       selectedItems.length === 1
         ? selectedItems[0].name
         : `${selectedItems[0]?.name || 'Salon Services'} + ${selectedItems.length - 1} more`
     ).slice(0, 78);
-    const estimatedTotalLabel = `${formatInr(estimatedTotal)}${hasOnwardsItem ? ' onwards' : ''}`.slice(0, 32);
+    const estimatedTotalLabel = `${formatInr(estimatedTotal)}${
+      hasOnwardsItem ? ' onwards' : ''
+    }`.slice(0, 32);
 
     return {
       primaryServiceId,
@@ -239,659 +201,435 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
     const requiredSlots = calculateRequiredSlots(totalMinutes);
     const lines = selectedItems.map(
       (item) =>
-        `• ${item.name}${item.qualifier ? ` (${item.qualifier})` : ''} — ${item.priceDisplay} (~${item.estimatedMinutes}m)`
+        `• ${item.name}${item.qualifier ? ` (${item.qualifier})` : ''} — ${item.priceDisplay}`
     );
     return (
       `Hello BE BLUSH Ambur! I would like to book these salon services:\n\n` +
       `${lines.join('\n')}\n\n` +
       `Estimated Total: ${formatInr(estimatedTotal)}${hasOnwardsItem ? ' onwards' : ''}\n` +
-      `Est. Studio Time: ${formatEstimatedDuration(totalMinutes)} (${requiredSlots} consecutive ${
+      `Est. Time: ${formatEstimatedDuration(totalMinutes)} (${requiredSlots} ${
         requiredSlots === 1 ? 'slot' : 'slots'
       })\n` +
       `Please confirm available time slots.`
     );
   }, [selectedItems, estimatedTotal, hasOnwardsItem, totalMinutes]);
 
-  const renderLedgerRow = (item: EnrichedMenuServiceItem, categoryHint?: string) => {
+  const activeCategory: ServiceCategory | null =
+    activeTab === 'all'
+      ? null
+      : BOOKLET_CHAPTERS.find((c) => c.id === activeTab) ?? BOOKLET_CHAPTERS[0];
+
+  const renderServiceRow = (item: EnrichedMenuServiceItem, idx: number, showCategory?: string) => {
     const isSelected = selectedIds.includes(item.id);
+    const metaParts = [
+      item.qualifier,
+      `${item.estimatedMinutes} min`,
+      showCategory,
+    ].filter(Boolean);
+
     return (
-      <div
+      <motion.div
         key={item.id}
-        className={`group flex items-center justify-between gap-3 sm:gap-4 py-3.5 sm:py-4 px-4 sm:px-6 transition-colors duration-150 ${
-          isSelected ? 'bg-[#f7eccd]/50' : 'hover:bg-[#faf7f4]'
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{
+          duration: 0.24,
+          delay: Math.min(idx * 0.022, 0.22),
+          ease: LUXURY_EASE,
+        }}
+        whileTap={{ scale: 0.992 }}
+        onClick={() => toggleSelect(item.id)}
+        role="button"
+        tabIndex={0}
+        aria-pressed={isSelected}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            toggleSelect(item.id);
+          }
+        }}
+        className={`group flex items-center justify-between gap-3 sm:gap-4 min-h-[60px] py-3 sm:py-3.5 px-4 sm:px-6 transition-colors duration-150 cursor-pointer select-none ${
+          isSelected ? 'bg-[#f7eccd]/55' : 'hover:bg-[#faf7f4] active:bg-[#f7eccd]/35'
         }`}
       >
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2">
-            <p className="font-editorial text-[1.08rem] sm:text-[1.25rem] font-semibold text-on-surface group-hover:text-primary transition-colors leading-snug">
+          <div className="flex items-baseline gap-2.5">
+            <span className="font-editorial text-[1.06rem] sm:text-[1.2rem] font-semibold text-on-surface group-hover:text-[#003b35] transition-colors leading-snug">
               {item.name}
-            </p>
+            </span>
             <span aria-hidden="true" className="hidden sm:block editorial-dotted-leader" />
           </div>
-          <p className="text-[11px] sm:text-xs text-on-surface-variant mt-0.5 tabular-nums leading-relaxed">
-            {[
-              `${item.estimatedMinutes} mins`,
-              item.qualifier,
-              categoryHint,
-              item.benefitHint,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
+          {metaParts.length > 0 && (
+            <span className="block text-[11px] sm:text-xs text-on-surface-variant mt-0.5 tabular-nums">
+              {metaParts.join(' · ')}
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
-          <span className="text-sm sm:text-[17px] font-semibold text-primary tabular-nums whitespace-nowrap">
+        <div className="flex items-center gap-3 shrink-0">
+          <span className="text-[15px] sm:text-[17px] font-semibold text-[#003b35] tabular-nums whitespace-nowrap">
             {item.priceDisplay}
           </span>
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.95 }}
-            onClick={() => toggleSelect(item.id)}
-            aria-pressed={isSelected}
-            className={`min-h-[38px] min-w-[74px] sm:min-w-[84px] px-3 sm:px-3.5 text-[11px] font-semibold uppercase tracking-[0.12em] inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer border ${
+
+          <motion.span
+            key={isSelected ? 'checked' : 'plus'}
+            initial={{ scale: 0.82 }}
+            animate={{ scale: 1 }}
+            transition={LUXURY_SPRING}
+            aria-label={isSelected ? `Remove ${item.name}` : `Add ${item.name}`}
+            className={`w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center border transition-colors shrink-0 ${
               isSelected
-                ? 'bg-[#003b35] text-[#d6ad45] border-[#003b35]'
-                : 'bg-white hover:bg-[#003b35] text-primary hover:text-[#f8f5ec] border-primary/40 hover:border-[#003b35]'
+                ? 'bg-[#002823] text-[#e6c770] border-[#002823]'
+                : 'bg-white group-hover:bg-[#003b35] text-[#003b35] group-hover:text-white border-outline-variant/75 group-hover:border-[#003b35]'
             }`}
           >
-            {isSelected ? (
-              <>
-                <Check className="w-3.5 h-3.5" />
-                <span>Added</span>
-              </>
-            ) : (
-              <>
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add</span>
-              </>
-            )}
-          </motion.button>
+            {isSelected ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+          </motion.span>
+        </div>
+      </motion.div>
+    );
+  };
+
+  const renderCategoryContent = (category: ServiceCategory, showTopHeader: boolean) => {
+    const showSubgroupTitle = category.subgroups.length > 1;
+    let runningIdx = 0;
+
+    return (
+      <div key={category.id} className="bg-white border border-outline-variant/50 overflow-hidden">
+        {showTopHeader && (
+          <div className="px-4 sm:px-6 py-4 bg-[#002823] text-white flex items-baseline justify-between gap-3">
+            <h3 className="font-editorial text-xl sm:text-2xl font-medium text-white leading-snug">
+              {category.shortLabel}
+            </h3>
+            <span className="text-[11px] uppercase tracking-[0.16em] text-[#e6c770] font-semibold tabular-nums shrink-0">
+              {category.subgroups.reduce((acc, g) => acc + g.items.length, 0)} services
+            </span>
+          </div>
+        )}
+
+        <div className="divide-y divide-outline-variant/40">
+          {category.subgroups.map((subgroup) => {
+            const rawItems = subgroup.isWaxingGroup
+              ? subgroup.items.filter((item) => item.waxingVariant === waxingVariant)
+              : subgroup.items;
+
+            const itemsToShow = rawItems
+              .map((i) => enrichedById.get(i.id))
+              .filter((x): x is EnrichedMenuServiceItem => x !== undefined);
+
+            return (
+              <div key={subgroup.id}>
+                {(showSubgroupTitle || subgroup.isWaxingGroup) && (
+                  <div className="px-4 sm:px-6 py-3 porcelain-canvas border-b border-outline-variant/35 flex flex-wrap items-center justify-between gap-2.5">
+                    <h4 className="text-xs sm:text-[13px] uppercase tracking-[0.16em] font-semibold text-[#003b35]">
+                      {subgroup.title}
+                    </h4>
+
+                    {subgroup.isWaxingGroup && (
+                      <div
+                        className="inline-flex p-0.5 bg-white border border-outline-variant/65"
+                        role="tablist"
+                        aria-label="Waxing type"
+                      >
+                        {WAXING_TABS.map((tab) => {
+                          const active = waxingVariant === tab.id;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={active}
+                              onClick={() => setWaxingVariant(tab.id)}
+                              className={`relative min-h-[34px] px-3 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                                active ? 'text-white' : 'text-on-surface-variant hover:text-[#003b35]'
+                              }`}
+                            >
+                              {active && (
+                                <motion.span
+                                  layoutId={`wax-tab-${category.id}`}
+                                  transition={LUXURY_SPRING}
+                                  className="absolute inset-0 bg-[#003b35]"
+                                />
+                              )}
+                              <span className="relative z-10">{tab.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="divide-y divide-outline-variant/25 bg-white">
+                  {itemsToShow.map((item) => {
+                    const row = renderServiceRow(item, runningIdx);
+                    runningIdx += 1;
+                    return row;
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     );
   };
 
-  const renderWaxingTabs = () => (
-    <div
-      className="inline-flex flex-wrap p-1 bg-white border border-outline-variant/65 self-start"
-      role="tablist"
-      aria-label="Waxing formula options"
-    >
-      {WAXING_TABS.map((tab) => {
-        const active = waxingVariant === tab.id;
-        return (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => setWaxingVariant(tab.id)}
-            className={`relative min-h-[36px] px-3.5 sm:px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors whitespace-nowrap cursor-pointer ${
-              active
-                ? 'bg-[#003b35] text-[#f8f5ec]'
-                : 'text-on-surface-variant hover:text-primary'
-            }`}
-          >
-            <span>{tab.label}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-
   return (
-    <div className="flex flex-col gap-6 sm:gap-8">
-      {/* =====================================================================
-       * TOP SMART DISCOVERY BAR + INSTANT 115-SERVICE SEARCH
-       * ===================================================================== */}
-      <div className="bg-white border border-outline-variant/50 shadow-[0_16px_44px_-28px_rgba(0,40,35,0.14)] p-4 sm:p-6 space-y-4 sm:space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
-          {/* Live Search Input */}
-          <div className="relative flex-1 max-w-xl">
-            <Search
-              className="w-4 h-4 text-on-surface-variant absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search all 115 services (Eyebrow, Waxing, Clean-Up, Keratin...)"
-              aria-label="Search salon services"
-              className="w-full min-h-[46px] pl-11 pr-10 py-2.5 porcelain-canvas border border-outline-variant/70 text-sm text-on-surface placeholder:text-on-surface-variant/65 focus:outline-none focus:border-primary transition-colors"
-            />
-            {isSearching && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear service search"
-                className="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-on-surface absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-
-          <p className="text-xs sm:text-sm text-on-surface-variant tabular-nums">
-            <span className="font-semibold text-on-surface">{ALL_MENU_SERVICES.length} Services</span>
-            <span aria-hidden="true"> · </span>
-            <span>Starting ₹30</span>
-            <span aria-hidden="true"> · </span>
-            <span>Tap + Add for your Booking Bag</span>
-          </p>
-        </div>
-
-        {/* Discovery View Mode Tabs */}
-        {!isSearching && (
-          <div
-            className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar pt-3 border-t border-outline-variant/40"
-            role="tablist"
-            aria-label="Salon menu discovery modes"
+    <div className="flex flex-col gap-4 sm:gap-6">
+      {/* Compact Single Search Input */}
+      <div className="relative max-w-xl w-full">
+        <Search
+          className="w-4 h-4 text-on-surface-variant absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+          aria-hidden="true"
+        />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search services (Eyebrow, Facial, Waxing, Keratin...)"
+          aria-label="Search salon services"
+          className="w-full min-h-[46px] pl-11 pr-10 py-2.5 bg-white border border-outline-variant/65 text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-[#003b35] transition-colors"
+        />
+        {isSearching && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            aria-label="Clear search"
+            className="w-10 h-10 flex items-center justify-center text-on-surface-variant hover:text-on-surface absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
           >
-            {DISCOVERY_TABS.map((tab) => {
-              const Icon = tab.icon;
-              const active = viewMode === tab.id;
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
+      {/* Scroll Anchor */}
+      <div ref={listTopRef} className="scroll-mt-20" />
+
+      {/* Mobile & Tablet: ONE Single Sticky Service-Type Bar (No Duplicate Sliders) */}
+      {!isSearching && (
+        <div
+          className={`lg:hidden sticky z-30 -mx-4 sm:-mx-8 px-4 sm:px-8 py-2.5 bg-[#FAF7F4]/95 backdrop-blur-md border-y border-outline-variant/45 transition-[top] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            chromeVisible ? 'top-16 md:top-20' : 'top-0'
+          }`}
+        >
+          <div
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+            role="tablist"
+            aria-label="Service categories"
+          >
+            {BOOKLET_CHAPTERS.map((chapter) => {
+              const active = activeTab === chapter.id;
+              const selectedInCat = chapter.subgroups.reduce(
+                (sum, g) => sum + g.items.filter((i) => selectedIds.includes(i.id)).length,
+                0
+              );
               return (
                 <button
-                  key={tab.id}
+                  key={chapter.id}
+                  ref={(el) => {
+                    tabButtonRefs.current[chapter.id] = el;
+                  }}
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setViewMode(tab.id)}
-                  className={`relative min-h-[42px] px-3.5 sm:px-4 py-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.11em] transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 cursor-pointer border ${
+                  onClick={() => handleSelectTab(chapter.id)}
+                  className={`relative min-h-[40px] px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors border ${
                     active
-                      ? 'text-[#f8f5ec] border-[#003b35]'
-                      : 'text-on-surface-variant hover:text-primary porcelain-canvas border-outline-variant/50'
+                      ? 'text-white border-[#002823]'
+                      : 'bg-white text-on-surface-variant border-outline-variant/55'
                   }`}
                 >
                   {active && (
                     <motion.span
-                      layoutId="be-blush-discovery-tab"
+                      layoutId="mobile-clean-category-tab"
                       transition={LUXURY_SPRING}
-                      className="absolute inset-0 bg-[#003b35]"
+                      className="absolute inset-0 bg-[#002823]"
                     />
                   )}
-                  <Icon
-                    className={`w-3.5 h-3.5 relative z-10 ${
-                      active ? 'text-[#d6ad45]' : 'text-tertiary'
-                    }`}
-                  />
-                  <span className="relative z-10">{tab.label}</span>
+                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                    <span>{SHORT_TAB_LABEL[chapter.id]}</span>
+                    {selectedInCat > 0 && (
+                      <span className="text-[11px] font-bold text-[#e6c770] tabular-nums">
+                        {selectedInCat}
+                      </span>
+                    )}
+                  </span>
                 </button>
               );
             })}
+
+            <button
+              ref={(el) => {
+                tabButtonRefs.current.all = el;
+              }}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'all'}
+              onClick={() => handleSelectTab('all')}
+              className={`relative min-h-[40px] px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors border ${
+                activeTab === 'all'
+                  ? 'text-white border-[#002823]'
+                  : 'bg-white text-on-surface-variant border-outline-variant/55'
+              }`}
+            >
+              {activeTab === 'all' && (
+                <motion.span
+                  layoutId="mobile-clean-category-tab"
+                  transition={LUXURY_SPRING}
+                  className="absolute inset-0 bg-[#002823]"
+                />
+              )}
+              <span className="relative z-10 tabular-nums">All ({ALL_MENU_SERVICES.length})</span>
+            </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* Scroll Anchor Target for Seamless Chapter Switching */}
-      <div ref={bookletTopRef} className="scroll-mt-24" />
-
-      {/* =====================================================================
-       * MAIN MENU EXPERIENCE: SEARCH / FULL 115 MENU / SMART DISCOVERY / BOOKLET
-       * ===================================================================== */}
+      {/* MAIN CONTENT: SEARCH OR CLEAN 2-COLUMN DESKTOP / SINGLE-FLOW MOBILE MENU */}
       {isSearching ? (
         <motion.div
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.24, ease: LUXURY_EASE }}
-          className="bg-white border border-outline-variant/50 overflow-hidden shadow-xs"
+          transition={{ duration: 0.2, ease: LUXURY_EASE }}
+          className="bg-white border border-outline-variant/50 overflow-hidden"
         >
-          <div className="px-5 sm:px-7 py-5 porcelain-canvas border-b border-outline-variant/45 flex items-center justify-between gap-3">
-            <div>
-              <h3 className="font-editorial text-2xl font-semibold text-on-surface">
-                Search Results for &ldquo;{searchQuery.trim()}&rdquo;
-              </h3>
-              <p className="text-xs text-on-surface-variant mt-0.5 tabular-nums">
-                {searchResults.length}{' '}
-                {searchResults.length === 1 ? 'service' : 'services'} found across all 8 chapters
-              </p>
-            </div>
+          <div className="px-4 sm:px-6 py-3.5 porcelain-canvas border-b border-outline-variant/40 flex items-center justify-between gap-3">
+            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#003b35] tabular-nums">
+              {searchResults.length} matching {searchResults.length === 1 ? 'service' : 'services'}
+            </span>
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="text-xs font-semibold uppercase tracking-[0.14em] text-primary hover:text-tertiary whitespace-nowrap cursor-pointer"
+              className="text-xs font-semibold text-on-surface-variant hover:text-[#003b35] cursor-pointer"
             >
-              Reset Search
+              Clear
             </button>
           </div>
 
           {searchResults.length === 0 ? (
-            <div className="p-12 text-center">
-              <p className="font-editorial text-2xl font-medium text-on-surface mb-1">
-                No matching service found
+            <div className="p-10 text-center">
+              <p className="font-editorial text-xl text-on-surface mb-1">No matching service</p>
+              <p className="text-xs text-on-surface-variant">
+                Try Eyebrow, Facial, Waxing, Keratin, or Pedicure.
               </p>
-              <p className="text-sm text-on-surface-variant mb-6">
-                Try searching for &ldquo;Eyebrow&rdquo;, &ldquo;De-Tan&rdquo;, &ldquo;Facial&rdquo;,
-                &ldquo;Keratin&rdquo;, &ldquo;Waxing&rdquo;, or &ldquo;Manicure&rdquo;.
-              </p>
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="editorial-btn-solid min-h-[44px] px-7 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] cursor-pointer"
-              >
-                Return to Menu
-              </button>
             </div>
           ) : (
-            <div className="divide-y divide-outline-variant/35">
-              {searchResults.map((item) =>
-                renderLedgerRow(item, `${item.categoryLabel} · ${item.subgroupTitle}`)
+            <div className="divide-y divide-outline-variant/25">
+              {searchResults.map((item, idx) =>
+                renderServiceRow(item, idx, item.categoryLabel)
               )}
             </div>
           )}
         </motion.div>
-      ) : viewMode === 'all' ? (
-        /* COMPLETE UNINTERRUPTED FULL MENU (ALL 8 CHAPTERS · ALL 115 SERVICES) */
-        <div className="flex flex-col gap-7">
-          {/* Sticky Quick-Jump Chapter Bar (Mobile & Desktop) */}
-          <div
-            className={`sticky z-30 -mx-5 sm:-mx-8 lg:mx-0 px-5 sm:px-8 lg:px-4 py-3 bg-[#FAF7F4]/95 backdrop-blur-md border-y lg:border border-outline-variant/50 shadow-xs transition-[top] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              chromeVisible ? 'top-16 md:top-20' : 'top-0'
-            }`}
-          >
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-              {BOOKLET_CHAPTERS.map((chapter, idx) => {
-                const active = chapter.id === activeCategoryId;
-                const selectedInChapter = chapter.subgroups.reduce(
-                  (sum, g) => sum + g.items.filter((i) => selectedIds.includes(i.id)).length,
-                  0
-                );
-                return (
-                  <button
-                    key={chapter.id}
-                    ref={(el) => {
-                      mobileChipRefs.current[chapter.id] = el;
-                    }}
-                    type="button"
-                    onClick={() => scrollToFullMenuChapter(chapter.id)}
-                    className={`min-h-[40px] px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#003b35] text-[#e6c770] border-[#003b35]'
-                        : 'bg-white text-on-surface-variant hover:text-primary border-outline-variant/55'
-                    }`}
-                  >
-                    <span className="font-editorial italic text-sm tabular-nums">0{idx + 1}</span>
-                    <span>{chapter.shortLabel}</span>
-                    {selectedInChapter > 0 && (
-                      <span className="text-[11px] font-bold text-[#d6ad45] tabular-nums">
-                        ({selectedInChapter})
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* All 8 Chapters Rendered Cleanly in One Continuous Scrollable Menu */}
-          <div className="space-y-10">
-            {BOOKLET_CHAPTERS.map((chapter, chapterIdx) => (
-              <section
-                key={chapter.id}
-                id={`full-menu-chapter-${chapter.id}`}
-                className="bg-white border border-outline-variant/50 shadow-[0_20px_50px_-32px_rgba(0,40,35,0.16)] overflow-hidden scroll-mt-36"
-              >
-                <div className="p-5 sm:p-8 porcelain-canvas border-b border-outline-variant/45 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="max-w-2xl">
-                    <p className="text-[11px] uppercase tracking-[0.2em] text-tertiary font-semibold mb-1.5 tabular-nums">
-                      Chapter 0{chapterIdx + 1} of 0{BOOKLET_CHAPTERS.length} · BE BLUSH Ambur
-                    </p>
-                    <h3 className="font-editorial text-2xl sm:text-3xl font-medium text-on-surface leading-tight">
-                      {chapter.title}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-on-surface-variant mt-2 leading-relaxed">
-                      {chapter.tagline}
-                    </p>
-                  </div>
-                  {chapter.image && (
-                    <div className="w-full sm:w-40 h-28 sm:h-24 overflow-hidden shrink-0 border border-outline-variant/50 bg-surface-container">
-                      <ResilientImage
-                        src={chapter.image}
-                        alt={chapter.imageAlt || chapter.title}
-                        fallbackTitle={chapter.shortLabel}
-                        className="w-full h-full object-cover object-top"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                <div className="p-4 sm:p-7 space-y-6 bg-white">
-                  {chapter.subgroups.map((subgroup) => {
-                    const rawItems = subgroup.isWaxingGroup
-                      ? subgroup.items.filter((item) => item.waxingVariant === waxingVariant)
-                      : subgroup.items;
-
-                    const itemsToShow = rawItems
-                      .map((i) => enrichedById.get(i.id))
-                      .filter((x): x is EnrichedMenuServiceItem => Boolean(x));
-
-                    return (
-                      <div
-                        key={subgroup.id}
-                        className="border border-outline-variant/45 overflow-hidden"
-                      >
-                        <div className="px-4 sm:px-6 py-4 porcelain-canvas border-b border-outline-variant/40 flex flex-col gap-3">
-                          <div className="flex flex-wrap items-baseline justify-between gap-2">
-                            <div>
-                              <h4 className="font-editorial text-xl sm:text-2xl font-semibold text-on-surface">
-                                {subgroup.title}
-                              </h4>
-                              {subgroup.subtitle && (
-                                <p className="text-xs text-on-surface-variant mt-0.5">
-                                  {subgroup.subtitle}
-                                </p>
-                              )}
-                            </div>
-                            <span className="text-xs text-on-surface-variant tabular-nums inline-flex items-center gap-1.5">
-                              <Clock className="w-3.5 h-3.5 text-tertiary" />
-                              <span>{itemsToShow.length} treatments</span>
-                            </span>
-                          </div>
-                          {subgroup.isWaxingGroup && renderWaxingTabs()}
-                        </div>
-
-                        <div className="divide-y divide-outline-variant/30 bg-white">
-                          {itemsToShow.map((item) => renderLedgerRow(item))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
-          </div>
-        </div>
-      ) : viewMode !== 'booklet' ? (
-        <SmartDiscoveryViews
-          mode={viewMode}
-          selectedIds={selectedIds}
-          onToggleItem={toggleSelect}
-          onToggleCombo={handleToggleCombo}
-        />
       ) : (
-        /* INTERACTIVE LUXURY SALON BOOKLET WITH STICKY MOBILE CHAPTER BAR & SMOOTH SCROLL */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7 items-start">
-          {/* Mobile Sticky Horizontal Chapter Selector Ribbon (Stays accessible while scrolling!) */}
-          <div
-            className={`lg:hidden sticky z-30 -mx-5 sm:-mx-8 px-5 sm:px-8 py-2.5 bg-[#FAF7F4]/95 backdrop-blur-md border-y border-outline-variant/45 shadow-xs transition-[top] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              chromeVisible ? 'top-16 md:top-20' : 'top-0'
-            }`}
-          >
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-              {BOOKLET_CHAPTERS.map((chapter, idx) => {
-                const active = chapter.id === activeChapter.id;
-                const selectedInChapter = chapter.subgroups.reduce(
-                  (sum, g) => sum + g.items.filter((i) => selectedIds.includes(i.id)).length,
-                  0
-                );
-                return (
-                  <button
-                    key={chapter.id}
-                    ref={(el) => {
-                      mobileChipRefs.current[chapter.id] = el;
-                    }}
-                    type="button"
-                    onClick={() => selectChapter(chapter.id, true)}
-                    className={`min-h-[42px] px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#003b35] text-[#e6c770] border-[#003b35]'
-                        : 'bg-white text-on-surface-variant border-outline-variant/60'
-                    }`}
-                  >
-                    <span className="font-editorial text-sm italic tabular-nums">
-                      0{idx + 1}
-                    </span>
-                    <span>{chapter.shortLabel}</span>
-                    {selectedInChapter > 0 && (
-                      <span className="text-[11px] font-bold text-[#d6ad45] tabular-nums">
-                        ({selectedInChapter})
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Desktop Luxury Emerald Booklet Spine Index (Now truly sticky with overflow-x: clip) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          {/* Desktop Clean Sticky Category Rail */}
           <aside
-            aria-label="Salon booklet chapters"
-            className={`hidden lg:flex lg:col-span-4 flex-col bg-[#002823] text-[#f8f5ec] border border-[#d6ad45]/30 overflow-hidden shadow-[0_24px_56px_-28px_rgba(0,22,18,0.55)] sticky transition-[top] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            aria-label="Salon service categories"
+            className={`hidden lg:block lg:col-span-3 bg-[#002823] text-[#f8f5ec] border border-[#d6ad45]/30 overflow-hidden sticky transition-[top] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               chromeVisible ? 'top-24' : 'top-4'
             }`}
           >
-            <div className="px-6 py-7 border-b border-[#d6ad45]/20 bg-[#001f1b]/80">
-              <p className="text-[11px] uppercase tracking-[0.22em] text-[#e6c770] font-semibold mb-1.5">
-                BE BLUSH Menu Folio
-              </p>
-              <h3 className="font-editorial text-3xl font-medium text-white">
-                8 Curated Chapters
-              </h3>
-              <p className="text-xs text-[#b7c7b5] mt-1.5 leading-relaxed">
-                Select any chapter to view services or switch to Full Menu (115) above to scroll
-                everything continuously.
-              </p>
-            </div>
-
-            <nav className="p-2.5 divide-y divide-white/8">
-              {BOOKLET_CHAPTERS.map((chapter, idx) => {
-                const active = chapter.id === activeChapter.id;
-                const allChapterItems = chapter.subgroups.flatMap((g) => g.items);
-                const minPrice = Math.min(...allChapterItems.map((i) => i.price));
-                const selectedInChapter = allChapterItems.filter((i) =>
-                  selectedIds.includes(i.id)
-                ).length;
-
+            <nav className="p-2 divide-y divide-white/8">
+              {BOOKLET_CHAPTERS.map((chapter) => {
+                const active = activeTab === chapter.id;
+                const count = chapter.subgroups.reduce((sum, g) => sum + g.items.length, 0);
+                const selectedInCat = chapter.subgroups.reduce(
+                  (sum, g) => sum + g.items.filter((i) => selectedIds.includes(i.id)).length,
+                  0
+                );
                 return (
                   <button
                     key={chapter.id}
                     type="button"
-                    onClick={() => selectChapter(chapter.id, true)}
-                    className="relative w-full text-left px-4 py-3.5 transition-colors flex items-center justify-between gap-3 cursor-pointer hover:bg-white/[0.04]"
+                    onClick={() => handleSelectTab(chapter.id)}
+                    className="relative w-full text-left px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer transition-colors hover:bg-white/[0.04]"
                   >
                     {active && (
                       <motion.span
-                        layoutId="booklet-active-chapter"
+                        layoutId="desktop-clean-category-tab"
                         transition={LUXURY_SPRING}
                         className="absolute inset-0 bg-[#003b35] border border-[#d6ad45]/50"
                       />
                     )}
-                    <div className="relative z-10 flex items-start gap-3 min-w-0">
-                      <span
-                        className={`font-editorial italic text-xl font-medium tabular-nums leading-none mt-0.5 ${
-                          active ? 'text-[#e6c770]' : 'text-[#b7c7b5]/75'
-                        }`}
-                      >
-                        0{idx + 1}
-                      </span>
-                      <div className="min-w-0">
-                        <p
-                          className={`text-sm font-semibold truncate ${
-                            active ? 'text-[#e6c770]' : 'text-[#f8f5ec]'
-                          }`}
-                        >
-                          {chapter.shortLabel}
-                        </p>
-                        <p className="text-[11px] text-[#b7c7b5] tabular-nums mt-0.5">
-                          From {formatInr(minPrice)} · {allChapterItems.length} items
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="relative z-10 shrink-0 flex items-center gap-2">
-                      {selectedInChapter > 0 && (
-                        <span className="min-w-[22px] h-5 px-1.5 bg-[#d6ad45] text-[#002823] text-[11px] font-bold flex items-center justify-center tabular-nums">
-                          {selectedInChapter}
+                    <span
+                      className={`relative z-10 text-sm font-medium truncate ${
+                        active ? 'text-[#e6c770] font-semibold' : 'text-[#f8f5ec]'
+                      }`}
+                    >
+                      {chapter.shortLabel}
+                    </span>
+                    <span className="relative z-10 text-xs tabular-nums shrink-0 flex items-center gap-2">
+                      {selectedInCat > 0 && (
+                        <span className="min-w-[20px] h-5 px-1.5 bg-[#d6ad45] text-[#002823] text-[11px] font-bold inline-flex items-center justify-center">
+                          {selectedInCat}
                         </span>
                       )}
-                      <ChevronRight
-                        className={`w-4 h-4 transition-transform ${
-                          active ? 'text-[#d6ad45] translate-x-0.5' : 'text-[#b7c7b5]/50'
-                        }`}
-                      />
-                    </div>
+                      <span className="text-[#b7c7b5]">{count}</span>
+                    </span>
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                onClick={() => handleSelectTab('all')}
+                className="relative w-full text-left px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer transition-colors hover:bg-white/[0.04]"
+              >
+                {activeTab === 'all' && (
+                  <motion.span
+                    layoutId="desktop-clean-category-tab"
+                    transition={LUXURY_SPRING}
+                    className="absolute inset-0 bg-[#003b35] border border-[#d6ad45]/50"
+                  />
+                )}
+                <span
+                  className={`relative z-10 text-sm font-medium ${
+                    activeTab === 'all' ? 'text-[#e6c770] font-semibold' : 'text-[#f8f5ec]'
+                  }`}
+                >
+                  All Services
+                </span>
+                <span className="relative z-10 text-xs text-[#b7c7b5] tabular-nums">
+                  {ALL_MENU_SERVICES.length}
+                </span>
+              </button>
             </nav>
           </aside>
 
-          {/* Right Tactile Dotted-Leader Booklet Spread (Smooth, Zero Mobile 3D Scroll Lock) */}
-          <div className="lg:col-span-8">
-            <AnimatePresence mode="wait" custom={flipDirection}>
-              <motion.div
-                key={activeChapter.id}
-                custom={flipDirection}
-                initial={{
-                  opacity: 0,
-                  x: flipDirection > 0 ? 18 : -18,
-                }}
-                animate={{
-                  opacity: 1,
-                  x: 0,
-                }}
-                exit={{
-                  opacity: 0,
-                  x: flipDirection > 0 ? -14 : 14,
-                }}
-                transition={{ duration: 0.26, ease: LUXURY_EASE }}
-                className="bg-white border border-outline-variant/50 shadow-[0_24px_60px_-30px_rgba(0,40,35,0.16)] overflow-hidden"
-              >
-                {/* Spread Editorial Header */}
-                <div className="p-5 sm:p-8 porcelain-canvas border-b border-outline-variant/45 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-                  <div className="max-w-xl">
-                    <p className="text-[11px] uppercase tracking-[0.2em] text-tertiary font-semibold mb-2 tabular-nums">
-                      Chapter 0{activeChapterIndex + 1} of 0{BOOKLET_CHAPTERS.length} · BE BLUSH
-                      Ambur
-                    </p>
-                    <h3 className="font-editorial text-2xl sm:text-[2.15rem] font-medium text-on-surface text-balance leading-[1.12]">
-                      {activeChapter.title}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-on-surface-variant mt-2.5 leading-relaxed">
-                      {activeChapter.tagline}
-                    </p>
-                  </div>
-
-                  {activeChapter.image ? (
-                    <div className="w-full sm:w-44 h-32 sm:h-28 overflow-hidden shrink-0 border border-outline-variant/50 bg-surface-container">
-                      <ResilientImage
-                        src={activeChapter.image}
-                        alt={activeChapter.imageAlt || activeChapter.title}
-                        fallbackTitle={activeChapter.shortLabel}
-                        className="w-full h-full object-cover object-top"
-                      />
-                    </div>
-                  ) : (
-                    <div className="hidden sm:flex w-32 h-24 bg-[#002823] border border-[#d6ad45]/40 flex-col items-center justify-center shrink-0 text-center px-3">
-                      <span className="font-editorial italic text-3xl font-medium text-[#e6c770] leading-none">
-                        0{activeChapterIndex + 1}
-                      </span>
-                      <span className="text-[10px] uppercase tracking-[0.18em] text-[#b7c7b5] mt-1">
-                        {activeChapter.shortLabel}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Chapter Subgroups Dotted-Leader Ledgers */}
-                <div className="p-3.5 sm:p-8 space-y-6 sm:space-y-8 bg-white">
-                  {activeChapter.subgroups.map((subgroup) => {
-                    const rawItems = subgroup.isWaxingGroup
-                      ? subgroup.items.filter((item) => item.waxingVariant === waxingVariant)
-                      : subgroup.items;
-
-                    const itemsToShow = rawItems
-                      .map((i) => enrichedById.get(i.id))
-                      .filter((x): x is EnrichedMenuServiceItem => Boolean(x));
-
-                    return (
-                      <div
-                        key={subgroup.id}
-                        className="border border-outline-variant/45 overflow-hidden"
-                      >
-                        <div className="px-4 sm:px-6 py-4 porcelain-canvas border-b border-outline-variant/40 flex flex-col gap-3">
-                          <div className="flex flex-wrap items-baseline justify-between gap-2">
-                            <div>
-                              <h4 className="font-editorial text-xl sm:text-2xl font-semibold text-on-surface">
-                                {subgroup.title}
-                              </h4>
-                              {subgroup.subtitle && (
-                                <p className="text-xs text-on-surface-variant mt-0.5">
-                                  {subgroup.subtitle}
-                                </p>
-                              )}
-                            </div>
-                            <span className="text-xs text-on-surface-variant tabular-nums inline-flex items-center gap-1.5">
-                              <Clock className="w-3.5 h-3.5 text-tertiary" />
-                              <span>{itemsToShow.length} treatments</span>
-                            </span>
-                          </div>
-
-                          {/* Preserved Hot / Flavour / Roll-On Waxing Variant Switcher */}
-                          {subgroup.isWaxingGroup && renderWaxingTabs()}
-                        </div>
-
-                        <div className="divide-y divide-outline-variant/30 bg-white">
-                          {itemsToShow.map((item) => renderLedgerRow(item))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Booklet Pager Footer — Auto-scrolls smoothly back to top of next chapter */}
-                <div className="px-4 sm:px-8 py-5 porcelain-canvas border-t border-outline-variant/45 flex items-center justify-between gap-2.5">
-                  {prevChapter ? (
-                    <button
-                      type="button"
-                      onClick={() => selectChapter(prevChapter.id, true)}
-                      className="editorial-btn-outline min-h-[44px] px-3.5 sm:px-5 py-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <ChevronLeft className="w-4 h-4 shrink-0" />
-                      <span className="truncate max-w-[110px] sm:max-w-none">
-                        {prevChapter.shortLabel}
-                      </span>
-                    </button>
-                  ) : (
-                    <span className="text-[11px] uppercase tracking-[0.16em] text-on-surface-variant">
-                      Chapter 01
-                    </span>
-                  )}
-
-                  <span className="text-xs font-medium text-tertiary tabular-nums hidden sm:inline">
-                    Page 0{activeChapterIndex + 1} / 0{BOOKLET_CHAPTERS.length}
-                  </span>
-
-                  {nextChapter ? (
-                    <button
-                      type="button"
-                      onClick={() => selectChapter(nextChapter.id, true)}
-                      className="editorial-btn-solid min-h-[44px] px-3.5 sm:px-5 py-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <span className="truncate max-w-[125px] sm:max-w-none">
-                        Next: {nextChapter.shortLabel}
-                      </span>
-                      <ChevronRight className="w-4 h-4 shrink-0" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => selectChapter(BOOKLET_CHAPTERS[0].id, true)}
-                      className="editorial-btn-outline min-h-[44px] px-4 sm:px-5 py-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <span>Back to Chapter 01</span>
-                    </button>
-                  )}
-                </div>
-              </motion.div>
+          {/* Animated Service & Price Showcase */}
+          <div className="lg:col-span-9">
+            <AnimatePresence mode="wait" custom={direction}>
+              {activeTab === 'all' ? (
+                <motion.div
+                  key="all-services"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.24, ease: LUXURY_EASE }}
+                  className="space-y-6"
+                >
+                  {BOOKLET_CHAPTERS.map((chapter) => renderCategoryContent(chapter, true))}
+                </motion.div>
+              ) : activeCategory ? (
+                <motion.div
+                  key={activeCategory.id}
+                  custom={direction}
+                  initial={{ opacity: 0, x: direction > 0 ? 18 : -18 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: direction > 0 ? -14 : 14 }}
+                  transition={{ duration: 0.26, ease: LUXURY_EASE }}
+                >
+                  {renderCategoryContent(activeCategory, true)}
+                </motion.div>
+              ) : null}
             </AnimatePresence>
           </div>
         </div>
       )}
 
-      {/* Animated Floating Booking Bag Dock & Slide-Up Review Sheet */}
+      {/* Floating Booking Bag Dock (Only appears when user adds 1+ services) */}
       <BookingBagSheet
         selectedItems={selectedItems}
         quickAddOns={quickAddOns}

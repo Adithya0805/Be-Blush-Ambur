@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, Check, GraduationCap, MessageCircle, PhoneCall } from 'lucide-react';
+import { ArrowRight, Check, MessageCircle, PhoneCall } from 'lucide-react';
 import { ACADEMY_COURSES } from '../../data/blushData';
 import type { PortalLanguage } from '../../onboarding/types';
 import { SITE_COPY } from '../../data/siteI18n';
@@ -20,13 +20,12 @@ import {
 interface AcademyPageProps {
   lang: PortalLanguage;
   onBackHome: () => void;
-  onOpenBooking: (preselectedService?: string) => void;
+  onOpenBooking?: (preselectedService?: string) => void;
 }
 
 export const AcademyPage: React.FC<AcademyPageProps> = ({
   lang,
   onBackHome,
-  onOpenBooking,
 }) => {
   const copy = SITE_COPY[lang];
 
@@ -42,25 +41,24 @@ export const AcademyPage: React.FC<AcademyPageProps> = ({
         onBackHome={onBackHome}
         action={
           <div className="flex flex-wrap items-center gap-3">
-            <motion.button
-              type="button"
+            <motion.a
+              href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH%20Ambur!%20I%20would%20like%20to%20enquire%20about%20Beauty%20Academy%20courses%2C%20fees%2C%20and%20upcoming%20batch%20dates."
+              target="_blank"
+              rel="noreferrer"
               whileHover={{ y: -2 }}
               whileTap={{ scale: 0.98 }}
               transition={{ duration: 0.18, ease: LUXURY_EASE }}
-              onClick={() => onOpenBooking('master-bridal')}
               className="editorial-btn-outline-light min-h-[48px] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
-              <GraduationCap className="w-4 h-4" />
-              <span>{copy.academy.enrolCta}</span>
-            </motion.button>
+              <MessageCircle className="w-4 h-4 text-[#d6ad45]" />
+              <span>{lang === 'ta' ? 'வாட்ஸ்அப் அகாடமி விசாரணை' : 'Enquire on WhatsApp'}</span>
+            </motion.a>
             <a
-              href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH,%20please%20share%20Beauty%20Academy%20course%20fees%20and%20upcoming%20batch%20dates."
-              target="_blank"
-              rel="noreferrer"
+              href="tel:+918825438080"
               className="min-h-[48px] px-6 py-3 border border-white/35 hover:border-[#d6ad45] text-[#f8f5ec] hover:text-[#d6ad45] text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-2 transition-colors whitespace-nowrap"
             >
-              <MessageCircle className="w-4 h-4 text-[#d6ad45]" />
-              <span>{lang === 'ta' ? 'வாட்ஸ்அப் சேர்க்கை' : 'WhatsApp Admissions'}</span>
+              <PhoneCall className="w-4 h-4 text-[#d6ad45]" />
+              <span>{lang === 'ta' ? 'அழைக்கவும்' : 'Call Admissions'}</span>
             </a>
           </div>
         }
@@ -190,25 +188,25 @@ export const AcademyPage: React.FC<AcademyPageProps> = ({
                   </div>
 
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-5 border-t border-outline-variant/50">
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.98 }}
-                      onClick={() => onOpenBooking(course.inquiryValue)}
-                      className="editorial-btn-solid flex-1 min-h-[46px] py-2.5 px-4 text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-                    >
-                      <span>{copy.academy.enrolCta}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </motion.button>
-                    <a
+                    <motion.a
                       href={`https://wa.me/918825438080?text=${encodeURIComponent(
-                        course.whatsappText
+                        `${course.whatsappText} Please share fees, syllabus & next batch dates.`
                       )}`}
                       target="_blank"
                       rel="noreferrer"
+                      whileTap={{ scale: 0.98 }}
+                      className="editorial-btn-solid flex-1 min-h-[46px] py-2.5 px-4 text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5 text-[#e6c770]" />
+                      <span>{lang === 'ta' ? 'வாட்ஸ்அப்பில் விசாரிக்க' : 'WhatsApp Enquiry'}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </motion.a>
+                    <a
+                      href="tel:+918825438080"
                       className="editorial-btn-outline min-h-[46px] py-2.5 px-4 text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                     >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      <span>{copy.nav.whatsapp}</span>
+                      <PhoneCall className="w-3.5 h-3.5" />
+                      <span>{lang === 'ta' ? 'அழைக்க' : 'Call'}</span>
                     </a>
                   </div>
                 </motion.article>

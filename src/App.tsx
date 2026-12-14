@@ -93,7 +93,7 @@ export function App() {
     }
   });
   const [selectedLook, setSelectedLook] = useState<GalleryLook | null>(null);
-  const [bookingServiceId, setBookingServiceId] = useState<string>('hd-bridal');
+  const [bookingServiceId, setBookingServiceId] = useState<string>('');
   const [bookingNotes, setBookingNotes] = useState<string>('');
   const [bookingBagSelection, setBookingBagSelection] = useState<SelectedMenuPayload | null>(null);
 
@@ -203,9 +203,7 @@ export function App() {
   };
 
   const handleOpenLiveBooking = (preselectedService?: string) => {
-    if (preselectedService) {
-      setBookingServiceId(preselectedService);
-    }
+    setBookingServiceId(preselectedService ?? '');
     setBookingNotes('');
     setBookingBagSelection(null);
     handleNavigate('slots');
@@ -347,6 +345,7 @@ export function App() {
                     onClearBagSelection={() => setBookingBagSelection(null)}
                     onBackHome={() => handleNavigate('home')}
                     onOpenAdmin={() => handleNavigate('admin')}
+                    onOpenServices={() => handleNavigate('services')}
                   />
                 )}
                 {currentRoute === 'admin' && <AdminDashboard />}

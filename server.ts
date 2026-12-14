@@ -117,6 +117,8 @@ function getWhatsAppConfig() {
   );
   const languageCode = sanitizeText(process.env.WHATSAPP_TEMPLATE_LANGUAGE || 'en', 12) || 'en';
 
+  const studioPhone = sanitizePhone(process.env.WHATSAPP_STUDIO_PHONE || '918825438080') || '918825438080';
+
   const configured = Boolean(
     accessToken &&
       phoneNumberId &&
@@ -131,7 +133,23 @@ function getWhatsAppConfig() {
     confirmationTemplate,
     reminderTemplate,
     languageCode,
+    studioPhone,
   };
+}
+
+// Lightweight per-IP rate limiter for public booking WhatsApp dispatch (12 req / 10 min)
+const publicBookingRateMap = new Map<string, { count: number; resetAt: number }>();
+
+function isPublicBookingRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const entry = publicBookingRateMap.get(ip);
+  if (!entry || now > entry.resetAt) {
+    publicBookingRateMap.set(ip, { count: 1, resetAt: now + 10 * 60 * 1000 });
+    return false;
+  }
+  if (entry.count >= 12) return true;
+  entry.count += 1;
+  return false;
 }
 
 function buildFallbackMessage(params: {
@@ -164,6 +182,168 @@ function buildFallbackMessage(params: {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '64kb' }));
+
+  // Public WhatsApp channel mode check (exposes no secrets)
+  app.get('/api/whatsapp/public-mode', (_req: Request, res: Response) => {
+    const cfg = getWhatsAppConfig();
+    res.json({
+      ok: true,
+      mode: cfg.configured ? 'cloud_api' : 'direct_whatsapp',
+    });
+  });
+
+  // Public Booking Notification: Direct WhatsApp link today, seamless Meta Cloud API upgrade once secrets are set
+  app.post('/api/whatsapp/booking-notify', async (req: Request, res: Response) => {
+    const clientIp = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown')
+      .split(',')[0]
+      .trim();
+    if (isPublicBookingRateLimited(clientIp)) {
+      res.status(429).json({
+        ok: false,
+        mode: 'direct_whatsapp',
+        deliveredVia: 'direct_link',
+        error: 'Too many booking notification requests. Please try again in a few minutes.',
+      });
+      return;
+    }
+
+    const body = req.body as Record<string, unknown>;
+    const rawEventType = String(body.eventType || 'booking');
+    const eventType: 'booking' | 'reschedule' | 'waitlist' =
+      rawEventType === 'reschedule' || rawEventType === 'waitlist' ? rawEventType : 'booking';
+    const referenceCode = sanitizeText(body.referenceCode, 32);
+    const customerName = sanitizeText(body.customerName, 80);
+    const customerPhone = sanitizePhone(body.customerPhone);
+    const serviceName = sanitizeText(body.serviceName, 100);
+    const priceLabel = sanitizeText(body.priceLabel, 40);
+    const chairLabel = sanitizeText(body.chairLabel, 40);
+    const slotDisplay = sanitizeText(body.slotDisplay, 110);
+    const notes = sanitizeText(body.notes, 280);
+
+    if (
+      (eventType !== 'waitlist' && !/^BB-[A-Z0-9-]{4,28}$/.test(referenceCode)) ||
+      !customerName ||
+      !customerPhone ||
+      !serviceName ||
+      !slotDisplay
+    ) {
+      res.status(400).json({ ok: false, error: 'Missing or invalid booking notification details.' });
+      return;
+    }
+
+    const cfg = getWhatsAppConfig();
+    const messageText =
+      eventType === 'waitlist'
+        ? `Hello BE BLUSH Ambur, please add me to the Priority Waitlist!\n\n` +
+          `Guest: ${customerName}\n` +
+          `Phone: +${customerPhone}\n` +
+          `${chairLabel ? `Chair: ${chairLabel}\n` : ''}` +
+          `Service: ${serviceName}${priceLabel ? ` (${priceLabel})` : ''}\n` +
+          `Preferred Date & Window: ${slotDisplay}` +
+          `${notes ? `\nNotes: ${notes}` : ''}\n\n` +
+          `Please message me if a slot opens up.`
+        : eventType === 'reschedule'
+        ? `Hello BE BLUSH Ambur, I just rescheduled my appointment online!\n\n` +
+          `Booking Ref: ${referenceCode}\n` +
+          `Guest: ${customerName}\n` +
+          `Phone: +${customerPhone}\n` +
+          `${chairLabel ? `Chair: ${chairLabel}\n` : ''}` +
+          `Service: ${serviceName}${priceLabel ? ` (${priceLabel})` : ''}\n` +
+          `New Window: ${slotDisplay}\n` +
+          `Payment: No Advance Fee · Pay at Studio` +
+          `${notes ? `\nNotes: ${notes}` : ''}\n\n` +
+          `Please note my updated timing.`
+        : `Hello BE BLUSH Ambur, I just reserved a live appointment slot!\n\n` +
+          `Booking Ref: ${referenceCode}\n` +
+          `Guest: ${customerName}\n` +
+          `Phone: +${customerPhone}\n` +
+          `${chairLabel ? `Chair: ${chairLabel}\n` : ''}` +
+          `Service: ${serviceName}${priceLabel ? ` (${priceLabel})` : ''}\n` +
+          `Reserved Window: ${slotDisplay}\n` +
+          `Payment: No Advance Fee · Pay at Studio` +
+          `${notes ? `\nNotes: ${notes}` : ''}\n\n` +
+          `Please confirm my appointment.`;
+    const whatsappUrl = `https://wa.me/${cfg.studioPhone}?text=${encodeURIComponent(messageText)}`;
+
+    if (!cfg.configured || eventType === 'waitlist') {
+      res.json({
+        ok: true,
+        mode: cfg.configured ? 'cloud_api' : 'direct_whatsapp',
+        deliveredVia: 'direct_link',
+        whatsappUrl,
+        messageText,
+      });
+      return;
+    }
+
+    // Meta WhatsApp Cloud API is configured -> dispatch instant official template confirmation to guest
+    const metaPayload = {
+      messaging_product: 'whatsapp',
+      to: customerPhone,
+      type: 'template',
+      template: {
+        name: cfg.confirmationTemplate,
+        language: { code: cfg.languageCode },
+        components: [
+          {
+            type: 'body',
+            parameters: [
+              { type: 'text', text: customerName },
+              { type: 'text', text: serviceName },
+              { type: 'text', text: slotDisplay },
+              { type: 'text', text: referenceCode },
+            ],
+          },
+        ],
+      },
+    };
+
+    try {
+      const endpoint = `https://graph.facebook.com/${cfg.apiVersion}/${cfg.phoneNumberId}/messages`;
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${cfg.accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(metaPayload),
+      });
+      const data = (await response.json()) as {
+        messages?: Array<{ id?: string }>;
+        error?: { message?: string };
+      };
+
+      if (!response.ok) {
+        res.json({
+          ok: true,
+          mode: 'cloud_api',
+          deliveredVia: 'direct_link',
+          whatsappUrl,
+          messageText,
+          note: data.error?.message || 'Cloud API template pending; direct WhatsApp link ready.',
+        });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        mode: 'cloud_api',
+        deliveredVia: 'api',
+        messageId: data.messages?.[0]?.id || null,
+        whatsappUrl,
+        messageText,
+      });
+    } catch {
+      res.json({
+        ok: true,
+        mode: 'cloud_api',
+        deliveredVia: 'direct_link',
+        whatsappUrl,
+        messageText,
+        note: 'Direct WhatsApp link ready while Cloud API reconnects.',
+      });
+    }
+  });
 
   // Health & WhatsApp Cloud API Status (Verified Admin only)
   app.get('/api/whatsapp/status', requireVerifiedAdmin, (_req: AuthenticatedRequest, res: Response) => {
