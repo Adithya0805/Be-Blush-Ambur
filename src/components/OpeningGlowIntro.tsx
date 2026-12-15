@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { PortalLanguage } from '../onboarding/types';
-import { BrandLogo } from './BrandLogo';
+import { BeBlushOfficialLogo } from './BeBlushOfficialLogo';
 import { LUXURY_EASE } from './EditorialMotion';
 
 interface OpeningGlowIntroProps {
@@ -52,11 +52,11 @@ export const OpeningGlowIntro: React.FC<OpeningGlowIntroProps> = ({
     const partTimer = window.setTimeout(() => {
       setPhase('parting');
       document.body.style.overflow = prevOverflow;
-    }, 2150);
+    }, 2050);
 
     const finishTimer = window.setTimeout(() => {
       onFinish();
-    }, 2880);
+    }, 2780);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -99,30 +99,30 @@ export const OpeningGlowIntro: React.FC<OpeningGlowIntroProps> = ({
           aria-modal="true"
           className="fixed inset-0 z-[100] overflow-hidden select-none pointer-events-auto"
         >
-          {/* Left & Right Luxury Emerald Atelier Curtains that glide apart */}
+          {/* Left & Right Luxury Deep Forest Emerald Curtains that glide apart */}
           <motion.div
             initial={{ x: '0%' }}
             animate={{ x: isParting ? '-100%' : '0%' }}
             transition={{ duration: 0.72, ease: CURTAIN_EASE }}
-            className="absolute inset-y-0 left-0 w-1/2 bg-gradient-to-br from-[#00211d] via-[#003630] to-[#002622] border-r border-[#d6ad45]/45 will-change-transform"
+            className="absolute inset-y-0 left-0 w-1/2 bg-gradient-to-br from-[#041A11] via-[#062619] to-[#0B3524] border-r border-[#D4AF37]/45 will-change-transform"
           />
           <motion.div
             initial={{ x: '0%' }}
             animate={{ x: isParting ? '100%' : '0%' }}
             transition={{ duration: 0.72, ease: CURTAIN_EASE }}
-            className="absolute inset-y-0 right-0 w-1/2 bg-gradient-to-bl from-[#00211d] via-[#003630] to-[#002622] border-l border-[#d6ad45]/45 will-change-transform"
+            className="absolute inset-y-0 right-0 w-1/2 bg-gradient-to-bl from-[#041A11] via-[#062619] to-[#0B3524] border-l border-[#D4AF37]/45 will-change-transform"
           />
 
-          {/* Glowing Vertical Center Gold Seam before doors part */}
+          {/* Glowing Vertical Center Gold Seam before curtains part */}
           <motion.div
             aria-hidden="true"
             initial={{ scaleY: 0, opacity: 0 }}
             animate={{
-              scaleY: isParting ? 1 : 1,
-              opacity: isParting ? 0 : 0.75,
+              scaleY: 1,
+              opacity: isParting ? 0 : 0.82,
             }}
             transition={{ duration: isParting ? 0.25 : 0.7, ease: LUXURY_EASE }}
-            className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1.5px] bg-gradient-to-b from-transparent via-[#e8c76c] to-transparent pointer-events-none"
+            className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1.5px] bg-gradient-to-b from-transparent via-[#E5C158] to-transparent pointer-events-none"
           />
 
           {/* Radiant Champagne Gold Ambient Aura Bloom */}
@@ -140,19 +140,19 @@ export const OpeningGlowIntro: React.FC<OpeningGlowIntroProps> = ({
               className="w-[340px] h-[340px] sm:w-[520px] sm:h-[520px] rounded-full"
               style={{
                 background:
-                  'radial-gradient(circle, rgba(214,173,69,0.34) 0%, rgba(214,173,69,0.14) 38%, rgba(0,59,53,0) 72%)',
+                  'radial-gradient(circle, rgba(229,193,88,0.34) 0%, rgba(212,175,55,0.14) 38%, rgba(6,38,25,0) 72%)',
               }}
             />
           </motion.div>
 
-          {/* Subtle Shimmering Stardust Glints */}
+          {/* Shimmering Stardust Glints */}
           <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
             {GLINT_POINTS.map((pt, idx) => (
               <motion.span
                 key={idx}
                 initial={{ opacity: 0, scale: 0 }}
                 animate={{
-                  opacity: isParting ? 0 : [0, 0.9, 0.25, 0.85],
+                  opacity: isParting ? 0 : [0, 0.95, 0.25, 0.9],
                   scale: isParting ? 0.4 : [0.3, 1.15, 0.8, 1],
                 }}
                 transition={{
@@ -166,12 +166,12 @@ export const OpeningGlowIntro: React.FC<OpeningGlowIntroProps> = ({
                   width: pt.size,
                   height: pt.size,
                 }}
-                className="absolute rounded-full bg-[#f5dc93] shadow-[0_0_12px_rgba(245,220,147,0.9)]"
+                className="absolute rounded-full bg-[#FFF2C2] shadow-[0_0_12px_rgba(245,220,147,0.95)]"
               />
             ))}
           </div>
 
-          {/* Centerpiece Brand Emblem & Golden Reveal Choreography */}
+          {/* Centerpiece Official Brand Emblem & Golden Reveal Choreography */}
           <motion.div
             initial={{ opacity: 0, scale: 0.94 }}
             animate={{
@@ -183,31 +183,31 @@ export const OpeningGlowIntro: React.FC<OpeningGlowIntroProps> = ({
             className="relative z-10 w-full h-full flex flex-col items-center justify-center px-6 text-center"
           >
             {/* Concentric Golden Orbital Hairline Rings */}
-            <div className="relative flex items-center justify-center mb-4 sm:mb-5">
+            <div className="relative flex items-center justify-center mb-5 sm:mb-6">
               <motion.div
                 aria-hidden="true"
                 initial={{ opacity: 0, scale: 0.72, rotate: -18 }}
                 animate={{ opacity: 1, scale: 1, rotate: 18 }}
                 transition={{ duration: 2.1, ease: LUXURY_EASE }}
-                className="absolute w-52 h-52 sm:w-68 sm:h-68 rounded-full border border-[#d6ad45]/30 pointer-events-none"
+                className="absolute w-56 h-56 sm:w-72 sm:h-72 rounded-full border border-[#D4AF37]/30 pointer-events-none"
               />
               <motion.div
                 aria-hidden="true"
                 initial={{ opacity: 0, scale: 0.8, rotate: 24 }}
                 animate={{ opacity: 1, scale: 1, rotate: -14 }}
                 transition={{ duration: 2.2, ease: LUXURY_EASE }}
-                className="absolute w-44 h-44 sm:w-56 sm:h-56 rounded-full border border-[#d6ad45]/20 border-dashed pointer-events-none"
+                className="absolute w-48 h-48 sm:w-60 sm:h-60 rounded-full border border-[#D4AF37]/20 border-dashed pointer-events-none"
               />
 
               {/* Luminous Official Logo + Diagonal Champagne Gold Sheen Sweep */}
               <motion.div
-                initial={{ opacity: 0, scale: 0.86, y: 12 }}
+                initial={{ opacity: 0, scale: 0.84, y: 12 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 transition={{ duration: 0.75, delay: 0.14, ease: LUXURY_EASE }}
-                className="relative overflow-hidden rounded-3xl px-4 py-2"
+                className="relative overflow-hidden rounded-sm px-5 py-3"
               >
-                <div className="drop-shadow-[0_0_26px_rgba(214,173,69,0.48)]">
-                  <BrandLogo variant="intro" />
+                <div className="drop-shadow-[0_0_28px_rgba(229,193,88,0.52)] scale-110 sm:scale-125">
+                  <BeBlushOfficialLogo variant="footer" />
                 </div>
 
                 {/* Diagonal Golden Light Sweep Across Logo */}
@@ -215,8 +215,8 @@ export const OpeningGlowIntro: React.FC<OpeningGlowIntroProps> = ({
                   aria-hidden="true"
                   initial={{ x: '-140%' }}
                   animate={{ x: '220%' }}
-                  transition={{ duration: 1.05, delay: 0.55, ease: LUXURY_EASE }}
-                  className="absolute inset-y-0 -left-1/3 w-1/2 -skew-x-24 bg-gradient-to-r from-transparent via-[#fff3cc]/45 to-transparent pointer-events-none"
+                  transition={{ duration: 1.05, delay: 0.5, ease: LUXURY_EASE }}
+                  className="absolute inset-y-0 -left-1/3 w-1/2 -skew-x-24 bg-gradient-to-r from-transparent via-[#FFF4CC]/45 to-transparent pointer-events-none"
                 />
               </motion.div>
             </div>
@@ -226,16 +226,16 @@ export const OpeningGlowIntro: React.FC<OpeningGlowIntroProps> = ({
               aria-hidden="true"
               initial={{ scaleX: 0, opacity: 0 }}
               animate={{ scaleX: 1, opacity: 1 }}
-              transition={{ duration: 0.7, delay: 0.42, ease: LUXURY_EASE }}
-              className="w-28 sm:w-36 h-px bg-gradient-to-r from-transparent via-[#d6ad45] to-transparent mb-4"
+              transition={{ duration: 0.7, delay: 0.4, ease: LUXURY_EASE }}
+              className="w-28 sm:w-36 h-px bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent mb-4"
             />
 
             {/* Location Kicker */}
             <motion.p
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.5, ease: LUXURY_EASE }}
-              className="text-[11px] sm:text-xs uppercase tracking-[0.24em] text-[#d6ad45] font-semibold mb-2"
+              transition={{ duration: 0.55, delay: 0.48, ease: LUXURY_EASE }}
+              className="text-[11px] sm:text-xs uppercase tracking-[0.26em] text-[#E5C158] font-semibold mb-2"
             >
               {lang === 'ta' ? 'கிருஷ்ணாபுரம் · ஆம்பூர்' : 'KRISHNAPURAM · AMBUR'}
             </motion.p>
@@ -244,20 +244,20 @@ export const OpeningGlowIntro: React.FC<OpeningGlowIntroProps> = ({
             <motion.p
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.62, ease: LUXURY_EASE }}
-              className="font-serif-display text-xl sm:text-2xl md:text-[1.7rem] text-[#f8f5ec] tracking-wide font-medium"
+              transition={{ duration: 0.6, delay: 0.58, ease: LUXURY_EASE }}
+              className="font-editorial text-2xl sm:text-3xl text-[#FDFBF7] tracking-wide font-medium"
             >
               {lang === 'ta' ? 'உங்கள் அழகு. உங்கள் தன்னம்பிக்கை.' : 'Your Beauty. Your Confidence.'}
             </motion.p>
 
             {/* Sleek Champagne Gold Progress Hairline */}
-            <div className="mt-7 w-36 sm:w-44 h-[2px] rounded-full bg-white/12 overflow-hidden">
+            <div className="mt-7 w-36 sm:w-44 h-[2px] rounded-sm bg-white/15 overflow-hidden">
               <motion.div
                 initial={{ scaleX: 0 }}
                 animate={{ scaleX: 1 }}
-                transition={{ duration: 1.95, delay: 0.15, ease: LUXURY_EASE }}
+                transition={{ duration: 1.85, delay: 0.15, ease: LUXURY_EASE }}
                 style={{ transformOrigin: '0% 50%' }}
-                className="h-full w-full bg-gradient-to-r from-[#b88c27] via-[#f1d27c] to-[#d6ad45]"
+                className="h-full w-full bg-gradient-to-r from-[#B88A24] via-[#FFF2C2] to-[#D4AF37]"
               />
             </div>
           </motion.div>
@@ -268,10 +268,10 @@ export const OpeningGlowIntro: React.FC<OpeningGlowIntroProps> = ({
               type="button"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              transition={{ duration: 0.35, delay: 0.4 }}
+              transition={{ duration: 0.35, delay: 0.35 }}
               whileTap={{ scale: 0.96 }}
               onClick={handleSkip}
-              className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20 min-h-[40px] px-4 py-1.5 rounded-full border border-[#d6ad45]/35 bg-[#002622]/70 hover:bg-[#003b35] hover:border-[#d6ad45] text-[11px] sm:text-xs font-medium tracking-wider uppercase text-[#f8f5ec]/85 hover:text-[#d6ad45] transition-colors cursor-pointer"
+              className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20 min-h-[40px] px-4 py-1.5 rounded-sm border border-[#D4AF37]/45 bg-[#062619]/80 hover:bg-[#0B3524] hover:border-[#E5C158] text-[11px] sm:text-xs font-semibold tracking-wider uppercase text-[#FDFBF7]/90 hover:text-[#E5C158] transition-colors cursor-pointer"
             >
               {lang === 'ta' ? 'தவிர்' : 'Skip'}
             </motion.button>

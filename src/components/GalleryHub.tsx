@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, Calendar, Heart, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Calendar, Heart, Sparkles } from 'lucide-react';
 import type { GalleryLook } from '../data/blushData';
 import type { PortalLanguage } from '../onboarding/types';
 import { HOME_IMAGES } from '../data/reineHomeData';
@@ -236,6 +236,7 @@ export const GalleryHub: React.FC<GalleryHubProps> = ({
   onToggleSave,
   onSelectLook,
   onOpenBooking,
+  onBackHome,
 }) => {
   const isTa = lang === 'ta';
   const [activeTab, setActiveTab] = useState<LookbookTab>('all');
@@ -270,9 +271,22 @@ export const GalleryHub: React.FC<GalleryHubProps> = ({
   return (
     <div className="min-h-screen bg-[#FAF8F4] text-[#13221B] pb-28 md:pb-16">
       {/* Deep Forest Emerald Compact Lookbook Header */}
-      <section className="relative overflow-hidden emerald-sparkle-banner pt-[90px] sm:pt-[96px] md:pt-[108px] pb-8 md:pb-10 px-4 sm:px-6 lg:px-8 border-b border-[#D4AF37]/25">
+      <section className="relative overflow-hidden emerald-sparkle-banner pt-[96px] sm:pt-[104px] md:pt-[116px] pb-8 md:pb-10 px-4 sm:px-6 lg:px-8 border-b border-[#D4AF37]/25">
         <GoldShimmerAura />
-        <div className="relative z-10 max-w-6xl mx-auto flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="relative z-10 max-w-6xl mx-auto">
+          {onBackHome && (
+            <motion.button
+              type="button"
+              whileHover={{ x: -2 }}
+              whileTap={{ scale: 0.96 }}
+              onClick={onBackHome}
+              className="mb-4 inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-sm border border-[#D4AF37]/45 bg-[#062619]/80 hover:bg-[#0B3524] text-[11px] font-semibold uppercase tracking-[0.16em] text-[#E5C158] hover:text-white transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+              <span>{isTa ? 'முகப்புக்குத் திரும்பு' : 'Back to Home'}</span>
+            </motion.button>
+          )}
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -301,6 +315,7 @@ export const GalleryHub: React.FC<GalleryHubProps> = ({
             <Calendar className="w-4 h-4" />
             <span>{isTa ? 'ஸ்லாட் முன்பதிவு' : 'Book A Consultation'}</span>
           </motion.button>
+          </div>
         </div>
       </section>
 

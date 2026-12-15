@@ -17,6 +17,7 @@ import {
   formatEstimatedDuration,
 } from '../../data/serviceMenuData';
 import { calculateRequiredSlots } from '../../lib/bookingService';
+import { useScrollChromeVisibility } from '../../hooks/useScrollChromeVisibility';
 import { GoldShimmerAura, LUXURY_EASE } from '../EditorialMotion';
 
 interface BookingBagSheetProps {
@@ -27,6 +28,7 @@ interface BookingBagSheetProps {
   hasOnwardsItem: boolean;
   whatsappMessage: string;
   bagOpen: boolean;
+  isOnBookingPage?: boolean;
   onSetBagOpen: (open: boolean) => void;
   onToggleItem: (id: string) => void;
   onClearAll: () => void;
@@ -45,12 +47,14 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
   hasOnwardsItem,
   whatsappMessage,
   bagOpen,
+  isOnBookingPage = false,
   onSetBagOpen,
   onToggleItem,
   onClearAll,
   onProceedBooking,
 }) => {
   const requiredSlots = calculateRequiredSlots(totalMinutes);
+  const { chromeVisible } = useScrollChromeVisibility();
 
   useEffect(() => {
     if (!bagOpen) return;
@@ -68,9 +72,23 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
 
   if (typeof document === 'undefined') return null;
 
+  const dockBottomClass = isOnBookingPage
+    ? chromeVisible
+      ? 'bottom-[110px] md:bottom-5'
+      : 'bottom-3 md:bottom-5'
+    : chromeVisible
+      ? 'bottom-[70px] md:bottom-5'
+      : 'bottom-3 md:bottom-5';
+
+  const primaryActionLabel = isOnBookingPage
+    ? 'Confirm in Step 3'
+    : requiredSlots > 1
+      ? `Book ${requiredSlots} Slots`
+      : 'Book Live Slot';
+
   return createPortal(
     <>
-      {/* Animated Floating Booking Bag Dock — Portaled to document.body above MobileBottomNav */}
+      {/* Animated Floating Booking Bag Dock — Portaled to document.body and smoothly synced with scroll chrome */}
       <AnimatePresence>
         {selectedItems.length > 0 && (
           <motion.div
@@ -79,7 +97,7 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
             exit={{ opacity: 0, y: 32, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 340, damping: 28 }}
             aria-live="polite"
-            className="fixed left-3 right-3 sm:left-6 sm:right-6 bottom-[72px] md:bottom-5 z-[60] max-w-[1160px] mx-auto"
+            className={`fixed left-3 right-3 sm:left-6 sm:right-6 ${dockBottomClass} transition-[bottom] duration-300 ease-out z-[60] max-w-[1160px] mx-auto`}
           >
             <div className="bg-[#062619]/98 backdrop-blur-md text-[#FDFBF7] rounded-sm border border-[#D4AF37]/55 shadow-[0_18px_42px_rgba(4,24,16,0.56)] px-3.5 sm:px-5 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
               {/* Left: Animated Count Badge + Live Total, Duration & Auto Slot Count */}
@@ -183,9 +201,7 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
                   className="metallic-gold-btn luxury-gold-cta min-h-[44px] flex-1 sm:flex-initial px-4 py-2 rounded-sm text-xs font-bold uppercase tracking-[0.12em] inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   <CalendarCheck className="w-4 h-4 shrink-0" />
-                  <span>
-                    {requiredSlots > 1 ? `Book ${requiredSlots} Slots` : 'Book Live Slot'}
-                  </span>
+                  <span>{primaryActionLabel}</span>
                 </motion.button>
               </div>
             </div>
@@ -453,9 +469,7 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
                     className="metallic-gold-btn luxury-gold-cta min-h-[48px] flex-1 sm:flex-initial px-6 py-2.5 rounded-sm text-xs font-bold uppercase tracking-[0.12em] inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
                     <CalendarCheck className="w-4 h-4 shrink-0" />
-                    <span>
-                      {requiredSlots > 1 ? `Book ${requiredSlots} Slots` : 'Book Live Slot'}
-                    </span>
+                    <span>{primaryActionLabel}</span>
                   </motion.button>
                 </div>
               </div>

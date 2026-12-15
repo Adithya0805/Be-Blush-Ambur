@@ -3,6 +3,8 @@ import { motion } from 'motion/react';
 import { CalendarCheck, MessageCircle } from 'lucide-react';
 import type { AppRoute } from '../data/blushData';
 import type { PortalLanguage } from '../onboarding/types';
+import { useScrollChromeVisibility } from '../hooks/useScrollChromeVisibility';
+import { LUXURY_EASE } from './EditorialMotion';
 
 interface MobileBottomNavProps {
   lang: PortalLanguage;
@@ -26,14 +28,15 @@ const WHATSAPP_BY_ROUTE: Partial<Record<AppRoute, string>> = {
 
 /**
  * Shared Deep Forest Emerald (#062619) Mobile Sticky Bottom Action Bar (md:hidden)
- * with thin metallic gold top border and two equal-width thumb-friendly buttons:
- * BOOK LIVE SLOT (metallic gold) + WHATSAPP (outlined gold, +91 88254 38080).
+ * Automatically slides away when scrolling down and reappears smoothly when scrolling up.
  */
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   lang,
   currentRoute,
   onOpenBooking,
 }) => {
+  const { chromeVisible } = useScrollChromeVisibility();
+
   if (
     currentRoute === 'admin' ||
     currentRoute === 'onboarding' ||
@@ -49,10 +52,19 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   const whatsappHref = `https://wa.me/918825438080?text=${encodeURIComponent(whatsappText)}`;
 
   return (
-    <div
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#062619]/98 backdrop-blur-md border-t border-[#D4AF37]/40 px-3 pt-2 pb-[max(0.55rem,env(safe-area-inset-bottom))] shadow-[0_-10px_28px_rgba(0,0,0,0.45)]"
+    <motion.div
+      initial={false}
+      animate={{
+        y: chromeVisible ? 0 : '115%',
+        opacity: chromeVisible ? 1 : 0,
+      }}
+      transition={{ duration: 0.28, ease: LUXURY_EASE }}
+      className={`md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#062619]/98 backdrop-blur-md border-t border-[#D4AF37]/40 px-3 pt-2 pb-[max(0.55rem,env(safe-area-inset-bottom))] shadow-[0_-10px_28px_rgba(0,0,0,0.45)] will-change-transform ${
+        chromeVisible ? 'pointer-events-auto' : 'pointer-events-none'
+      }`}
       role="region"
       aria-label="Quick booking and WhatsApp actions"
+      aria-hidden={!chromeVisible}
     >
       <div className="grid grid-cols-2 gap-2.5 max-w-md mx-auto">
         <motion.button
@@ -71,12 +83,12 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           target="_blank"
           rel="noreferrer"
           aria-label="WhatsApp BE BLUSH at +91 88254 38080"
-          className="min-h-[44px] px-3 py-2 rounded-sm bg-[#0B3524] active:bg-[#041A11] border border-[#D4AF37]/55 text-[#FDFBF7] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+          className="min-h-[44px] px-3 py-2 rounded-sm bg-[#167A4B] active:bg-[#12643D] border border-[#4AD991]/50 text-white text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
         >
-          <MessageCircle className="w-3.5 h-3.5 text-[#E5C158] shrink-0" />
+          <MessageCircle className="w-3.5 h-3.5 text-white shrink-0" />
           <span>{lang === 'ta' ? 'வாட்ஸ்அப்' : 'WHATSAPP'}</span>
         </motion.a>
       </div>
-    </div>
+    </motion.div>
   );
 };

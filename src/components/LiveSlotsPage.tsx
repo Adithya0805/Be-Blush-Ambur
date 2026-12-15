@@ -12,6 +12,7 @@ import {
   Plus,
   RotateCw,
   ShieldCheck,
+  ShoppingBag,
   X,
 } from 'lucide-react';
 import type { PortalLanguage } from '../onboarding/types';
@@ -20,6 +21,7 @@ import { ALL_MENU_SERVICES, EnrichedMenuServiceItem } from '../data/serviceMenuD
 import type { SelectedMenuPayload } from './SalonRateCard';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { LUXURY_EASE } from './EditorialMotion';
+import { useScrollChromeVisibility } from '../hooks/useScrollChromeVisibility';
 import { BookingConfirmationPass } from './booking/BookingConfirmationPass';
 import { MyBookingModal } from './booking/MyBookingModal';
 import { WaitlistCard } from './booking/WaitlistCard';
@@ -56,6 +58,11 @@ interface LiveSlotsPageProps {
   preselectedNotes?: string;
   preselectedBag?: SelectedMenuPayload | null;
   onClearBagSelection?: () => void;
+  bagServiceIds?: string[];
+  onToggleBagItem?: (serviceId: string) => void;
+  onClearBag?: () => void;
+  onOpenBag?: () => void;
+  focusStep3Tick?: number;
   onOpenAdmin: () => void;
   onBackHome?: () => void;
   onOpenServices?: () => void;
@@ -200,10 +207,16 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
   preselectedNotes,
   preselectedBag,
   onClearBagSelection,
+  bagServiceIds,
+  onToggleBagItem,
+  onClearBag,
+  onOpenBag,
+  focusStep3Tick = 0,
   onBackHome,
   onOpenServices,
 }) => {
   const copy = SITE_COPY[lang];
+  const { chromeVisible } = useScrollChromeVisibility();
   const todayStr = getTodayDateString();
   const upcomingDays = useMemo(() => getUpcomingDates(7), []);
   const tomorrowStr = upcomingDays[1]?.dateStr ?? todayStr;
@@ -293,12 +306,13 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
   }, []);
 
   const activeBag = useBagMode && preselectedBag ? preselectedBag : null;
+  const effectiveStudioIds = bagServiceIds ?? selectedStudioIds;
   const selectedStudioItems = useMemo(
     () =>
-      selectedStudioIds
+      effectiveStudioIds
         .map((id) => menuLookup.get(id))
         .filter((item): item is EnrichedMenuServiceItem => Boolean(item)),
-    [selectedStudioIds, menuLookup]
+    [effectiveStudioIds, menuLookup]
   );
   const selectedEventOption = useMemo(
     () => BRIDAL_OPTIONS.find((opt) => opt.id === selectedEventId) ?? null,
@@ -470,6 +484,12 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   };
 
+  useEffect(() => {
+    if (focusStep3Tick > 0) {
+      scrollToCard(detailsCardRef);
+    }
+  }, [focusStep3Tick]);
+
   const handleModeSwitch = (nextMode: BookingModeTab) => {
     setBookingModeTab(nextMode);
     setSelectedHour(null);
@@ -483,9 +503,17 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
   };
 
   const handleToggleStudioService = (id: string) => {
-    setSelectedStudioIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+    if (onToggleBagItem) {
+      onToggleBagItem(id);
+    } else {
+      setSelectedStudioIds((prev) =>
+        prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+      );
+    }
+    if (useBagMode) {
+      setUseBagMode(false);
+      onClearBagSelection?.();
+    }
     setBookingModeTab('studio');
     setActiveChair('salon');
     setEventPlace('studio');
@@ -494,7 +522,11 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
   };
 
   const handleClearStudioServices = () => {
-    setSelectedStudioIds([]);
+    if (onClearBag) {
+      onClearBag();
+    } else {
+      setSelectedStudioIds([]);
+    }
     setSelectedHour(null);
     setFormError('');
   };
@@ -608,6 +640,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
 
       setConfirmedTicket(booking);
       setWhatsappResult(waDispatch);
+      onClearBag?.();
       setSelectedHour(null);
       setCustomerName('');
       setCustomerPhone('');
@@ -832,10 +865,11 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                 ) : bookingModeTab === 'studio' ? (
                   <StudioServicePicker
                     lang={lang}
-                    selectedIds={selectedStudioIds}
+                    selectedIds={effectiveStudioIds}
                     onToggleService={handleToggleStudioService}
                     onClearAll={handleClearStudioServices}
                     onOpenFullMenuPage={onOpenServices}
+                    onOpenBag={onOpenBag}
                   />
                 ) : (
                   <div className="space-y-4">
@@ -1098,7 +1132,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
               </section>
 
               {/* ---------------------------------------------------------------
-               * STEP 03 — YOUR CONTACT DETAILS
+               * STEP 03 — CONFIRMED BAG SERVICES (WITH ESTIMATED TIME) & DETAILS
                * --------------------------------------------------------------- */}
               <section
                 ref={detailsCardRef}
@@ -1108,8 +1142,122 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                   {lang === 'ta' ? 'படி 03' : 'STEP 03'}
                 </p>
                 <h2 className="font-editorial text-2xl sm:text-[1.65rem] font-medium text-[#1e1a17] mb-4">
-                  {lang === 'ta' ? 'உங்கள் தொடர்பு விவரங்கள்' : 'Your Contact Details'}
+                  {lang === 'ta'
+                    ? 'உறுதி செய்யப்பட்ட சேவைகள் & தொடர்பு விவரங்கள்'
+                    : 'Confirmed Bag Services & Contact Details'}
                 </h2>
+
+                {/* Confirmed Bag Services Summary with Individual & Total Estimated Time */}
+                <div className="mb-5 rounded-sm border border-[#D4AF37]/60 bg-[#FAF8F4] overflow-hidden">
+                  <div className="bg-[#062619] text-[#FDFBF7] px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#D4AF37]/30">
+                    <span className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#E5C158]">
+                      <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {lang === 'ta'
+                          ? 'பையில் உறுதி செய்யப்பட்ட சேவைகள்'
+                          : 'Confirmed Services from Your Bag'}
+                      </span>
+                    </span>
+
+                    {onOpenBag && selectedStudioItems.length > 0 && bookingModeTab === 'studio' && (
+                      <button
+                        type="button"
+                        onClick={onOpenBag}
+                        className="text-[11px] font-semibold text-[#FDFBF7] hover:text-[#E5C158] underline underline-offset-4 cursor-pointer"
+                      >
+                        {lang === 'ta' ? 'பையைத் திருத்து' : 'Edit Bag'}
+                      </button>
+                    )}
+                  </div>
+
+                  {bookingModeTab === 'studio' && selectedStudioItems.length > 0 ? (
+                    <>
+                      <ul className="divide-y divide-[#E6DEC8] bg-white">
+                        {selectedStudioItems.map((item) => (
+                          <li
+                            key={item.id}
+                            className="px-4 py-3 flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-semibold text-[#13221B] leading-snug break-words">
+                                {item.name}
+                              </p>
+                              <p className="text-xs text-[#4E5852] mt-0.5 inline-flex items-center gap-1 tabular-nums">
+                                <Clock className="w-3 h-3 text-[#9E7828] shrink-0" />
+                                <span>
+                                  {lang === 'ta'
+                                    ? `மதிப்பிடப்பட்ட நேரம்: ${formatDurationCompact(item.estimatedMinutes)}`
+                                    : `Est. Time: ${formatDurationCompact(item.estimatedMinutes)}`}
+                                </span>
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              <span className="font-editorial text-base font-bold text-[#062619] tabular-nums">
+                                {item.priceDisplay}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleStudioService(item.id)}
+                                aria-label={`Remove ${item.name}`}
+                                className="w-7 h-7 rounded-sm hover:bg-[#FEF2F2] text-[#635a52] hover:text-[#A62626] flex items-center justify-center transition-colors cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                      <div className="px-4 py-3 bg-[#FAF4E4] border-t border-[#D4AF37]/40 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#062619]">
+                          <Clock className="w-3.5 h-3.5 text-[#9E7828] shrink-0" />
+                          <span>
+                            {lang === 'ta'
+                              ? `மொத்த நேரம்: ${formatDurationCompact(activeEstimatedMinutes)} (${requiredSlots} ஸ்லாட்)`
+                              : `Total Est. Time: ${formatDurationCompact(activeEstimatedMinutes)} · ${
+                                  requiredSlots === 1 ? '1 slot' : `${requiredSlots} slots`
+                                }`}
+                          </span>
+                        </span>
+                        <span className="font-editorial text-lg font-bold text-[#062619]">
+                          {activePriceLabel}
+                        </span>
+                      </div>
+                    </>
+                  ) : selectedEventOption && bookingModeTab === 'events' ? (
+                    <div className="p-4 bg-white flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#13221B]">
+                          {lang === 'ta' ? selectedEventOption.taName : selectedEventOption.name}
+                        </p>
+                        <p className="text-xs text-[#4E5852] mt-0.5 inline-flex items-center gap-1 tabular-nums">
+                          <Clock className="w-3 h-3 text-[#9E7828]" />
+                          <span>
+                            Est. Time: {formatDurationCompact(selectedEventOption.estimatedMinutes)} ·{' '}
+                            {requiredSlots} {requiredSlots === 1 ? 'slot' : 'slots'}
+                          </span>
+                        </p>
+                      </div>
+                      <span className="font-editorial text-lg font-bold text-[#062619] tabular-nums">
+                        {selectedEventOption.priceLabel}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="p-4 text-xs text-[#4E5852] flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        {lang === 'ta'
+                          ? 'இன்னும் எந்த சேவையும் பையில் சேர்க்கப்படவில்லை. படி 01-இல் அல்லது முழு மெனுவில் சேவைகளைத் தேர்ந்தெடுக்கவும்.'
+                          : 'No services in your Bag yet. Pick treatments in Step 01 or from the Full Menu.'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => scrollToCard(serviceCardRef)}
+                        className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#062619] underline decoration-[#D4AF37] underline-offset-4 cursor-pointer"
+                      >
+                        {lang === 'ta' ? 'படி 01-க்குச் செல்' : 'Select Services ↑'}
+                      </button>
+                    </div>
+                  )}
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
@@ -1400,10 +1548,19 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
       {!confirmedTicket &&
         typeof document !== 'undefined' &&
         createPortal(
-          <div
-            className="md:hidden fixed bottom-0 left-0 right-0 z-[70] bg-[#062619]/98 backdrop-blur-md border-t border-[#D4AF37]/50 px-3.5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-10px_28px_rgba(4,24,16,0.48)]"
+          <motion.div
+            initial={false}
+            animate={{
+              y: chromeVisible ? 0 : '115%',
+              opacity: chromeVisible ? 1 : 0,
+            }}
+            transition={{ duration: 0.28, ease: LUXURY_EASE }}
+            className={`md:hidden fixed bottom-0 left-0 right-0 z-[70] bg-[#062619]/98 backdrop-blur-md border-t border-[#D4AF37]/50 px-3.5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-10px_28px_rgba(4,24,16,0.48)] will-change-transform ${
+              chromeVisible ? 'pointer-events-auto' : 'pointer-events-none'
+            }`}
             role="region"
             aria-label="Reservation summary and confirmation"
+            aria-hidden={!chromeVisible}
           >
             <div className="max-w-lg mx-auto space-y-2">
               <div className="flex items-center justify-between gap-2 text-xs">
@@ -1460,7 +1617,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                 </motion.button>
               </div>
             </div>
-          </div>,
+          </motion.div>,
           document.body
         )}
 

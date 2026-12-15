@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { AppRoute, GalleryLook } from './data/blushData';
+import {
+  ALL_MENU_SERVICES,
+  EnrichedMenuServiceItem,
+  formatEstimatedDuration,
+} from './data/serviceMenuData';
 import { Header } from './components/Header';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Footer } from './components/Footer';
@@ -14,6 +19,8 @@ import { GalleryHub } from './components/GalleryHub';
 import { LiveSlotsPage } from './components/LiveSlotsPage';
 import { AdminDashboard } from './components/AdminDashboard';
 import { LookDetailModal } from './components/LookDetailModal';
+import { OpeningGlowIntro } from './components/OpeningGlowIntro';
+import { BookingBagSheet } from './components/menu/BookingBagSheet';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PageTransition } from './components/EditorialMotion';
 import type { SelectedMenuPayload } from './components/SalonRateCard';
@@ -27,6 +34,20 @@ import type { PortalLanguage, RequirementsSubmission } from './onboarding/types'
 
 const STORAGE_KEY = 'beblush_saved_looks';
 const LANG_STORAGE_KEY = 'beblush_phase1_lang';
+const BAG_STORAGE_KEY = 'beblush_service_bag_ids';
+
+const QUICK_ADDON_PRIORITY_IDS = [
+  'th-eyebrow',
+  'th-upperlips',
+  'dt-feet',
+  'hf-cutfile',
+  'wx-hot-underarms',
+  'ad-blastdry',
+];
+
+function formatInr(amount: number): string {
+  return `₹${amount.toLocaleString('en-IN')}`;
+}
 
 function parseLocationRoute(): { route: AppRoute; serviceParam: string } {
   if (typeof window === 'undefined') {
@@ -70,6 +91,12 @@ function parseLocationRoute(): { route: AppRoute; serviceParam: string } {
 export function App() {
   const [currentRoute, setCurrentRoute] = useState<AppRoute>(() => parseLocationRoute().route);
 
+  // Luxury Opening Curtain Reveal on initial public site visit
+  const [showOpeningIntro, setShowOpeningIntro] = useState<boolean>(() => {
+    const initial = parseLocationRoute().route;
+    return initial !== 'admin' && initial !== 'onboarding' && initial !== 'review';
+  });
+
   // Bilingual language state shared across Public Website, Sub-Pages, Booking & Portals
   const [portalLang, setPortalLang] = useState<PortalLanguage>(() => {
     try {
@@ -79,6 +106,20 @@ export function App() {
       return 'en';
     }
   });
+
+  // Global Shared Service Bag across Menu, Homepage, and Booking Page
+  const [selectedBagIds, setSelectedBagIds] = useState<string[]>(() => {
+    try {
+      const raw = sessionStorage.getItem(BAG_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const [bagOpen, setBagOpen] = useState<boolean>(false);
+  const [focusStep3Tick, setFocusStep3Tick] = useState<number>(0);
 
   // Phase 1 Requirements Collection state (preserved intact)
   const [submissions, setSubmissions] = useState<RequirementsSubmission[]>(() =>
@@ -110,6 +151,15 @@ export function App() {
       document.documentElement.lang = portalLang;
     }
   }, [portalLang]);
+
+  // Persist global bag across page views within session
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(BAG_STORAGE_KEY, JSON.stringify(selectedBagIds));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [selectedBagIds]);
 
   const handleChangeLang = useCallback((nextLang: PortalLanguage) => {
     setPortalLang(nextLang);
@@ -181,9 +231,73 @@ export function App() {
     );
   };
 
+  // Global Bag actions shared across Menu, Home, and Booking Page
+  const handleToggleBagItem = useCallback((id: string) => {
+    setSelectedBagIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }, []);
+
+  const handleClearBag = useCallback(() => {
+    setSelectedBagIds([]);
+    setBookingBagSelection(null);
+  }, []);
+
+  const selectedBagItems = useMemo(() => {
+    const byId = new Map(ALL_MENU_SERVICES.map((item) => [item.id, item]));
+    return selectedBagIds
+      .map((id) => byId.get(id))
+      .filter((item): item is EnrichedMenuServiceItem => Boolean(item));
+  }, [selectedBagIds]);
+
+  const bagEstimatedTotal = useMemo(
+    () => selectedBagItems.reduce((sum, item) => sum + item.price, 0),
+    [selectedBagItems]
+  );
+
+  const bagTotalMinutes = useMemo(
+    () => selectedBagItems.reduce((sum, item) => sum + item.estimatedMinutes, 0),
+    [selectedBagItems]
+  );
+
+  const bagHasOnwardsItem = useMemo(
+    () => selectedBagItems.some((item) => item.isOnwards),
+    [selectedBagItems]
+  );
+
+  const bagQuickAddOns = useMemo(() => {
+    return QUICK_ADDON_PRIORITY_IDS.filter((id) => !selectedBagIds.includes(id))
+      .map((id) => ALL_MENU_SERVICES.find((item) => item.id === id))
+      .filter((item): item is EnrichedMenuServiceItem => Boolean(item))
+      .slice(0, 3);
+  }, [selectedBagIds]);
+
+  const bagWhatsappMessage = useMemo(() => {
+    if (selectedBagItems.length === 0) return '';
+    const lines = selectedBagItems.map(
+      (item, index) => `${index + 1}. ${item.name} (${item.priceDisplay})`
+    );
+    return [
+      'Hi BE BLUSH Ambur, I would like to book the following services:',
+      ...lines,
+      `Estimated Total: ${formatInr(bagEstimatedTotal)}${bagHasOnwardsItem ? ' onwards' : ''} (~${formatEstimatedDuration(bagTotalMinutes)})`,
+    ].join('\n');
+  }, [selectedBagItems, bagEstimatedTotal, bagHasOnwardsItem, bagTotalMinutes]);
+
   const handleOpenLiveBooking = (preselectedService?: string, serviceDisplayName?: string) => {
     const targetVal = preselectedService ?? '';
     setBookingServiceId(targetVal);
+
+    // If a specific catalog service was passed, ensure it is in the shared bag too
+    if (targetVal) {
+      const exactCatalogItem = ALL_MENU_SERVICES.find((item) => item.id === targetVal);
+      if (exactCatalogItem) {
+        setSelectedBagIds((prev) =>
+          prev.includes(exactCatalogItem.id) ? prev : [...prev, exactCatalogItem.id]
+        );
+      }
+    }
+
     setBookingNotes(
       serviceDisplayName && serviceDisplayName !== targetVal
         ? `Requested service: ${serviceDisplayName}`
@@ -197,11 +311,20 @@ export function App() {
     handleNavigate('slots', querySuffix);
   };
 
-  const handleBookSelectedServices = (payload: SelectedMenuPayload) => {
-    setBookingServiceId(payload.primaryServiceId);
-    setBookingNotes(payload.notesSummary);
-    setBookingBagSelection(payload);
-    handleNavigate('slots', `service=${encodeURIComponent(payload.summaryTitle)}`);
+  const handleProceedGlobalBagBooking = () => {
+    setBagOpen(false);
+    if (currentRoute === 'slots') {
+      // Already on Booking Page -> scroll directly to Step 3 with confirmed services & estimated time
+      setFocusStep3Tick((t) => t + 1);
+      return;
+    }
+    setBookingServiceId('');
+    setBookingBagSelection(null);
+    handleNavigate('slots');
+    // Briefly allow mount, then focus Step 3 if user came directly from Bag confirmation
+    window.setTimeout(() => {
+      setFocusStep3Tick((t) => t + 1);
+    }, 320);
   };
 
   const handleBookLook = (look: GalleryLook) => {
@@ -247,15 +370,20 @@ export function App() {
     );
   }
 
-  // Only LiveSlotsPage uses distraction-free minimal chrome; HomePage & all public subpages
-  // share the viewport-locked Header (outside PageTransition so position:fixed never breaks),
-  // Footer, and MobileBottomNav.
   const hasDedicatedChrome = currentRoute === 'slots';
+  const isPublicCustomerRoute = currentRoute !== 'admin';
 
   return (
     <MotionConfig reducedMotion="user">
       <ErrorBoundary>
         <div className="min-h-screen flex flex-col bg-surface text-on-surface">
+          {/* Signature Luxury Emerald & Gold Opening Curtain Intro */}
+          <OpeningGlowIntro
+            visible={showOpeningIntro}
+            lang={portalLang}
+            onFinish={() => setShowOpeningIntro(false)}
+          />
+
           {!hasDedicatedChrome && (
             <Header
               currentRoute={currentRoute}
@@ -276,6 +404,8 @@ export function App() {
                     onChangeLang={handleChangeLang}
                     onNavigate={handleNavigate}
                     onOpenBooking={handleOpenLiveBooking}
+                    selectedBagIds={selectedBagIds}
+                    onToggleBagItem={handleToggleBagItem}
                   />
                 )}
                 {currentRoute === 'about' && (
@@ -290,8 +420,9 @@ export function App() {
                   <ServicesPage
                     lang={portalLang}
                     onBackHome={() => handleNavigate('home')}
-                    onOpenBooking={handleOpenLiveBooking}
-                    onBookSelectedServices={handleBookSelectedServices}
+                    selectedBagIds={selectedBagIds}
+                    onToggleBagItem={handleToggleBagItem}
+                    onOpenBag={() => setBagOpen(true)}
                   />
                 )}
                 {currentRoute === 'bridal' && (
@@ -334,6 +465,11 @@ export function App() {
                     preselectedNotes={bookingNotes}
                     preselectedBag={bookingBagSelection}
                     onClearBagSelection={() => setBookingBagSelection(null)}
+                    bagServiceIds={selectedBagIds}
+                    onToggleBagItem={handleToggleBagItem}
+                    onClearBag={handleClearBag}
+                    onOpenBag={() => setBagOpen(true)}
+                    focusStep3Tick={focusStep3Tick}
                     onBackHome={() => handleNavigate('home')}
                     onOpenAdmin={() => handleNavigate('admin')}
                     onOpenServices={() => handleNavigate('services')}
@@ -358,6 +494,24 @@ export function App() {
               currentRoute={currentRoute}
               onNavigate={handleNavigate}
               onOpenBooking={() => handleOpenLiveBooking()}
+            />
+          )}
+
+          {/* Global Shared Multi-Service Bag — Available Across Menu, Home, and Booking Pages */}
+          {isPublicCustomerRoute && (
+            <BookingBagSheet
+              selectedItems={selectedBagItems}
+              quickAddOns={bagQuickAddOns}
+              estimatedTotal={bagEstimatedTotal}
+              totalMinutes={bagTotalMinutes}
+              hasOnwardsItem={bagHasOnwardsItem}
+              whatsappMessage={bagWhatsappMessage}
+              bagOpen={bagOpen}
+              isOnBookingPage={currentRoute === 'slots'}
+              onSetBagOpen={setBagOpen}
+              onToggleItem={handleToggleBagItem}
+              onClearAll={handleClearBag}
+              onProceedBooking={handleProceedGlobalBagBooking}
             />
           )}
 

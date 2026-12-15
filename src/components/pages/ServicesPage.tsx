@@ -1,11 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  ArrowRight,
+  ArrowLeft,
   Check,
   Clock,
   Plus,
   Search,
+  ShoppingBag,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -16,16 +17,14 @@ import {
   WaxingVariantId,
   formatEstimatedDuration,
 } from '../../data/serviceMenuData';
-import type { SelectedMenuPayload } from '../SalonRateCard';
-import { BookingBagSheet } from '../menu/BookingBagSheet';
-import { calculateRequiredSlots } from '../../lib/bookingService';
 import { GoldShimmerAura, LUXURY_EASE, LUXURY_SPRING } from '../EditorialMotion';
 
 interface ServicesPageProps {
   lang: PortalLanguage;
   onBackHome: () => void;
-  onOpenBooking: (preselectedService?: string, serviceDisplayName?: string) => void;
-  onBookSelectedServices: (payload: SelectedMenuPayload) => void;
+  selectedBagIds: string[];
+  onToggleBagItem: (id: string) => void;
+  onOpenBag: () => void;
 }
 
 type MobileMenuTab =
@@ -37,65 +36,91 @@ type MobileMenuTab =
   | 'hands-nails'
   | 'bridal-combos';
 
-const QUICK_ADDON_PRIORITY_IDS = [
-  'th-eyebrow',
-  'th-upperlips',
-  'dt-feet',
-  'hf-cutfile',
-  'wx-hot-underarms',
-  'ad-blastdry',
-];
-
-function formatInr(amount: number): string {
-  return `₹${amount.toLocaleString('en-IN')}`;
+interface CategoryGroupDef {
+  id: Exclude<MobileMenuTab, 'all'>;
+  enTitle: string;
+  taTitle: string;
+  enSubtitle: string;
+  taSubtitle: string;
 }
 
-function matchesMenuTab(item: EnrichedMenuServiceItem, tab: MobileMenuTab): boolean {
-  if (tab === 'all') return true;
+const CATEGORY_GROUPS: CategoryGroupDef[] = [
+  {
+    id: 'threading-wax',
+    enTitle: 'Threading & Waxing',
+    taTitle: 'த்ரெடிங் & வாக்ஸிங்',
+    enSubtitle: 'Precision brow shaping, facial threading, hot wax, flavour wax & roll-on',
+    taSubtitle: 'புருவம் வடிவமைப்பு, ஹாட் வாக்ஸ், ஃபிளேவர் & ரோல்-ஆன் வாக்ஸ்',
+  },
+  {
+    id: 'facials',
+    enTitle: 'Facials, Clean-Ups & Korean Hydra Glow',
+    taTitle: 'ஃபேஷியல், கிளீன்-அப் & கொரியன் ஹைட்ரா',
+    enSubtitle: 'Glass-skin clinical rituals, D-tan, whitening & bridal radiance facials',
+    taSubtitle: 'கிளாஸ்-ஸ்கின் ஃபேஷியல், டி-டான் & மணப்பெண் முகப் பொலிவு சிகிச்சைகள்',
+  },
+  {
+    id: 'hair',
+    enTitle: 'Hair Cuts, Spa & Keratin Care',
+    taTitle: 'முடி வெட்டுதல், ஸ்பா & கெராட்டின்',
+    enSubtitle: 'Layer cuts, deep nourishing spas, smoothing, Botox & Keratin rituals',
+    taSubtitle: 'ஹேர்கட், ஹேர் ஸ்பா, ஸ்மூத்தனிங் & கெராட்டின் சிகிச்சைகள்',
+  },
+  {
+    id: 'saree',
+    enTitle: 'Saree Pre-Pleating & Draping',
+    taTitle: 'புடவை ப்ரீ-ப்ளீட்டிங் & கட்டுதல்',
+    enSubtitle: 'Kanchipuram silk box-folding, steam ironing & bridal draping',
+    taSubtitle: 'காஞ்சிபுரம் பட்டுப் புடவை பாக்ஸ்-ப்ளீட்டிங் & மணப்பெண் டிராப்பிங்',
+  },
+  {
+    id: 'hands-nails',
+    enTitle: 'Manicure, Pedicure & Nail Art',
+    taTitle: 'கை, கால் பராமரிப்பு & நெயில் ஆர்ட்',
+    enSubtitle: 'Spa manicure, crystal pedicure, gel polish & bridal nail extensions',
+    taSubtitle: 'ஸ்பா மெனிக்யூர், பெடிக்யூர் & மணப்பெண் நெயில் ஆர்ட்',
+  },
+  {
+    id: 'bridal-combos',
+    enTitle: 'Bridal Makeup & Studio Add-Ons',
+    taTitle: 'மணப்பெண் அலங்காரம் & சிறப்பு சேவைகள்',
+    enSubtitle: 'Classic, HD, Signature, Dewy, Airbrush bridal & styling add-ons',
+    taSubtitle: 'கிளாசிக், HD, சிக்னேச்சர் & ஏர்பிரஷ் மணப்பெண் அலங்காரம்',
+  },
+];
+
+function resolveItemGroup(item: EnrichedMenuServiceItem): Exclude<MobileMenuTab, 'all'> {
   const subLower = item.subgroupTitle.toLowerCase();
   const isWax = Boolean(item.waxingVariant) || subLower.includes('wax');
   const isSaree = item.id.startsWith('sr-') || subLower.includes('saree');
   const isHairDo = item.id.startsWith('hd-') || subLower.includes('hair do');
 
-  switch (tab) {
-    case 'threading-wax':
-      return item.categoryId === 'threading' || isWax;
-    case 'facials':
-      return item.categoryId === 'skincare' && !isWax;
-    case 'hair':
-      return item.categoryId === 'hair' || item.categoryId === 'spa' || isHairDo;
-    case 'saree':
-      return isSaree;
-    case 'hands-nails':
-      return item.categoryId === 'handfoot' || item.categoryId === 'nailart';
-    case 'bridal-combos':
-      return (
-        (item.categoryId === 'makeup' && !isSaree && !isHairDo) ||
-        item.categoryId === 'additional'
-      );
-    default:
-      return true;
-  }
+  if (item.categoryId === 'threading' || isWax) return 'threading-wax';
+  if (item.categoryId === 'skincare' && !isWax) return 'facials';
+  if (item.categoryId === 'hair' || item.categoryId === 'spa' || isHairDo) return 'hair';
+  if (isSaree) return 'saree';
+  if (item.categoryId === 'handfoot' || item.categoryId === 'nailart') return 'hands-nails';
+  return 'bridal-combos';
 }
 
 export const ServicesPage: React.FC<ServicesPageProps> = ({
   lang,
-  onOpenBooking,
-  onBookSelectedServices,
+  onBackHome,
+  selectedBagIds,
+  onToggleBagItem,
+  onOpenBag,
 }) => {
   const isTa = lang === 'ta';
   const [activeTab, setActiveTab] = useState<MobileMenuTab>('all');
   const [waxVariant, setWaxVariant] = useState<'all' | WaxingVariantId>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedBagIds, setSelectedBagIds] = useState<string[]>([]);
-  const [bagOpen, setBagOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const tabs: Array<{ id: MobileMenuTab; label: string }> = useMemo(
     () => [
-      { id: 'all', label: isTa ? 'அனைத்தும்' : 'All' },
-      { id: 'threading-wax', label: isTa ? 'த்ரெடிங் & வாக்ஸ்' : 'Threading & Wax' },
-      { id: 'facials', label: isTa ? 'ஃபேஷியல் & ஹைட்ரா' : 'Facials & Hydra' },
+      { id: 'all', label: isTa ? 'அனைத்து வகைகள்' : 'All Categories' },
+      { id: 'threading-wax', label: isTa ? 'த்ரெடிங் & வாக்ஸிங்' : 'Threading & Waxing' },
+      { id: 'facials', label: isTa ? 'ஃபேஷியல் & ஹைட்ரா' : 'Facials & Hydra Glow' },
       { id: 'hair', label: isTa ? 'முடி & கெராட்டின்' : 'Hair & Keratin' },
       { id: 'saree', label: isTa ? 'புடவை கட்டுதல்' : 'Saree Draping' },
       { id: 'hands-nails', label: isTa ? 'கை, கால் & நெயில்' : 'Hands, Feet & Nails' },
@@ -117,7 +142,8 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
   const filteredServices = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return ALL_MENU_SERVICES.filter((item) => {
-      if (!q && !matchesMenuTab(item, activeTab)) {
+      const group = resolveItemGroup(item);
+      if (!q && activeTab !== 'all' && group !== activeTab) {
         return false;
       }
       if (
@@ -148,120 +174,80 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
     });
   }, [activeTab, waxVariant, searchQuery]);
 
-  const selectedItems = useMemo(() => {
-    const byId = new Map(ALL_MENU_SERVICES.map((item) => [item.id, item]));
-    return selectedBagIds
-      .map((id) => byId.get(id))
-      .filter((item): item is EnrichedMenuServiceItem => Boolean(item));
-  }, [selectedBagIds]);
-
-  const estimatedTotal = useMemo(
-    () => selectedItems.reduce((sum, item) => sum + item.price, 0),
-    [selectedItems]
-  );
-
-  const totalMinutes = useMemo(
-    () => selectedItems.reduce((sum, item) => sum + item.estimatedMinutes, 0),
-    [selectedItems]
-  );
-
-  const hasOnwardsItem = useMemo(
-    () => selectedItems.some((item) => item.isOnwards),
-    [selectedItems]
-  );
-
-  const quickAddOns = useMemo(() => {
-    return QUICK_ADDON_PRIORITY_IDS.filter((id) => !selectedBagIds.includes(id))
-      .map((id) => ALL_MENU_SERVICES.find((item) => item.id === id))
-      .filter((item): item is EnrichedMenuServiceItem => Boolean(item))
-      .slice(0, 3);
-  }, [selectedBagIds]);
-
-  const whatsappMessage = useMemo(() => {
-    if (selectedItems.length === 0) return '';
-    const lines = selectedItems.map(
-      (item, index) => `${index + 1}. ${item.name} (${item.priceDisplay})`
-    );
-    return [
-      'Hi BE BLUSH Ambur, I would like to book the following services:',
-      ...lines,
-      `Estimated Total: ${formatInr(estimatedTotal)}${hasOnwardsItem ? ' onwards' : ''} (~${formatEstimatedDuration(totalMinutes)})`,
-    ].join('\n');
-  }, [selectedItems, estimatedTotal, hasOnwardsItem, totalMinutes]);
-
-  const handleToggleBagItem = (id: string) => {
-    setSelectedBagIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
-
-  const handleProceedBagBooking = () => {
-    if (selectedItems.length === 0) return;
-    const primary = selectedItems[0];
-    const summaryTitle =
-      selectedItems.length === 1
-        ? primary.name
-        : `${primary.name} + ${selectedItems.length - 1} more`;
-    const notesLines = selectedItems.map(
-      (item) => `${item.name} (${item.priceDisplay})`
-    );
-    const slots = calculateRequiredSlots(totalMinutes);
-    onBookSelectedServices({
-      primaryServiceId: primary.id,
-      notesSummary: `Selected Menu Services (${slots} slot${slots > 1 ? 's' : ''}): ${notesLines.join(', ')}`,
-      estimatedMinutes: totalMinutes,
-      selectedCount: selectedItems.length,
-      estimatedTotalLabel: `${formatInr(estimatedTotal)}${hasOnwardsItem ? ' onwards' : ''}`,
-      summaryTitle,
-    });
-  };
+  // Group filtered services under full, clearly visible Category Headings
+  const groupedSections = useMemo(() => {
+    const map = new Map<Exclude<MobileMenuTab, 'all'>, EnrichedMenuServiceItem[]>();
+    for (const item of filteredServices) {
+      const groupId = resolveItemGroup(item);
+      const list = map.get(groupId) ?? [];
+      list.push(item);
+      map.set(groupId, list);
+    }
+    return CATEGORY_GROUPS.filter((g) => (map.get(g.id)?.length ?? 0) > 0).map((g) => ({
+      group: g,
+      items: map.get(g.id) ?? [],
+    }));
+  }, [filteredServices]);
 
   return (
-    <div className="min-h-screen bg-[#FAF8F4] text-[#13221B] pb-28 md:pb-16">
-      {/* Compact Deep Forest Emerald Hero Header with Shimmer Aura */}
-      <section className="relative overflow-hidden emerald-sparkle-banner pt-[104px] sm:pt-[112px] md:pt-[124px] pb-8 md:pb-10 px-4 sm:px-6 lg:px-8 border-b border-[#D4AF37]/25">
+    <div className="min-h-screen bg-[#FAF8F4] text-[#13221B] pb-36 md:pb-24">
+      {/* Compact Deep Forest Emerald Hero Header with Back Button & Shimmer Aura */}
+      <section className="relative overflow-hidden emerald-sparkle-banner pt-[96px] sm:pt-[104px] md:pt-[118px] pb-8 md:pb-10 px-4 sm:px-6 lg:px-8 border-b border-[#D4AF37]/25">
         <GoldShimmerAura />
-        <div className="relative z-10 max-w-6xl mx-auto flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, ease: LUXURY_EASE }}
-            className="min-w-0"
+        <div className="relative z-10 max-w-6xl mx-auto">
+          <motion.button
+            type="button"
+            whileHover={{ x: -2 }}
+            whileTap={{ scale: 0.96 }}
+            onClick={onBackHome}
+            className="mb-4 inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-sm border border-[#D4AF37]/45 bg-[#062619]/80 hover:bg-[#0B3524] text-[11px] font-semibold uppercase tracking-[0.16em] text-[#E5C158] hover:text-white transition-colors cursor-pointer"
           >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#E5C158] mb-2">
-              {isTa
-                ? 'வெளிப்படையான ஆம்பூர் கட்டணப் பட்டியல்'
-                : 'TRANSPARENT AMBUR RATE CARD'}
-            </p>
-            <h1 className="font-editorial text-[clamp(1.8rem,6.2vw,3rem)] font-semibold text-white leading-[1.14] break-words">
-              {isTa ? 'சலூன் & மணப்பெண் சேவைப் பட்டியல்' : 'Salon & Bridal Service Menu'}
-            </h1>
-            <p className="text-sm text-[#D8E2DC] mt-2 max-w-xl leading-relaxed">
-              {isTa
-                ? '115+ சேவைகள் • சுகாதாரமான தனி அறைகள் • மறைமுக கட்டணங்கள் இல்லை'
-                : '115+ treatments • Hygienic private suites • No hidden charges'}
-            </p>
-          </motion.div>
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+            <span>{isTa ? 'முகப்புக்குத் திரும்பு' : 'Back to Home'}</span>
+          </motion.button>
 
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: 0.12, ease: LUXURY_EASE }}
-            className="flex items-center gap-2.5 text-xs text-[#E5C158] shrink-0"
-          >
-            <Sparkles className="w-4 h-4 shrink-0" />
-            <span>
-              {isTa
-                ? 'நேரடியாக 1-தட்டில் புக் செய்யவும் அல்லது + மூலம் சேர்க்கவும்'
-                : 'Tap Book directly, or tap + to bundle multiple services'}
-            </span>
-          </motion.div>
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: LUXURY_EASE }}
+              className="min-w-0"
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#E5C158] mb-2">
+                {isTa
+                  ? 'வெளிப்படையான ஆம்பூர் கட்டணப் பட்டியல்'
+                  : 'TRANSPARENT AMBUR RATE CARD'}
+              </p>
+              <h1 className="font-editorial text-[clamp(1.8rem,6.2vw,3rem)] font-semibold text-white leading-[1.14] break-words">
+                {isTa ? 'சலூன் & மணப்பெண் சேவைப் பட்டியல்' : 'Salon & Bridal Service Menu'}
+              </h1>
+              <p className="text-sm text-[#D8E2DC] mt-2 max-w-xl leading-relaxed">
+                {isTa
+                  ? '115+ சேவைகள் • உங்கள் விருப்ப சேவைகளை பையில் சேர்த்து ஒரே நேரத்தில் முன்பதிவு செய்யுங்கள்'
+                  : '115+ treatments • Add your chosen treatments to your Bag and confirm together in Booking'}
+              </p>
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, delay: 0.12, ease: LUXURY_EASE }}
+              className="flex items-center gap-2.5 text-xs text-[#E5C158] shrink-0"
+            >
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span>
+                {isTa
+                  ? 'சேவைகளைத் தேர்ந்தெடுத்து பையில் (+ Add to Bag) சேர்க்கவும்'
+                  : 'Select services with + Add to Bag to see live total & time'}
+              </span>
+            </motion.div>
+          </div>
         </div>
       </section>
 
-      {/* Sticky Search & Category Filter Bar — Calibrated Exactly to Responsive Header Height */}
-      <div className="sticky top-[68px] sm:top-[74px] md:top-[82px] z-30 bg-[#FAF8F4]/96 backdrop-blur-md border-b border-[#E2D7C5]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 space-y-3">
+      {/* Search & Full-Visibility Category Filter Bar (Wraps cleanly so every Category Name is 100% visible) */}
+      <div className="bg-[#FAF8F4] border-b border-[#E2D7C5]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-3.5">
           {/* Search Input */}
           <div className="relative">
             <Search className="w-4 h-4 text-[#6B7670] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -293,37 +279,42 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
             )}
           </div>
 
-          {/* Horizontal Scrollable Category Tabs with Sliding Gold Highlight */}
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-            {tabs.map((tab) => {
-              const isActive = activeTab === tab.id && !searchQuery.trim();
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setActiveTab(tab.id);
-                    if (tab.id !== 'threading-wax') setWaxVariant('all');
-                  }}
-                  className={`relative min-h-[38px] px-3.5 py-1.5 rounded-sm text-xs font-semibold tracking-[0.06em] whitespace-nowrap transition-colors cursor-pointer border overflow-hidden ${
-                    isActive
-                      ? 'border-[#D4AF37] text-[#062619]'
-                      : 'bg-white text-[#13221B] border-[#E2D7C5] hover:border-[#D4AF37]'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.span
-                      layoutId="services-tab-pill"
-                      transition={LUXURY_SPRING}
-                      className="absolute inset-0 metallic-gold-btn"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span className="relative z-10">{tab.label}</span>
-                </button>
-              );
-            })}
+          {/* Wrapped Full-Name Category Tabs so NONE are cut off on screen */}
+          <div>
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#9E7828] mb-2">
+              {isTa ? 'சேவை வகைகள்' : 'Browse by Category'}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {tabs.map((tab) => {
+                const isActive = activeTab === tab.id && !searchQuery.trim();
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setActiveTab(tab.id);
+                      if (tab.id !== 'threading-wax') setWaxVariant('all');
+                    }}
+                    className={`relative min-h-[38px] px-3.5 py-1.5 rounded-sm text-xs font-semibold tracking-[0.04em] transition-colors cursor-pointer border overflow-hidden ${
+                      isActive
+                        ? 'border-[#D4AF37] text-[#062619]'
+                        : 'bg-white text-[#13221B] border-[#E2D7C5] hover:border-[#D4AF37]'
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="services-tab-pill"
+                        transition={LUXURY_SPRING}
+                        className="absolute inset-0 metallic-gold-btn"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Compact Waxing Variant Sub-Filter when Threading & Wax is active */}
@@ -332,10 +323,10 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
               initial={{ opacity: 0, y: -4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.2, ease: LUXURY_EASE }}
-              className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-0.5"
+              className="flex flex-wrap items-center gap-2 pt-1"
             >
               <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6B7670] shrink-0">
-                {isTa ? 'வாக்ஸ் வகை:' : 'Waxing:'}
+                {isTa ? 'வாக்ஸ் வகை:' : 'Waxing Type:'}
               </span>
               {waxTabs.map((wt) => {
                 const active = waxVariant === wt.id;
@@ -344,7 +335,7 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
                     key={wt.id}
                     type="button"
                     onClick={() => setWaxVariant(wt.id)}
-                    className={`min-h-[32px] px-3 py-1 rounded-sm text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer border ${
+                    className={`min-h-[32px] px-3 py-1 rounded-sm text-[11px] font-semibold transition-colors cursor-pointer border ${
                       active
                         ? 'bg-[#062619] text-[#E5C158] border-[#062619]'
                         : 'bg-[#F4EFE6] text-[#4E5852] border-[#E2D7C5] hover:border-[#062619]'
@@ -359,9 +350,9 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
         </div>
       </div>
 
-      {/* Results Count + Animated Service Cards Grid */}
+      {/* Results Count + Full Category Heading Sections + Bag-Only Service Cards */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8">
-        <div className="flex items-center justify-between gap-3 mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <p className="text-xs font-medium text-[#4E5852] tabular-nums">
             {isTa
               ? `${filteredServices.length} சேவைகள் காட்டப்படுகின்றன`
@@ -372,19 +363,23 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
           </p>
 
           {selectedBagIds.length > 0 && (
-            <button
+            <motion.button
               type="button"
-              onClick={() => setBagOpen(true)}
-              className="text-xs font-semibold text-[#062619] underline decoration-[#D4AF37] underline-offset-4 cursor-pointer"
+              whileTap={{ scale: 0.95 }}
+              onClick={onOpenBag}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-[#062619] text-[#E5C158] border border-[#D4AF37]/50 text-xs font-semibold cursor-pointer"
             >
-              {isTa
-                ? `பையில் உள்ளவை (${selectedBagIds.length})`
-                : `View Bag (${selectedBagIds.length})`}
-            </button>
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>
+                {isTa
+                  ? `பையைப் பார் (${selectedBagIds.length})`
+                  : `View Bag (${selectedBagIds.length})`}
+              </span>
+            </motion.button>
           )}
         </div>
 
-        {filteredServices.length === 0 ? (
+        {groupedSections.length === 0 ? (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -411,98 +406,97 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
             </button>
           </motion.div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-3.5">
-            {filteredServices.map((item) => {
-              const inBag = selectedBagIds.includes(item.id);
-              return (
-                <motion.div
-                  key={item.id}
-                  whileHover={{ y: -2 }}
-                  transition={{ duration: 0.18, ease: LUXURY_EASE }}
-                  className={`bg-white border rounded-sm px-4 py-3.5 flex flex-col gap-3 transition-all ${
-                    inBag
-                      ? 'border-[#D4AF37] ring-1 ring-[#D4AF37]/30 shadow-[0_10px_24px_-16px_rgba(6,38,25,0.22)]'
-                      : 'border-[#E2D7C5] hover:border-[#C59A38] hover:shadow-[0_10px_24px_-18px_rgba(6,38,25,0.18)]'
-                  }`}
-                >
-                  {/* Row 1: Full Unclipped Service Heading + Exact INR Price */}
-                  <div className="flex items-start justify-between gap-3">
-                    <h2 className="text-[15px] sm:text-base font-semibold text-[#13221B] leading-snug break-words flex-1 min-w-0">
-                      {item.name}
+          <div className="space-y-10">
+            {groupedSections.map(({ group, items }) => (
+              <div key={group.id} className="space-y-4">
+                {/* Prominent Full Category Heading Banner */}
+                <div className="border-l-[3px] border-[#D4AF37] pl-3.5 py-0.5 flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E2D7C5] pb-3">
+                  <div className="min-w-0">
+                    <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#062619] leading-tight break-words">
+                      {isTa ? group.taTitle : group.enTitle}
                     </h2>
-                    <span className="font-editorial text-lg sm:text-xl font-bold text-[#062619] tabular-nums whitespace-nowrap shrink-0">
-                      {item.priceDisplay}
-                    </span>
+                    <p className="text-xs sm:text-[13px] text-[#4E5852] mt-1 leading-relaxed">
+                      {isTa ? group.taSubtitle : group.enSubtitle}
+                    </p>
                   </div>
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#9E7828] tabular-nums shrink-0">
+                    {items.length} {items.length === 1 ? (isTa ? 'சேவை' : 'item') : (isTa ? 'சேவைகள்' : 'items')}
+                  </span>
+                </div>
 
-                  {/* Row 2: Duration / Qualifier + Bag Toggle + Direct 1-Tap Book CTA */}
-                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#F2ECE1]">
-                    <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#4E5852]">
-                      <span className="inline-flex items-center gap-1 tabular-nums">
-                        <Clock className="w-3.5 h-3.5 text-[#9E7828] shrink-0" />
-                        {formatEstimatedDuration(item.estimatedMinutes)}
-                      </span>
-                      {item.qualifier && (
-                        <>
-                          <span aria-hidden="true">•</span>
-                          <span className="break-words">{item.qualifier}</span>
-                        </>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.86 }}
-                        onClick={() => handleToggleBagItem(item.id)}
-                        aria-label={
+                {/* Service Cards Grid (No Book Button — Clean Add-to-Bag Experience) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-3.5">
+                  {items.map((item) => {
+                    const inBag = selectedBagIds.includes(item.id);
+                    return (
+                      <motion.div
+                        key={item.id}
+                        whileHover={{ y: -2 }}
+                        transition={{ duration: 0.18, ease: LUXURY_EASE }}
+                        className={`bg-white border rounded-sm px-4 py-3.5 flex flex-col gap-3 transition-all ${
                           inBag
-                            ? `Remove ${item.name} from booking bag`
-                            : `Add ${item.name} to multi-service bag`
-                        }
-                        title={inBag ? 'Added to bag' : 'Add to multi-service bag'}
-                        className={`h-10 px-2.5 rounded-sm border inline-flex items-center justify-center gap-1 text-[11px] font-semibold transition-colors cursor-pointer shrink-0 ${
-                          inBag
-                            ? 'bg-[#062619] border-[#062619] text-[#E5C158]'
-                            : 'bg-[#FAF8F4] border-[#D9CEBC] text-[#13221B] hover:border-[#062619]'
+                            ? 'border-[#D4AF37] ring-1 ring-[#D4AF37]/35 bg-[#FFFDF8] shadow-[0_10px_24px_-16px_rgba(6,38,25,0.22)]'
+                            : 'border-[#E2D7C5] hover:border-[#C59A38] hover:shadow-[0_10px_24px_-18px_rgba(6,38,25,0.18)]'
                         }`}
                       >
-                        {inBag ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                        <span className="hidden sm:inline">{inBag ? (isTa ? 'சேர்க்கப்பட்டது' : 'In Bag') : (isTa ? 'பை' : 'Bag')}</span>
-                      </motion.button>
+                        {/* Row 1: Full Unclipped Service Heading + Exact INR Price */}
+                        <div className="flex items-start justify-between gap-3">
+                          <h3 className="text-[15px] sm:text-base font-semibold text-[#13221B] leading-snug break-words flex-1 min-w-0">
+                            {item.name}
+                          </h3>
+                          <span className="font-editorial text-lg sm:text-xl font-bold text-[#062619] tabular-nums whitespace-nowrap shrink-0">
+                            {item.priceDisplay}
+                          </span>
+                        </div>
 
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.95 }}
-                        onClick={() => onOpenBooking(item.id, item.name)}
-                        className="metallic-gold-btn luxury-gold-cta min-h-[40px] px-4 py-2 rounded-sm text-[11px] font-bold uppercase tracking-[0.12em] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                      >
-                        <span>{isTa ? 'புக்' : 'Book'}</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </motion.button>
-                    </div>
-                  </div>
-                </motion.div>
-              );
-            })}
+                        {/* Row 2: Duration / Qualifier + Add to Bag Button (No Book CTA in list) */}
+                        <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#F2ECE1]">
+                          <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#4E5852]">
+                            <span className="inline-flex items-center gap-1 tabular-nums">
+                              <Clock className="w-3.5 h-3.5 text-[#9E7828] shrink-0" />
+                              {formatEstimatedDuration(item.estimatedMinutes)}
+                            </span>
+                            {item.qualifier && (
+                              <>
+                                <span aria-hidden="true">•</span>
+                                <span className="break-words">{item.qualifier}</span>
+                              </>
+                            )}
+                          </div>
+
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.92 }}
+                            onClick={() => onToggleBagItem(item.id)}
+                            aria-pressed={inBag}
+                            className={`min-h-[40px] px-4 py-2 rounded-sm border inline-flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                              inBag
+                                ? 'bg-[#062619] border-[#062619] text-[#E5C158]'
+                                : 'metallic-gold-btn luxury-gold-cta border-[#D4AF37]'
+                            }`}
+                          >
+                            {inBag ? (
+                              <>
+                                <Check className="w-4 h-4 shrink-0" />
+                                <span>{isTa ? 'பையில் உள்ளது' : 'Added to Bag'}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="w-4 h-4 shrink-0" />
+                                <span>{isTa ? 'பையில் சேர்' : 'Add to Bag'}</span>
+                              </>
+                            )}
+                          </motion.button>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </section>
-
-      {/* Portaled Multi-Service Bag Floating Dock & Review Sheet */}
-      <BookingBagSheet
-        selectedItems={selectedItems}
-        quickAddOns={quickAddOns}
-        estimatedTotal={estimatedTotal}
-        totalMinutes={totalMinutes}
-        hasOnwardsItem={hasOnwardsItem}
-        whatsappMessage={whatsappMessage}
-        bagOpen={bagOpen}
-        onSetBagOpen={setBagOpen}
-        onToggleItem={handleToggleBagItem}
-        onClearAll={() => setSelectedBagIds([])}
-        onProceedBooking={handleProceedBagBooking}
-      />
     </div>
   );
 };

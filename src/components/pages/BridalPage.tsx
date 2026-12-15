@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowLeft,
   ArrowRight,
   Calendar,
   Check,
@@ -97,6 +98,7 @@ const ALL_SIX_BRIDAL_TIERS: BridalMakeupTier[] = [
 
 export const BridalPage: React.FC<BridalPageProps> = ({
   lang,
+  onBackHome,
   onOpenBooking,
   onOpenServices,
 }) => {
@@ -241,9 +243,19 @@ export const BridalPage: React.FC<BridalPageProps> = ({
   return (
     <div className="min-h-screen bg-[#FAF8F4] text-[#13221B] pb-28 md:pb-16">
       {/* Deep Forest Emerald Bridal Hero with Shimmer Aura */}
-      <section className="relative overflow-hidden emerald-sparkle-banner pt-[90px] sm:pt-[96px] md:pt-[108px] pb-10 md:pb-12 px-4 sm:px-6 lg:px-8 border-b border-[#D4AF37]/25">
+      <section className="relative overflow-hidden emerald-sparkle-banner pt-[96px] sm:pt-[104px] md:pt-[116px] pb-10 md:pb-12 px-4 sm:px-6 lg:px-8 border-b border-[#D4AF37]/25">
         <GoldShimmerAura />
         <div className="relative z-10 max-w-5xl mx-auto">
+          <motion.button
+            type="button"
+            whileHover={{ x: -2 }}
+            whileTap={{ scale: 0.96 }}
+            onClick={onBackHome}
+            className="mb-4 inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-sm border border-[#D4AF37]/45 bg-[#062619]/80 hover:bg-[#0B3524] text-[11px] font-semibold uppercase tracking-[0.16em] text-[#E5C158] hover:text-white transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+            <span>{isTa ? 'முகப்புக்குத் திரும்பு' : 'Back to Home'}</span>
+          </motion.button>
           <motion.p
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}

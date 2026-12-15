@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react';
-import { Check, ExternalLink, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Check, Clock, ExternalLink, Plus, ShoppingBag, Sparkles, X } from 'lucide-react';
 import { ALL_MENU_SERVICES, EnrichedMenuServiceItem } from '../../data/serviceMenuData';
 import type { PortalLanguage } from '../../onboarding/types';
+import { LUXURY_EASE } from '../EditorialMotion';
 
 interface StudioServicePickerProps {
   lang: PortalLanguage;
@@ -9,6 +11,7 @@ interface StudioServicePickerProps {
   onToggleService: (serviceId: string) => void;
   onClearAll: () => void;
   onOpenFullMenuPage?: () => void;
+  onOpenBag?: () => void;
 }
 
 type TabCategoryId = 'threading' | 'skin' | 'hair' | 'spa' | 'saree' | 'nails';
@@ -23,15 +26,21 @@ interface CategoryTabDef {
 const BOOKING_CATEGORY_TABS: CategoryTabDef[] = [
   {
     id: 'threading',
-    en: 'Threading',
-    ta: 'த்ரெட்டிங்',
-    match: (item) => item.categoryId === 'threading',
+    en: 'Threading & Wax',
+    ta: 'த்ரெடிங் & வாக்ஸ்',
+    match: (item) =>
+      item.categoryId === 'threading' ||
+      Boolean(item.waxingVariant) ||
+      item.subgroupTitle.toLowerCase().includes('wax'),
   },
   {
     id: 'skin',
     en: 'Skin & Hydra',
     ta: 'சருமம் & ஹைட்ரா',
-    match: (item) => item.categoryId === 'skincare',
+    match: (item) =>
+      item.categoryId === 'skincare' &&
+      !item.waxingVariant &&
+      !item.subgroupTitle.toLowerCase().includes('wax'),
   },
   {
     id: 'hair',
@@ -44,8 +53,8 @@ const BOOKING_CATEGORY_TABS: CategoryTabDef[] = [
   },
   {
     id: 'spa',
-    en: 'Spa Therapy',
-    ta: 'ஸ்பா சிகிச்சை',
+    en: 'Spa & Mani-Pedi',
+    ta: 'ஸ்பா & மெனிக்யூர்',
     match: (item) => item.categoryId === 'spa' || item.categoryId === 'handfoot',
   },
   {
@@ -63,7 +72,7 @@ const BOOKING_CATEGORY_TABS: CategoryTabDef[] = [
   },
 ];
 
-function detectCategoryForIds(ids: string[]): TabCategoryId {
+function detectCategoryForIds(ids: string[]): TabCategoryId | null {
   if (ids.length > 0) {
     const first = ALL_MENU_SERVICES.find((item) => item.id === ids[0]);
     if (first) {
@@ -71,7 +80,8 @@ function detectCategoryForIds(ids: string[]): TabCategoryId {
       if (matched) return matched.id;
     }
   }
-  return 'skin';
+  // Never auto-pick Skin & Hydra when no service is preselected
+  return null;
 }
 
 function formatMinutesLabel(minutes: number, lang: PortalLanguage): string {
@@ -85,10 +95,19 @@ export const StudioServicePicker: React.FC<StudioServicePickerProps> = ({
   onToggleService,
   onClearAll,
   onOpenFullMenuPage,
+  onOpenBag,
 }) => {
-  const [activeTab, setActiveTab] = useState<TabCategoryId>(() =>
+  const [activeTab, setActiveTab] = useState<TabCategoryId | null>(() =>
     detectCategoryForIds(selectedIds)
   );
+
+  // If user comes back with newly bagged items and no tab is open yet, gently reveal their category
+  useEffect(() => {
+    if (activeTab === null && selectedIds.length > 0) {
+      const detected = detectCategoryForIds(selectedIds);
+      if (detected) setActiveTab(detected);
+    }
+  }, [selectedIds, activeTab]);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
@@ -109,12 +128,15 @@ export const StudioServicePicker: React.FC<StudioServicePickerProps> = ({
   );
 
   const activeCategoryDef = useMemo(
-    () => BOOKING_CATEGORY_TABS.find((t) => t.id === activeTab) ?? BOOKING_CATEGORY_TABS[1],
+    () => (activeTab ? BOOKING_CATEGORY_TABS.find((t) => t.id === activeTab) ?? null : null),
     [activeTab]
   );
 
   const visibleItems = useMemo(
-    () => ALL_MENU_SERVICES.filter((item) => activeCategoryDef.match(item)),
+    () =>
+      activeCategoryDef
+        ? ALL_MENU_SERVICES.filter((item) => activeCategoryDef.match(item))
+        : [],
     [activeCategoryDef]
   );
 
@@ -136,149 +158,214 @@ export const StudioServicePicker: React.FC<StudioServicePickerProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Sharp Architectural Category Tabs + Browse Full Menu Link */}
-      <div className="flex items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label={lang === 'ta' ? 'சேவை வகைகள்' : 'Service categories'}
-          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 flex-1"
-        >
-          {BOOKING_CATEGORY_TABS.map((tab) => {
-            const isActive = activeTab === tab.id;
-            const picked = countByTab[tab.id];
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveTab(tab.id)}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-sm text-[11px] font-semibold uppercase tracking-[0.12em] whitespace-nowrap shrink-0 border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                  isActive
-                    ? 'bg-[#0f2b22] text-[#faf7f2] border-[#0f2b22] border-b-2 border-b-[#c59a38]'
-                    : 'bg-[#faf7f2] text-[#635a52] border-[#e2d7c5] hover:border-[#c59a38] hover:text-[#1e1a17]'
-                }`}
-              >
-                <span>{lang === 'ta' ? tab.ta : tab.en}</span>
-                {picked > 0 && (
-                  <span
-                    className={`text-[10px] tabular-nums ${
-                      isActive ? 'text-[#c59a38]' : 'text-[#9e7828]'
-                    }`}
-                  >
-                    ({picked})
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+      {/* Category Header + Browse Full Menu Link */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#9E7828]">
+          {lang === 'ta'
+            ? 'சேவை வகையைத் தேர்ந்தெடுக்கவும்'
+            : 'Choose a Category to Add Services to Your Bag'}
+        </p>
 
         {onOpenFullMenuPage && (
           <button
             type="button"
             onClick={onOpenFullMenuPage}
-            className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0f2b22] hover:text-[#9e7828] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#062619] hover:text-[#9E7828] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
-            <span>{lang === 'ta' ? 'முழு மெனு' : 'Full Menu'}</span>
+            <span>{lang === 'ta' ? 'முழு மெனு (115+)' : 'Browse Full Menu'}</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
 
-      {/* Crisp Selectable Service Rows */}
-      <div className="rounded-sm border border-[#e2d7c5] bg-[#faf7f2] divide-y divide-[#e2d7c5]/75 max-h-[310px] overflow-y-auto">
-        {visibleItems.map((item) => {
-          const isSelected = selectedSet.has(item.id);
+      {/* Wrapped Full-Name Architectural Category Tabs (None auto-selected on fresh load) */}
+      <div
+        role="tablist"
+        aria-label={lang === 'ta' ? 'சேவை வகைகள்' : 'Service categories'}
+        className="flex flex-wrap items-center gap-2"
+      >
+        {BOOKING_CATEGORY_TABS.map((tab) => {
+          const isActive = activeTab === tab.id;
+          const picked = countByTab[tab.id];
           return (
-            <button
-              key={item.id}
+            <motion.button
+              key={tab.id}
               type="button"
-              onClick={() => onToggleService(item.id)}
-              aria-pressed={isSelected}
-              className={`w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                isSelected ? 'bg-[#f2ebe1]' : 'bg-[#faf7f2] hover:bg-white'
+              role="tab"
+              aria-selected={isActive}
+              whileTap={{ scale: 0.95 }}
+              onClick={() => setActiveTab((prev) => (prev === tab.id ? null : tab.id))}
+              className={`min-h-[40px] px-3.5 py-2 rounded-sm text-[11px] font-semibold uppercase tracking-[0.1em] border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                isActive
+                  ? 'bg-[#062619] text-[#FDFBF7] border-[#062619] border-b-2 border-b-[#D4AF37]'
+                  : 'bg-[#FAF8F4] text-[#4E5852] border-[#E2D7C5] hover:border-[#D4AF37] hover:text-[#13221B]'
               }`}
             >
-              <div className="min-w-0 flex-1">
-                <p
-                  className={`text-sm font-semibold leading-snug break-words ${
-                    isSelected ? 'text-[#0f2b22]' : 'text-[#1e1a17]'
-                  }`}
-                >
-                  {item.name}
-                </p>
-                <p className="text-xs text-[#635a52] mt-0.5 tabular-nums">
-                  {formatMinutesLabel(item.estimatedMinutes, lang)}
-                  {item.qualifier ? ` · ${item.qualifier}` : ''}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3 shrink-0">
-                <span className="text-sm font-semibold text-[#0f2b22] tabular-nums">
-                  {item.priceDisplay}
-                </span>
-
+              <span>{lang === 'ta' ? tab.ta : tab.en}</span>
+              {picked > 0 && (
                 <span
-                  aria-hidden="true"
-                  className={`w-5 h-5 rounded-[2px] border flex items-center justify-center transition-colors ${
-                    isSelected
-                      ? 'bg-[#0f2b22] border-[#0f2b22] text-[#c59a38]'
-                      : 'bg-white border-[#d2c5b0] text-transparent'
+                  className={`text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-sm ${
+                    isActive
+                      ? 'bg-[#D4AF37] text-[#062619]'
+                      : 'bg-[#062619] text-[#E5C158]'
                   }`}
                 >
-                  <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                  {picked}
                 </span>
-              </div>
-            </button>
+              )}
+            </motion.button>
           );
         })}
       </div>
 
-      {/* Selected Service Chips + Mobile Full Menu Link */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {selectedItems.length > 0 ? (
+      {/* Category Prompt or Animated Selectable Service List */}
+      <AnimatePresence mode="wait">
+        {!activeCategoryDef ? (
+          <motion.div
+            key="select-prompt"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.22, ease: LUXURY_EASE }}
+            className="rounded-sm border border-dashed border-[#D4AF37]/65 bg-[#FAF8F4] px-5 py-7 text-center space-y-2"
+          >
+            <Sparkles className="w-5 h-5 text-[#B88A24] mx-auto" />
+            <p className="text-sm font-semibold text-[#13221B]">
+              {lang === 'ta'
+                ? 'மேலே உள்ள ஒரு சேவை வகையைத் தட்டி சிகிச்சைகளைப் பாருங்கள்'
+                : 'Tap any category above to view treatments & add to your Bag'}
+            </p>
+            <p className="text-xs text-[#4E5852]">
+              {lang === 'ta'
+                ? 'நீங்கள் தேர்ந்தெடுக்கும் அனைத்து சேவைகளும் உங்கள் பையில் சேர்ந்து படி 3-இல் நேரத்துடன் காட்டப்படும்.'
+                : 'Every treatment you pick is saved in your Bag and listed with estimated time in Step 3.'}
+            </p>
+          </motion.div>
+        ) : (
+          <motion.div
+            key={activeCategoryDef.id}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.24, ease: LUXURY_EASE }}
+            className="rounded-sm border border-[#E2D7C5] bg-[#FAF8F4] overflow-hidden"
+          >
+            <div className="px-4 py-2.5 bg-[#062619] text-[#FDFBF7] flex items-center justify-between gap-2 border-b border-[#D4AF37]/30">
+              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#E5C158]">
+                {lang === 'ta' ? activeCategoryDef.ta : activeCategoryDef.en}
+              </span>
+              <span className="text-[11px] text-[#C6D5CC] tabular-nums">
+                {visibleItems.length} {lang === 'ta' ? 'சேவைகள்' : 'treatments'}
+              </span>
+            </div>
+
+            <div className="divide-y divide-[#E2D7C5]/75 max-h-[340px] overflow-y-auto">
+              {visibleItems.map((item) => {
+                const isSelected = selectedSet.has(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onToggleService(item.id)}
+                    aria-pressed={isSelected}
+                    className={`w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                      isSelected ? 'bg-[#F4EFE4]' : 'bg-[#FAF8F4] hover:bg-white'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-sm font-semibold leading-snug break-words ${
+                          isSelected ? 'text-[#062619]' : 'text-[#13221B]'
+                        }`}
+                      >
+                        {item.name}
+                      </p>
+                      <p className="text-xs text-[#4E5852] mt-0.5 tabular-nums inline-flex items-center gap-1.5 flex-wrap">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-[#9E7828]" />
+                          {formatMinutesLabel(item.estimatedMinutes, lang)}
+                        </span>
+                        {item.qualifier ? <span>· {item.qualifier}</span> : null}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="text-sm font-bold text-[#062619] tabular-nums">
+                        {item.priceDisplay}
+                      </span>
+
+                      <span
+                        aria-hidden="true"
+                        className={`min-h-[32px] px-2.5 py-1 rounded-sm border text-[10px] font-bold uppercase tracking-[0.1em] inline-flex items-center gap-1 transition-colors ${
+                          isSelected
+                            ? 'bg-[#062619] border-[#062619] text-[#E5C158]'
+                            : 'bg-white border-[#D4AF37]/75 text-[#062619]'
+                        }`}
+                      >
+                        {isSelected ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                            <span>{lang === 'ta' ? 'பையில்' : 'In Bag'}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>{lang === 'ta' ? 'சேர்' : 'Add'}</span>
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Selected Bag Chips + Quick Review Bag Button */}
+      {selectedItems.length > 0 && (
+        <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5 flex-1">
             {selectedItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onToggleService(item.id)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-[#0f2b22] border border-[#c59a38]/60 text-xs font-medium text-[#faf7f2] hover:bg-[#163b2f] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-[#062619] border border-[#D4AF37]/60 text-xs font-medium text-[#FDFBF7] hover:bg-[#0B3524] transition-colors cursor-pointer"
               >
-                <span className="max-w-[165px] truncate">{item.name}</span>
-                <X className="w-3 h-3 text-[#c59a38] shrink-0" />
+                <span className="max-w-[180px] truncate">{item.name}</span>
+                <X className="w-3 h-3 text-[#E5C158] shrink-0" />
               </button>
             ))}
             {selectedItems.length > 1 && (
               <button
                 type="button"
                 onClick={onClearAll}
-                className="text-[11px] uppercase tracking-[0.12em] font-semibold text-[#635a52] hover:text-[#0f2b22] px-1.5 py-1 cursor-pointer"
+                className="text-[11px] uppercase tracking-[0.12em] font-semibold text-[#A62626] hover:underline px-1.5 py-1 cursor-pointer"
               >
-                {lang === 'ta' ? 'அழி' : 'Clear'}
+                {lang === 'ta' ? 'அனைத்தையும் நீக்கு' : 'Clear Bag'}
               </button>
             )}
           </div>
-        ) : (
-          <span className="text-xs text-[#635a52]">
-            {lang === 'ta'
-              ? 'சேவையைத் தேர்ந்தெடுக்க தட்டவும் (நீக்க மீண்டும் தட்டவும்)'
-              : 'Tap any service to select · Tap again to unselect'}
-          </span>
-        )}
 
-        {onOpenFullMenuPage && (
-          <button
-            type="button"
-            onClick={onOpenFullMenuPage}
-            className="sm:hidden inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0f2b22] hover:text-[#9e7828] whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <span>{lang === 'ta' ? 'முழு மெனு' : 'Full Menu'}</span>
-            <ExternalLink className="w-3 h-3" />
-          </button>
-        )}
-      </div>
+          {onOpenBag && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.95 }}
+              onClick={onOpenBag}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-[#FAF4E4] border border-[#D4AF37]/70 text-[11px] font-bold uppercase tracking-[0.12em] text-[#062619] cursor-pointer shrink-0"
+            >
+              <ShoppingBag className="w-3.5 h-3.5 text-[#9E7828]" />
+              <span>
+                {lang === 'ta'
+                  ? `பையைப் பார் (${selectedItems.length})`
+                  : `Open Bag (${selectedItems.length})`}
+              </span>
+            </motion.button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

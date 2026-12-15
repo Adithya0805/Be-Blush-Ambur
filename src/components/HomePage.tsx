@@ -9,8 +9,8 @@ import {
   Droplets,
   GraduationCap,
   Images,
-  MapPin,
   MessageCircle,
+  Plus,
   Scissors,
   Star,
 } from 'lucide-react';
@@ -44,6 +44,8 @@ interface HomePageProps {
   onChangeLang?: (lang: PortalLanguage) => void;
   onNavigate: (route: AppRoute) => void;
   onOpenBooking: (preselectedService?: string, serviceDisplayName?: string) => void;
+  selectedBagIds?: string[];
+  onToggleBagItem?: (serviceId: string) => void;
 }
 
 const PILLAR_ICONS: Record<
@@ -65,6 +67,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   lang,
   onNavigate,
   onOpenBooking,
+  selectedBagIds = [],
+  onToggleBagItem,
 }) => {
   const isTa = lang === 'ta';
   const content = HOMEPAGE_REINE_COPY[lang];
@@ -182,21 +186,10 @@ export const HomePage: React.FC<HomePageProps> = ({
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.58, delay: 0.24, ease: LUXURY_EASE }}
-              className="text-sm sm:text-base text-[#FDFBF7]/88 leading-relaxed max-w-lg mb-5"
+              className="text-sm sm:text-base text-[#FDFBF7]/88 leading-relaxed max-w-lg mb-7"
             >
               {content.hero.subtext}
             </motion.p>
-
-            {/* Quick Location & Hours Info Strip */}
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.3, ease: LUXURY_EASE }}
-              className="inline-flex items-start gap-2 px-3 py-2 rounded-sm bg-[#062619]/85 border border-[#D4AF37]/40 text-xs text-[#FDFBF7]/94 tabular-nums mb-6 max-w-xl"
-            >
-              <MapPin className="w-3.5 h-3.5 text-[#E5C158] shrink-0 mt-0.5" />
-              <span className="leading-snug">{content.hero.infoStrip}</span>
-            </motion.div>
 
             {/* Dual High-Contrast Hero CTA Buttons */}
             <motion.div
@@ -390,15 +383,17 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </div>
 
                 <dl className="divide-y divide-[#E6DEC8] border-y border-[#E6DEC8] mb-6">
-                  {content.pillars.hoursRows.map((row) => (
-                    <div
-                      key={row.label}
-                      className="py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-sm tabular-nums"
-                    >
-                      <dt className="font-medium text-[#4E5852]">{row.label}</dt>
-                      <dd className="font-semibold text-[#13221B] sm:text-right">{row.value}</dd>
-                    </div>
-                  ))}
+                  {content.pillars.hoursRows
+                    .filter((row) => !row.value.includes('S.K. Road') && !row.label.includes('முகவரி') && !row.label.includes('Address'))
+                    .map((row) => (
+                      <div
+                        key={row.label}
+                        className="py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-sm tabular-nums"
+                      >
+                        <dt className="font-medium text-[#4E5852]">{row.label}</dt>
+                        <dd className="font-semibold text-[#13221B] sm:text-right">{row.value}</dd>
+                      </div>
+                    ))}
                 </dl>
 
                 <motion.button
@@ -436,39 +431,70 @@ export const HomePage: React.FC<HomePageProps> = ({
           </EditorialReveal>
 
           <StaggerGroup staggerDelay={0.05} className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-4">
-            {content.menu.rows.map((item) => (
-              <StaggerItem key={item.id}>
-                <motion.div
-                  whileHover={{ y: -2 }}
-                  transition={{ duration: 0.18, ease: LUXURY_EASE }}
-                  className="bg-white border border-[#E6DEC8] hover:border-[#D4AF37] hover:shadow-[0_12px_28px_-20px_rgba(6,38,25,0.22)] rounded-sm px-4 sm:px-5 py-4 flex items-center justify-between gap-3 transition-all group"
-                >
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-editorial text-[1.2rem] sm:text-[1.32rem] font-semibold text-[#13221B] leading-snug">
-                      {item.name}
-                    </h3>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#4E5852] tabular-nums">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-[#9E7828]" />
-                        {item.duration}
-                      </span>
-                      <span aria-hidden="true">•</span>
-                      <span className="font-semibold text-[#062619] text-sm">{item.price}</span>
-                    </div>
-                  </div>
-
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.96 }}
-                    onClick={() => onOpenBooking(item.bookingServiceId, item.name)}
-                    className="metallic-gold-btn luxury-gold-cta min-h-[40px] px-4 py-2 rounded-sm text-[11px] font-bold uppercase tracking-[0.12em] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            {content.menu.rows.map((item) => {
+              const inBag = selectedBagIds.includes(item.bookingServiceId);
+              return (
+                <StaggerItem key={item.id}>
+                  <motion.div
+                    whileHover={{ y: -2 }}
+                    transition={{ duration: 0.18, ease: LUXURY_EASE }}
+                    className={`bg-white border rounded-sm px-4 sm:px-5 py-4 flex items-center justify-between gap-3 transition-all group ${
+                      inBag
+                        ? 'border-[#D4AF37] ring-1 ring-[#D4AF37]/30 shadow-[0_12px_28px_-20px_rgba(6,38,25,0.25)]'
+                        : 'border-[#E6DEC8] hover:border-[#D4AF37] hover:shadow-[0_12px_28px_-20px_rgba(6,38,25,0.22)]'
+                    }`}
                   >
-                    <span>{isTa ? 'முன்பதிவு' : 'Book'}</span>
-                    <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
-                  </motion.button>
-                </motion.div>
-              </StaggerItem>
-            ))}
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-editorial text-[1.2rem] sm:text-[1.32rem] font-semibold text-[#13221B] leading-snug">
+                        {item.name}
+                      </h3>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#4E5852] tabular-nums">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-[#9E7828]" />
+                          {item.duration}
+                        </span>
+                        <span aria-hidden="true">•</span>
+                        <span className="font-semibold text-[#062619] text-sm">{item.price}</span>
+                      </div>
+                    </div>
+
+                    {onToggleBagItem ? (
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.94 }}
+                        onClick={() => onToggleBagItem(item.bookingServiceId)}
+                        className={`min-h-[40px] px-3.5 py-2 rounded-sm text-[11px] font-bold uppercase tracking-[0.12em] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                          inBag
+                            ? 'bg-[#062619] text-[#E5C158] border border-[#D4AF37]/60'
+                            : 'metallic-gold-btn luxury-gold-cta'
+                        }`}
+                      >
+                        {inBag ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                        <span>
+                          {inBag
+                            ? isTa
+                              ? 'பையில் உள்ளது'
+                              : 'In Bag'
+                            : isTa
+                              ? 'பையில் சேர்'
+                              : 'Add to Bag'}
+                        </span>
+                      </motion.button>
+                    ) : (
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.96 }}
+                        onClick={() => onOpenBooking(item.bookingServiceId, item.name)}
+                        className="metallic-gold-btn luxury-gold-cta min-h-[40px] px-4 py-2 rounded-sm text-[11px] font-bold uppercase tracking-[0.12em] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <span>{isTa ? 'முன்பதிவு' : 'Book'}</span>
+                        <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+                      </motion.button>
+                    )}
+                  </motion.div>
+                </StaggerItem>
+              );
+            })}
           </StaggerGroup>
 
           <EditorialReveal delay={0.12} className="mt-10 flex justify-center">

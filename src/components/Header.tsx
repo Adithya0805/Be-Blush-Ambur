@@ -166,26 +166,9 @@ export const Header: React.FC<HeaderProps> = ({
           ))}
         </nav>
 
-        {/* Right: EN | தமிழ் Toggle + Metallic Gold BOOK Button (Always Visible) + Mobile Menu */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        {/* Right: EN | தமிழ் Toggle + Mobile Menu */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <LanguageSwitcher lang={lang} onChange={onChangeLang} tone="emerald" compact />
-
-          <motion.button
-            type="button"
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.98 }}
-            transition={{ duration: 0.16, ease: LUXURY_EASE }}
-            onClick={() => {
-              setMobileMenuOpen(false);
-              onOpenBooking();
-            }}
-            className="inline-flex metallic-gold-btn luxury-gold-cta min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-4 xl:px-5 rounded-sm text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.12em] sm:tracking-[0.16em] items-center justify-center whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <span className="sm:hidden">{lang === 'ta' ? 'புக்' : 'BOOK'}</span>
-            <span className="hidden sm:inline">
-              {lang === 'ta' ? 'நேரடி முன்பதிவு' : 'BOOK ONLINE'}
-            </span>
-          </motion.button>
 
           <motion.button
             type="button"
