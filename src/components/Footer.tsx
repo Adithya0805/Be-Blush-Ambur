@@ -53,7 +53,7 @@ export const Footer: React.FC<FooterProps> = ({
       : 'South Indian bridal artistry, Korean glass-skin facials, Keratin hair care, and certified beauty education in the heart of Ambur.';
 
   return (
-    <footer className="w-full bg-[#062619] text-[#FDFBF7] pt-14 pb-24 md:pb-12 border-t border-[#D4AF37]/30">
+    <footer className="w-full bg-[#062619] text-[#FDFBF7] pt-14 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-12 border-t border-[#D4AF37]/30">
       <div className="max-w-[1260px] mx-auto px-5 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-10 border-b border-[#D4AF37]/20">
           {/* Official Brand Logo & Socials */}

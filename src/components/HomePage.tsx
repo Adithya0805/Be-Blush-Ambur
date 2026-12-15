@@ -101,9 +101,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   return (
     <div className="flex flex-col w-full bg-[#FAF8F4] text-[#13221B]">
       {/* =====================================================================
-       * SECTION 1: CINEMATIC FULL-BLEED HERO WITH BREATHING KEN BURNS & AURA
+       * SECTION 1: CINEMATIC FULL-BLEED HERO — EDGE-TO-EDGE 100DVH FIT
        * ===================================================================== */}
-      <section className="relative w-full min-h-[600px] sm:min-h-[660px] lg:min-h-[82vh] bg-[#062619] text-[#FDFBF7] flex items-end md:items-center overflow-hidden">
+      <section className="relative w-full min-h-[100dvh] md:min-h-[92vh] lg:min-h-[100svh] bg-[#062619] text-[#FDFBF7] flex flex-col justify-end md:justify-center overflow-hidden">
         {/* Subtle Ken Burns Breathing Zoom — Desktop */}
         <motion.img
           initial={{ scale: 1.08, opacity: 0.9 }}
@@ -115,7 +115,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           className="hidden md:block absolute inset-0 w-full h-full object-cover object-right select-none pointer-events-none will-change-transform"
         />
 
-        {/* Subtle Ken Burns Breathing Zoom — Mobile */}
+        {/* Subtle Ken Burns Breathing Zoom — Mobile (portrait anchored cleanly in upper frame) */}
         <motion.img
           initial={{ scale: 1.06, opacity: 0.92 }}
           animate={{ scale: 1, opacity: 1 }}
@@ -123,7 +123,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           src={HERO_BANNER_MOBILE}
           alt={content.hero.bannerAlt}
           referrerPolicy="no-referrer"
-          className="md:hidden absolute inset-0 w-full h-full object-cover object-[center_12%] select-none pointer-events-none will-change-transform"
+          className="md:hidden absolute inset-x-0 top-0 w-full h-[66dvh] object-cover object-[center_10%] select-none pointer-events-none will-change-transform"
         />
 
         {/* Ambient Floating Golden Shimmer Orbs */}
@@ -136,27 +136,27 @@ export const HomePage: React.FC<HomePageProps> = ({
         />
         <div
           aria-hidden="true"
-          className="hidden md:block absolute inset-0 pointer-events-none bg-gradient-to-t from-[#062619]/65 via-transparent to-[#062619]/50"
+          className="hidden md:block absolute inset-0 pointer-events-none bg-gradient-to-t from-[#062619]/70 via-transparent to-[#062619]/50"
         />
 
-        {/* Calibrated Deep Forest Emerald Scrim — Mobile Bottom-Weighted */}
+        {/* Calibrated Deep Forest Emerald Scrim — Mobile Top Header Blend + Seamless Lower Emerald Anchor */}
         <div
           aria-hidden="true"
-          className="md:hidden absolute inset-0 pointer-events-none bg-gradient-to-b from-[#062619]/65 via-[#062619]/25 via-[28%] to-[#062619]/98"
+          className="md:hidden absolute inset-x-0 top-0 h-28 pointer-events-none bg-gradient-to-b from-[#062619]/78 via-[#062619]/30 to-transparent"
         />
         <div
           aria-hidden="true"
-          className="md:hidden absolute inset-x-0 bottom-0 h-[62%] pointer-events-none bg-gradient-to-t from-[#062619] via-[#062619]/94 to-transparent"
+          className="md:hidden absolute inset-x-0 bottom-0 h-[62dvh] pointer-events-none bg-gradient-to-t from-[#062619] via-[#062619]/98 via-[58%] to-transparent"
         />
 
-        {/* Choreographed Left Content Block */}
-        <div className="relative z-10 max-w-[1320px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-[22vh] pb-10 sm:pt-[26vh] sm:pb-12 md:pt-28 md:pb-16 lg:py-28">
-          <div className="max-w-[600px] flex flex-col items-start text-left">
+        {/* Choreographed Content Block — Perfectly Framed Above Mobile Bottom Bar */}
+        <div className="relative z-10 max-w-[1320px] w-full mx-auto px-5 sm:px-6 lg:px-8 pt-[34dvh] pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:pt-[36dvh] md:pt-28 md:pb-16 lg:py-28">
+          <div className="max-w-[580px] flex flex-col items-start text-left">
             <motion.p
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, delay: 0.05, ease: LUXURY_EASE }}
-              className="text-[10.5px] sm:text-[11px] font-medium uppercase tracking-[0.2em] text-[#E5C158] mb-2.5 sm:mb-3"
+              className="text-[10.5px] sm:text-[11px] font-medium uppercase tracking-[0.22em] text-[#E5C158] mb-2.5"
             >
               {content.hero.kicker}
             </motion.p>
@@ -167,14 +167,14 @@ export const HomePage: React.FC<HomePageProps> = ({
               animate={{ scaleX: 1, opacity: 1 }}
               transition={{ duration: 0.65, delay: 0.12, ease: LUXURY_EASE }}
               style={{ transformOrigin: '0% 50%' }}
-              className="w-14 h-px bg-gradient-to-r from-[#E5C158] to-transparent mb-3.5"
+              className="w-12 h-px bg-gradient-to-r from-[#E5C158] to-transparent mb-3"
             />
 
             <motion.h1
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.62, delay: 0.16, ease: LUXURY_EASE }}
-              className="font-editorial text-[clamp(2.25rem,5.4vw,4.35rem)] leading-[1.03] tracking-[0.008em] font-medium text-[#FDFBF7] text-balance mb-3.5"
+              className="font-editorial text-[clamp(2.35rem,9vw,4.35rem)] leading-[1.02] tracking-[0.008em] font-medium text-[#FDFBF7] text-balance mb-3"
             >
               <span className="block">{content.hero.headlineStart}</span>
               <span className="block italic font-normal bg-gradient-to-r from-[#FFF2C2] via-[#E5C158] to-[#D4AF37] bg-clip-text text-transparent">
@@ -186,7 +186,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.58, delay: 0.24, ease: LUXURY_EASE }}
-              className="text-sm sm:text-base text-[#FDFBF7]/88 leading-relaxed max-w-lg mb-7"
+              className="text-[13.5px] sm:text-base text-[#FDFBF7]/86 leading-relaxed max-w-lg mb-5 sm:mb-7"
             >
               {content.hero.subtext}
             </motion.p>
@@ -195,7 +195,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.36, ease: LUXURY_EASE }}
+              transition={{ duration: 0.55, delay: 0.34, ease: LUXURY_EASE }}
               className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto"
             >
               <motion.button
@@ -217,10 +217,37 @@ export const HomePage: React.FC<HomePageProps> = ({
                 whileTap={{ scale: 0.98 }}
                 transition={{ duration: 0.18, ease: LUXURY_EASE }}
                 onClick={() => onNavigate('services')}
-                className="min-h-[48px] px-7 py-3 rounded-sm border border-[#E5C158] bg-[#062619]/75 hover:bg-[#D4AF37] text-[#FDFBF7] hover:text-[#062619] text-xs font-bold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors"
+                className="min-h-[48px] px-7 py-3 rounded-sm border border-[#E5C158]/80 bg-[#062619]/75 hover:bg-[#D4AF37] text-[#FDFBF7] hover:text-[#062619] text-xs font-bold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors"
               >
                 <span>{content.hero.secondaryCta}</span>
               </motion.button>
+            </motion.div>
+
+            {/* Clean 3-Step Customer Quick-Guide Line (Zero Pills, High Legibility) */}
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.52, delay: 0.44, ease: LUXURY_EASE }}
+              className="mt-5 pt-4 border-t border-[#D4AF37]/25 w-full flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] sm:text-xs text-[#FDFBF7]/78"
+            >
+              <span className="inline-flex items-center gap-1">
+                <span className="font-semibold text-[#E5C158] tabular-nums">01.</span>
+                <span>{isTa ? 'சேவைகளைத் தேர்வு செய்க' : 'Pick Services'}</span>
+              </span>
+              <span aria-hidden="true" className="text-[#D4AF37]/50">
+                ·
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="font-semibold text-[#E5C158] tabular-nums">02.</span>
+                <span>{isTa ? 'நேரத்தைத் தேர்வு செய்க' : 'Choose Live Slot'}</span>
+              </span>
+              <span aria-hidden="true" className="text-[#D4AF37]/50">
+                ·
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="font-semibold text-[#E5C158] tabular-nums">03.</span>
+                <span>{isTa ? 'வாட்ஸ்அப் உறுதி' : 'Instant WhatsApp Pass'}</span>
+              </span>
             </motion.div>
           </div>
         </div>

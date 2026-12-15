@@ -149,7 +149,7 @@ export const HOMEPAGE_REINE_COPY: Record<PortalLanguage, HomepageReineCopy> = {
       mobileWhatsapp: 'WHATSAPP',
     },
     hero: {
-      kicker: "IT'S A PLEASURE TO BE BEAUTIFUL • KRISHNAPURAM, AMBUR",
+      kicker: "IT'S A PLEASURE TO BE BEAUTIFUL",
       headlineStart: 'Bring Out Your',
       headlineAccent: 'Inner Radiance',
       subtext:
@@ -378,7 +378,7 @@ export const HOMEPAGE_REINE_COPY: Record<PortalLanguage, HomepageReineCopy> = {
       mobileWhatsapp: 'வாட்ஸ்அப்',
     },
     hero: {
-      kicker: 'அழகாக இருப்பது ஓர் ஆனந்தம் • கிருஷ்ணாபுரம், ஆம்பூர்',
+      kicker: 'அழகாக இருப்பது ஓர் ஆனந்தம்',
       headlineStart: 'உங்கள் உள்ளார்ந்த',
       headlineAccent: 'பேரழகை ஒளிரச் செய்யுங்கள்',
       subtext:
