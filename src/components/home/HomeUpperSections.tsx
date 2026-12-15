@@ -36,117 +36,133 @@ export const HomeUpperSections: React.FC<HomeUpperSectionsProps> = ({
     target: heroRef,
     offset: ['start start', 'end start'],
   });
-  const heroImageY = useTransform(heroScroll, [0, 1], ['0%', '14%']);
-  const heroImageScale = useTransform(heroScroll, [0, 1], [1.02, 1.1]);
-  const heroContentOpacity = useTransform(heroScroll, [0, 0.8], [1, 0.2]);
+  const heroImageY = useTransform(heroScroll, [0, 1], ['0%', '8%']);
+  const heroImageScale = useTransform(heroScroll, [0, 1], [1, 1.05]);
+  const heroContentOpacity = useTransform(heroScroll, [0, 0.85], [1, 0.25]);
 
   return (
     <>
       {/* =====================================================================
-       * 1. FULL-BLEED EDITORIAL HERO (REINE PAGE 1 — TAMIL NADU LUXURY EDITION)
+       * 1. FULL-BLEED EDITORIAL HERO — SEAMLESS EDGE-TO-EDGE EMERALD & GOLD
        * ===================================================================== */}
       <section
         ref={heroRef}
-        className="relative w-full min-h-[86vh] sm:min-h-[92vh] lg:min-h-[96vh] flex items-center justify-center overflow-hidden bg-[#002823] text-white"
+        className="relative w-full min-h-[94svh] sm:min-h-[92vh] lg:min-h-[92vh] flex items-end lg:items-center overflow-hidden bg-[#011a10] text-white"
       >
-        {/* Parallax Full-Bleed Photography Layer */}
+        {/* MOBILE & TABLET: Full-Bleed Edge-to-Edge Portrait (< lg) */}
         <motion.div
           style={{ y: heroImageY, scale: heroImageScale }}
-          className="absolute inset-0 will-change-transform"
+          className="absolute inset-0 lg:hidden will-change-transform"
         >
           <ResilientImage
-            src={HOME_IMAGES.heroBackdrop}
-            alt="BE BLUSH South Indian luxury bridal makeup portrait in Ambur"
+            src={HOME_IMAGES.heroGirlMobile}
+            alt="BE BLUSH signature glamorous portrait in emerald and gold"
             fallbackTitle="BE BLUSH Luxury Studio"
-            className="w-full h-full object-cover object-[center_22%] sm:object-center"
+            className="w-full h-full object-cover object-[58%_22%]"
+          />
+          {/* Subtle lower-half contrast scrim for crisp mobile typography; top sparkles & portrait stay 100% vibrant */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 h-[52%] pointer-events-none bg-gradient-to-t from-[#01150c]/78 via-[#01150c]/32 to-transparent"
           />
         </motion.div>
 
-        {/* Measured Deep Emerald-Charcoal Editorial Scrim for Crisp WCAG AA Contrast */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-b from-[#001d19]/75 via-[#002823]/48 to-[#001b17]/82 pointer-events-none"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background:
-              'radial-gradient(circle at 50% 42%, rgba(214,173,69,0.14) 0%, rgba(0,36,32,0) 58%)',
-          }}
-        />
+        {/* LAPTOP & DESKTOP: Full-Bleed Edge-to-Edge Hero (>= lg) */}
+        <motion.div
+          style={{ y: heroImageY, scale: heroImageScale }}
+          className="hidden lg:block absolute inset-0 will-change-transform"
+        >
+          <ResilientImage
+            src={HOME_IMAGES.heroGirlDesktop}
+            alt="BE BLUSH signature glamorous portrait in emerald and gold"
+            fallbackTitle="BE BLUSH Luxury Studio"
+            className="w-full h-full object-cover object-[70%_center]"
+          />
+          {/* Soft localized contrast behind middle-left text only, keeping top/left golden waves & right portrait untouched */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'radial-gradient(ellipse 52% 62% at 24% 52%, rgba(1, 21, 12, 0.46) 0%, rgba(1, 21, 12, 0) 76%)',
+            }}
+          />
+        </motion.div>
 
-        {/* Centered Editorial Hero Copy */}
+        {/* HERO FOREGROUND: CLEAN LEFT-ALIGNED EDITORIAL COPY + CTAs (NO CENTER LOGO) */}
         <motion.div
           style={{ opacity: heroContentOpacity }}
-          className="relative z-10 w-full max-w-[1160px] mx-auto px-5 sm:px-8 pt-24 pb-20 sm:pt-28 sm:pb-24 text-center flex flex-col items-center"
+          className="relative z-10 w-full max-w-[1320px] mx-auto px-5 sm:px-8 lg:px-12 pt-[46vh] pb-14 sm:pt-[48vh] sm:pb-16 lg:py-28 flex flex-col justify-end lg:justify-center items-start text-left"
         >
-          <motion.p
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, ease: LUXURY_EASE }}
-            className="text-[11px] sm:text-xs tracking-[0.24em] uppercase text-[#e6c770] font-medium mb-4 sm:mb-6"
-          >
-            {content.hero.kicker}
-          </motion.p>
-
-          <motion.div
-            initial={{ scaleX: 0, opacity: 0 }}
-            animate={{ scaleX: 1, opacity: 1 }}
-            transition={{ duration: 0.7, delay: 0.08, ease: LUXURY_EASE }}
-            className="w-16 h-px bg-[#d6ad45]/80 mb-5 sm:mb-7"
-          />
-
-          <motion.h1
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.72, delay: 0.12, ease: LUXURY_EASE }}
-            className="font-editorial text-[clamp(2.55rem,7.2vw,5.4rem)] leading-[1.03] tracking-[0.02em] font-medium text-white text-balance max-w-4xl mb-5 sm:mb-6"
-          >
-            <span className="block">{content.hero.headlineLine1}</span>
-            <span className="block italic text-[#f7ecd0] font-normal">
-              {content.hero.headlineLine2}
-            </span>
-          </motion.h1>
-
-          <motion.p
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.65, delay: 0.2, ease: LUXURY_EASE }}
-            className="text-sm sm:text-base lg:text-[17px] text-[#f8f5ec]/88 leading-relaxed max-w-2xl mb-8 sm:mb-10"
-          >
-            {content.hero.subtitle}
-          </motion.p>
-
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.28, ease: LUXURY_EASE }}
-            className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 sm:gap-4 w-full sm:w-auto"
-          >
-            <motion.button
-              type="button"
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.98 }}
-              transition={{ duration: 0.18, ease: LUXURY_EASE }}
-              onClick={() => onOpenBooking('hd-bridal')}
-              className="editorial-btn-outline-light min-h-[50px] px-9 py-3.5 text-xs sm:text-[13px] font-semibold uppercase tracking-[0.18em] inline-flex items-center justify-center gap-2.5 whitespace-nowrap cursor-pointer"
+          <div className="w-full max-w-xl flex flex-col items-start">
+            <motion.p
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, delay: 0.08, ease: LUXURY_EASE }}
+              className="text-[11px] sm:text-xs tracking-[0.22em] uppercase text-[#e6c770] font-semibold mb-3.5"
             >
-              <span>{content.hero.primaryCta}</span>
-              <ArrowRight className="w-4 h-4" />
-            </motion.button>
+              {content.hero.kicker}
+            </motion.p>
 
-            <motion.button
-              type="button"
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.98 }}
-              transition={{ duration: 0.18, ease: LUXURY_EASE }}
-              onClick={() => onNavigate('services')}
-              className="min-h-[50px] px-7 py-3.5 text-xs sm:text-[13px] font-medium uppercase tracking-[0.16em] text-[#f8f5ec]/90 hover:text-[#d6ad45] border border-transparent hover:border-[#d6ad45]/45 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+            <motion.div
+              initial={{ scaleX: 0, opacity: 0 }}
+              animate={{ scaleX: 1, opacity: 1 }}
+              transition={{ duration: 0.7, delay: 0.12, ease: LUXURY_EASE }}
+              style={{ transformOrigin: '0% 50%' }}
+              className="w-16 h-px bg-[#d6ad45]/85 mb-4 sm:mb-5"
+            />
+
+            <motion.h1
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, delay: 0.16, ease: LUXURY_EASE }}
+              className="font-editorial text-[clamp(2.25rem,6.5vw,4.35rem)] leading-[1.05] tracking-[0.015em] font-medium text-white text-balance mb-4 sm:mb-5"
             >
-              <span>{content.hero.secondaryCta}</span>
-            </motion.button>
-          </motion.div>
+              <span className="block">{content.hero.headlineLine1}</span>
+              <span className="block italic text-[#f7ecd0] font-normal">
+                {content.hero.headlineLine2}
+              </span>
+            </motion.h1>
+
+            <motion.p
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.62, delay: 0.22, ease: LUXURY_EASE }}
+              className="text-sm sm:text-[15px] lg:text-base text-[#f8f5ec]/90 leading-relaxed max-w-lg mb-7 sm:mb-8"
+            >
+              {content.hero.subtitle}
+            </motion.p>
+
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.28, ease: LUXURY_EASE }}
+              className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 sm:gap-4 w-full sm:w-auto"
+            >
+              <motion.button
+                type="button"
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.98 }}
+                transition={{ duration: 0.18, ease: LUXURY_EASE }}
+                onClick={() => onOpenBooking()}
+                className="editorial-btn-outline-light min-h-[50px] px-8 py-3.5 text-xs sm:text-[13px] font-semibold uppercase tracking-[0.18em] inline-flex items-center justify-center gap-2.5 whitespace-nowrap cursor-pointer"
+              >
+                <span>{content.hero.primaryCta}</span>
+                <ArrowRight className="w-4 h-4" />
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.98 }}
+                transition={{ duration: 0.18, ease: LUXURY_EASE }}
+                onClick={() => onNavigate('services')}
+                className="min-h-[50px] px-7 py-3.5 text-xs sm:text-[13px] font-medium uppercase tracking-[0.16em] text-[#f8f5ec]/92 hover:text-[#d6ad45] border border-white/25 hover:border-[#d6ad45]/60 bg-[#011c13]/45 backdrop-blur-sm transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+              >
+                <span>{content.hero.secondaryCta}</span>
+              </motion.button>
+            </motion.div>
+          </div>
         </motion.div>
 
         {/* Quiet Editorial Scroll Indicator (Button — avoids resetting hash router) */}
@@ -158,7 +174,7 @@ export const HomeUpperSections: React.FC<HomeUpperSectionsProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.8, delay: 0.65 }}
-          className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 hidden sm:flex flex-col items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] text-[#f8f5ec]/75 hover:text-[#d6ad45] transition-colors cursor-pointer"
+          className="absolute bottom-5 left-1/2 -translate-x-1/2 z-10 hidden sm:flex flex-col items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] text-[#f8f5ec]/75 hover:text-[#d6ad45] transition-colors cursor-pointer"
         >
           <span>{content.hero.scrollLabel}</span>
           <motion.span

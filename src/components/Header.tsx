@@ -97,13 +97,13 @@ export const Header: React.FC<HeaderProps> = ({
         isHeaderHidden ? '-translate-y-full pointer-events-none' : 'translate-y-0'
       } ${
         isHeroTransparent
-          ? 'bg-gradient-to-b from-[#001d19]/70 via-[#001d19]/28 to-transparent border-white/10'
+          ? 'bg-gradient-to-b from-[#01180e]/52 via-[#01180e]/16 to-transparent border-white/8'
           : isScrolled
             ? 'bg-[#002823]/95 backdrop-blur-lg border-[#d6ad45]/25 shadow-[0_10px_30px_-14px_rgba(0,18,16,0.65)]'
             : 'bg-[#003b35]/96 backdrop-blur-md border-[#d6ad45]/20'
       }`}
     >
-      <div className="max-w-[1440px] mx-auto h-16 md:h-20 px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-4 lg:gap-8">
+      <div className="max-w-[1440px] mx-auto h-[4.75rem] md:h-[5.75rem] px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-4 lg:gap-8">
         {/* Zone 1: Official BE BLUSH Transparent Logo */}
         <a
           href="#home"

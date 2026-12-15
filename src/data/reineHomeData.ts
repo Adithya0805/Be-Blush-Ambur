@@ -6,6 +6,8 @@ import hydraSpaImg from '../assets/images/korean_hydrafacial_spa_1796104926601.j
 import floralBunImg from '../assets/images/reception_floral_bun_1796104927102.jpg';
 import pastelBridalImg from '../assets/images/bridal_pastel_christian_1796104925420.jpg';
 import academyStudioImg from '../assets/images/academy_bridal_mentorship_1796104926756.jpg';
+import heroGirlDesktopImg from '../assets/images/hero_full_desktop_1797322381907.jpg';
+import heroGirlMobileImg from '../assets/images/hero_full_mobile_1797322383329.jpg';
 
 export interface HomeDottedMenuItem {
   id: string;
@@ -179,6 +181,8 @@ export interface ReineHomeCopy {
 
 export const HOME_IMAGES = {
   heroBackdrop: heroBackdropImg,
+  heroGirlDesktop: heroGirlDesktopImg,
+  heroGirlMobile: heroGirlMobileImg,
   bridalGold: bridalGoldImg,
   hydraSpa: hydraSpaImg,
   floralBun: floralBunImg,

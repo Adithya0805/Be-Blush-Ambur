@@ -8,11 +8,11 @@ interface BrandLogoProps {
 }
 
 const SIZE_CLASSES: Record<NonNullable<BrandLogoProps['variant']>, string> = {
-  header: 'h-12 sm:h-13 md:h-14 w-auto -ml-2',
-  compact: 'h-12 sm:h-12 w-auto -ml-2',
-  hero: 'h-[4.25rem] sm:h-20 md:h-24 w-auto -ml-3.5 sm:-ml-4 -my-2.5',
-  footer: 'h-24 sm:h-28 w-auto -ml-3.5 -my-2.5',
-  intro: 'h-32 sm:h-40 md:h-44 w-auto',
+  header: 'h-[4.25rem] sm:h-[4.75rem] md:h-[5.5rem] w-auto -ml-1.5 drop-shadow-[0_3px_14px_rgba(0,0,0,0.52)]',
+  compact: 'h-16 sm:h-[4.5rem] w-auto -ml-1.5 drop-shadow-[0_3px_12px_rgba(0,0,0,0.52)]',
+  hero: 'h-28 sm:h-36 md:h-40 w-auto drop-shadow-[0_10px_28px_rgba(0,0,0,0.65)]',
+  footer: 'h-28 sm:h-32 w-auto -ml-3.5 -my-2.5',
+  intro: 'h-36 sm:h-44 md:h-52 w-auto',
 };
 
 /**
