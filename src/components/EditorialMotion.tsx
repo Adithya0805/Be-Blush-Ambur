@@ -98,6 +98,60 @@ export const EditorialReveal: React.FC<EditorialRevealProps> = ({
   </motion.div>
 );
 
+/**
+ * Subtle ambient floating gold shimmer orbs for Deep Forest Emerald hero & promo banners.
+ * Pure compositor transform + opacity animation (pointer-events-none).
+ */
+export const GoldShimmerAura: React.FC = () => (
+  <div aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none">
+    <motion.div
+      animate={{
+        x: [0, 26, -12, 0],
+        y: [0, -18, 12, 0],
+        opacity: [0.18, 0.34, 0.22, 0.18],
+        scale: [1, 1.12, 0.96, 1],
+      }}
+      transition={{ duration: 11, repeat: Infinity, ease: 'easeInOut' }}
+      className="absolute -top-20 -right-16 w-72 h-72 sm:w-96 sm:h-96 rounded-full"
+      style={{
+        background:
+          'radial-gradient(circle, rgba(229,193,88,0.28) 0%, rgba(212,175,55,0.08) 45%, rgba(6,38,25,0) 72%)',
+      }}
+    />
+    <motion.div
+      animate={{
+        x: [0, -22, 14, 0],
+        y: [0, 16, -14, 0],
+        opacity: [0.14, 0.28, 0.16, 0.14],
+        scale: [1, 1.08, 0.95, 1],
+      }}
+      transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut', delay: 1.5 }}
+      className="absolute -bottom-24 -left-16 w-64 h-64 sm:w-80 sm:h-80 rounded-full"
+      style={{
+        background:
+          'radial-gradient(circle, rgba(255,240,184,0.22) 0%, rgba(197,154,56,0.06) 48%, rgba(6,38,25,0) 74%)',
+      }}
+    />
+  </div>
+);
+
+/**
+ * Tactile spring-lifted card wrapper with subtle smooth elevation on hover.
+ */
+export const LuxuryHoverCard: React.FC<{
+  children: React.ReactNode;
+  className?: string;
+}> = ({ children, className = '' }) => (
+  <motion.div
+    whileHover={{ y: -4 }}
+    whileTap={{ scale: 0.99 }}
+    transition={{ duration: 0.22, ease: LUXURY_EASE }}
+    className={className}
+  >
+    {children}
+  </motion.div>
+);
+
 interface StaggerGroupProps {
   children: React.ReactNode;
   className?: string;

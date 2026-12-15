@@ -1,466 +1,500 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Clock, MessageCircle, PhoneCall } from 'lucide-react';
-import type { PortalLanguage } from '../../onboarding/types';
-import { SITE_COPY } from '../../data/siteI18n';
-import { HOME_IMAGES } from '../../data/reineHomeData';
-import { ResilientImage } from '../ResilientImage';
 import {
-  EditorialImageReveal,
-  EditorialReveal,
-  EditorialSubPageHero,
-  GoldHairlineRule,
-  LUXURY_EASE,
-  LUXURY_SPRING,
-  ParallaxMediaFrame,
-  StaggerGroup,
-  StaggerItem,
-} from '../EditorialMotion';
+  ArrowRight,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  MessageCircle,
+  Sparkles,
+} from 'lucide-react';
+import type { PortalLanguage } from '../../onboarding/types';
+import { HOME_IMAGES } from '../../data/reineHomeData';
+import sareeDrapeImg from '../../assets/images/saree_temple_jewellery_styling_1797324811710.jpg';
+import { ResilientImage } from '../ResilientImage';
+import { GoldShimmerAura, LUXURY_EASE, LUXURY_SPRING } from '../EditorialMotion';
 
 interface BridalPageProps {
   lang: PortalLanguage;
   onBackHome: () => void;
-  onOpenBooking: (preselectedService?: string) => void;
+  onOpenBooking: (preselectedService?: string, serviceDisplayName?: string) => void;
   onOpenServices: () => void;
 }
 
-const BRIDAL_PACKAGES = [
+type BridalTabId = 'hd-bridal' | 'airbrush-luxe' | 'pre-bridal' | 'saree-prepleat';
+
+interface FeaturedBridalPackage {
+  id: BridalTabId;
+  tabLabel: string;
+  tabPrice: string;
+  kicker: string;
+  title: string;
+  priceDisplay: string;
+  duration: string;
+  image: string;
+  imageAlt: string;
+  summary: string;
+  inclusions: string[];
+  bookingId: string;
+  bookingName: string;
+  whatsappText: string;
+}
+
+interface BridalMakeupTier {
+  id: string;
+  name: string;
+  finishNote: string;
+  priceDisplay: string;
+  bookingId: string;
+}
+
+const ALL_SIX_BRIDAL_TIERS: BridalMakeupTier[] = [
   {
-    id: 'classic-bridal',
-    name: 'Classic Makeup',
-    price: '₹5,000',
-    duration: 'Service length 2 hrs',
-    note: 'Clean, radiant engagement & pre-wedding finish',
-    inquiryValue: 'hd-bridal',
+    id: 'mk-classic',
+    name: 'Classic Bridal Makeup',
+    finishNote: 'Traditional matte finish with classic eye definition & saree pinning',
+    priceDisplay: '₹5,000',
+    bookingId: 'mk-classic',
   },
   {
-    id: 'hd-bridal',
+    id: 'mk-hd',
     name: 'HD Bridal Makeup',
-    price: '₹10,000',
-    duration: 'Service length 3 hrs',
-    note: 'Camera-ready high-definition Muhurtham complexion',
-    inquiryValue: 'hd-bridal',
+    finishNote: 'Sweat-resistant high-definition complexion tailored for 4K wedding photography',
+    priceDisplay: '₹10,000',
+    bookingId: 'mk-hd',
   },
   {
-    id: 'goddess-bridal',
+    id: 'mk-goddess',
     name: 'Goddess / Glassy Bridal',
-    price: '₹15,000',
-    duration: 'Service length 3 hrs',
-    note: 'Sculpted luminous bridal radiance with refined eye artistry',
-    inquiryValue: 'hd-bridal',
+    finishNote: 'Soft-lit satin luminosity with temple jewellery & fresh jasmine styling',
+    priceDisplay: '₹15,000',
+    bookingId: 'mk-goddess',
   },
   {
-    id: 'signature-bridal',
-    name: 'Signature Bridal Makeup',
-    price: '₹18,000',
-    duration: 'Service length 3 hrs',
-    note: 'Customised South Indian bridal styling & undertone balance',
-    inquiryValue: 'hd-bridal',
+    id: 'mk-signature',
+    name: 'Signature Bridal Couture',
+    finishNote: 'Custom skin-tone sculpting, waterproof wear, and complete Kanchipuram draping',
+    priceDisplay: '₹18,000',
+    bookingId: 'mk-signature',
   },
   {
-    id: 'dewy-bridal',
-    name: 'Dewy Finish Bridal Makeup',
-    price: '₹25,000',
-    duration: 'Service length 3.5 hrs',
-    note: 'Hydrated glass-skin bridal glow for reception & Muhurtham',
-    inquiryValue: 'hd-bridal',
+    id: 'mk-dewy',
+    name: 'Dewy Finish Bridal',
+    finishNote: 'Hydrated glass-skin bridal base with ultra-lightweight luxury pigments',
+    priceDisplay: '₹25,000',
+    bookingId: 'mk-dewy',
   },
   {
-    id: 'airbrush-bridal',
-    name: 'Airbrush Bridal Makeup',
-    price: '₹30,000',
-    duration: 'Service length 3.5 hrs',
-    note: 'Featherlight, 14-hour sweat-resistant airbrush luxury finish',
-    inquiryValue: 'hd-bridal',
-  },
-];
-
-const BRIDAL_ADDONS = [
-  {
-    id: 'addon-draping',
-    name: 'Kanchipuram Silk Saree Draping',
-    price: '₹500',
-    duration: '30 mins · Crisp shoulder pinning',
-  },
-  {
-    id: 'addon-prepleat',
-    name: 'Saree Pre-Pleating & Steam Box-Fold',
-    price: '₹600',
-    duration: '45 mins · Drop off 2 days prior',
-  },
-  {
-    id: 'addon-hairdo-simple',
-    name: 'Bridal Hair Do (Classic / Jada)',
-    price: '₹1,500',
-    duration: '60 mins · Fresh flower anchoring',
-  },
-  {
-    id: 'addon-hairdo-adv',
-    name: 'Advanced Reception Floral Bun',
-    price: '₹2,500',
-    duration: '90 mins · Humidity-resistant hold',
-  },
-];
-
-const BRIDAL_TRANSFORMATIONS = [
-  {
-    id: 'bt-1',
-    title: 'Muhurtham Silk Saree & Temple Jewellery',
-    prepImage: HOME_IMAGES.hydraSpa,
-    afterImage: HOME_IMAGES.bridalGold,
-    prepSummary:
-      'Hydrating skin preparation, undertone matching & steam-pressed Kanchipuram saree pre-pleating.',
-    afterSummary:
-      'Luminous HD bridal complexion, balanced temple jewellery placement & fresh jasmine hair setting.',
-  },
-  {
-    id: 'bt-2',
-    title: 'Contemporary Reception Glam & Floral Bun',
-    prepImage: HOME_IMAGES.floralBun,
-    afterImage: HOME_IMAGES.pastelBridal,
-    prepSummary:
-      'Structured low bun anchoring, fresh pastel flower weaving & soft eye contouring.',
-    afterSummary:
-      'Flash-ready pastel reception look with featherlight airbrush complexion glow.',
+    id: 'mk-airbrush',
+    name: 'Airbrush Luxe Bridal',
+    finishNote: 'Silicone-free misted airbrush foundation built for 14-hour Muhurtham & Reception wear',
+    priceDisplay: '₹30,000',
+    bookingId: 'mk-airbrush',
   },
 ];
 
 export const BridalPage: React.FC<BridalPageProps> = ({
   lang,
-  onBackHome,
   onOpenBooking,
   onOpenServices,
 }) => {
-  const copy = SITE_COPY[lang];
-  const [transformationStage, setTransformationStage] = useState<'before' | 'after'>('after');
+  const isTa = lang === 'ta';
+  const [activeTabId, setActiveTabId] = useState<BridalTabId>('hd-bridal');
+  const [showAllTiers, setShowAllTiers] = useState(false);
+
+  const featuredPackages: FeaturedBridalPackage[] = useMemo(
+    () => [
+      {
+        id: 'hd-bridal',
+        tabLabel: isTa ? 'HD மணப்பெண்' : 'HD Bridal',
+        tabPrice: '₹10,000',
+        kicker: isTa ? 'ஆம்பூரின் மிகவும் விரும்பப்படும் தொகுப்பு' : 'MOST REQUESTED IN AMBUR',
+        title: isTa ? 'HD முகூர்த்த மணப்பெண் அலங்காரம்' : 'HD Muhurtham Bridal Makeup',
+        priceDisplay: '₹10,000',
+        duration: isTa ? '3 – 3.5 மணி நேரம்' : '3 – 3.5 Hours',
+        image: HOME_IMAGES.heroBackdrop,
+        imageAlt:
+          'South Indian bride in traditional Kanchipuram silk saree with HD bridal makeup at BE BLUSH Ambur',
+        summary: isTa
+          ? 'வெயில் மற்றும் வியர்வையில் கலையாத இயற்கையான HD மணப்பெண் அலங்காரம், காஞ்சிபுரம் பட்டுப் புடவை மற்றும் நகை அலங்காரத்துடன்.'
+          : 'True-to-tone, sweat-resistant HD complexion crafted for early morning Muhurtham rituals and 4K wedding photography.',
+        inclusions: isTa
+          ? [
+              'மணப்பெண் சருமத்திற்கு ஏற்ற HD பேஸ் & வாட்டர்ப்ரூஃப் கண் அலங்காரம்',
+              'காஞ்சிபுரம் பட்டுப் புடவை பாக்ஸ்-ப்ளீட்டிங் & பாதுகாப்பான பின்னிங்',
+              'பாரம்பரிய கோவில் நகை மற்றும் ஒட்டியாணம் பொருத்துதல்',
+              'மல்லிகைப் பூ ஜடை / பூ கொண்டை அலங்காரம்',
+            ]
+          : [
+              'Skin-tone matched HD base & waterproof eye artistry',
+              'Kanchipuram silk saree box-pleating & full-day pinning',
+              'Temple jewellery, oddiyanam & bridal accessory setting',
+              'Traditional floral jadai or reception hair styling',
+            ],
+        bookingId: 'mk-hd',
+        bookingName: 'HD Bridal Makeup',
+        whatsappText:
+          'Hi BE BLUSH Ambur, I would like to enquire about HD Bridal Makeup (₹10,000) and check Muhurtham date availability.',
+      },
+      {
+        id: 'airbrush-luxe',
+        tabLabel: isTa ? 'ஏர்பிரஷ் லக்ஸ்' : 'Airbrush Luxe',
+        tabPrice: '₹30,000',
+        kicker: isTa ? '14 மணி நேர நீடித்த பிரீமியம் அலங்காரம்' : '14-HOUR WATERPROOF COUTURE',
+        title: isTa ? 'ஏர்பிரஷ் லக்ஸ் மணப்பெண் அலங்காரம்' : 'Airbrush Luxe Bridal Couture',
+        priceDisplay: '₹30,000',
+        duration: isTa ? '3.5 – 4 மணி நேரம்' : '3.5 – 4 Hours',
+        image: HOME_IMAGES.pastelBridal,
+        imageAlt: 'Luxury Airbrush Bridal Makeup for South Indian Reception and Muhurtham',
+        summary: isTa
+          ? 'அதிகாலை முகூர்த்தம் முதல் மாலை வரவேற்பு வரை ஒரே போல ஒளிரும் எடை குறைந்த ஏர்பிரஷ் மணப்பெண் அலங்காரம்.'
+          : 'Feather-light, transfer-proof airbrush artistry designed to stay flawless through humid mandapam lights, rituals, and reception portraits.',
+        inclusions: isTa
+          ? [
+              'பிரத்யேக மணப்பெண் முன்னோட்ட ஆலோசனை (Bridal Consultation)',
+              'வாட்டர்ப்ரூஃப் & ஸ்வெட்-ப்ரூஃப் ஏர்பிரஷ் ஃபவுண்டேஷன்',
+              'இரு அடுக்கு கண் இமைகள் & மென்மையான லக்ஸ் ஹைலைட்',
+              'முழு புடவை ப்ரீ-ப்ளீட்டிங், நகை & பூ ஜடை அமைப்பு',
+            ]
+          : [
+              'Dedicated bridal skin & shade consultation prior to wedding day',
+              'Feather-light waterproof & tear-resistant airbrush base',
+              'Soft-glam sculpted eyes, faux-mink lashes & satin glow',
+              'Complete Kanchipuram box-pleating, temple jewellery & floral jadai',
+            ],
+        bookingId: 'mk-airbrush',
+        bookingName: 'Airbrush Luxe Bridal',
+        whatsappText:
+          'Hi BE BLUSH Ambur, I would like to enquire about Airbrush Luxe Bridal Couture (₹30,000) for my wedding date.',
+      },
+      {
+        id: 'pre-bridal',
+        tabLabel: isTa ? 'ப்ரீ-பிரைடல்' : 'Pre-Bridal Glow',
+        tabPrice: isTa ? '₹1,750 முதல்' : 'From ₹1,750',
+        kicker: isTa ? 'திருமணத்திற்கு முந்தைய சரும பராமரிப்பு' : 'PRE-WEDDING SKIN & BODY PREP',
+        title: isTa ? 'ப்ரீ-பிரைடல் க்ளோ & கொரியன் ஹைட்ரா' : 'Pre-Bridal Glow & Glass-Skin Prep',
+        priceDisplay: isTa ? '₹1,750 முதல்' : 'From ₹1,750',
+        duration: isTa ? '90 நிமிடங்கள் – 2 மணி நேரம்' : '90 Mins – 2 Hours',
+        image: HOME_IMAGES.hydraSpa,
+        imageAlt: 'Korean Glass Skin and HydraFacial Pre-Bridal ritual at BE BLUSH Ambur',
+        summary: isTa
+          ? 'திருமணத்திற்கு 7–15 நாட்களுக்கு முன் சருமத்தை பளபளப்பாகவும் மென்மையாகவும் மாற்றும் கொரியன் ஹைட்ரா மற்றும் டி-டான் சிகிச்சை.'
+          : 'Prepare your skin 7–15 days ahead of the wedding with Korean glass-skin hydration, full-body de-tan, and soothing spa grooming.',
+        inclusions: isTa
+          ? [
+              'கொரியன் கிளாஸ் ஸ்கின் / ஹைட்ரா ஃபேஷியல் சிகிச்சை',
+              'முகம், கழுத்து & கைகளுக்கான டி-டான் பளபளப்பு',
+              'த்ரெடிங், மென்மையான ரோல்-ஆன் வாக்ஸ் & பெடிக்யூர் தேர்வு',
+              'திருமண நாளுக்கான தனிப்பட்ட சரும பராமரிப்பு வழிகாட்டி',
+            ]
+          : [
+              'Korean Glass-Skin / HydraFacial deep radiance treatment',
+              'Face, neck & arms brightening de-tan therapy',
+              'Hygienic Roll-On waxing, brow shaping & spa pedicure options',
+              'Custom bridal skin-prep timeline before Muhurtham',
+            ],
+        bookingId: 'sk-bridal-facial',
+        bookingName: 'Pre-Bridal Glow Facial',
+        whatsappText:
+          'Hi BE BLUSH Ambur, I would like to book a Pre-Bridal Glow & Skin Prep package (starting from ₹1,750).',
+      },
+      {
+        id: 'saree-prepleat',
+        tabLabel: isTa ? 'புடவை ப்ரீ-ப்ளீட்' : 'Saree Pre-Pleating',
+        tabPrice: '₹500–₹600',
+        kicker: isTa ? 'காஞ்சிபுரம் பட்டுப் புடவை நிபுணத்துவம்' : 'KANCHIPURAM DRAPING STUDIO',
+        title: isTa ? 'பட்டுப் புடவை ப்ரீ-ப்ளீட்டிங் & டிராப்பிங்' : 'Saree Pre-Pleating & Box-Folding',
+        priceDisplay: '₹500 – ₹600',
+        duration: isTa ? '30 – 45 நிமிடங்கள்' : '30 – 45 Mins',
+        image: sareeDrapeImg,
+        imageAlt: 'Crisp South Indian Kanchipuram saree pre-pleating and temple jewellery styling',
+        summary: isTa
+          ? 'திருமண நாளில் 5 நிமிடத்தில் நேர்த்தியாக அணியும் வகையில் காஞ்சிபுரம் பட்டுப் புடவைகளை ஸ்டீம் அயர்னிங் & பாக்ஸ்-ஃபோல்டிங் செய்கிறோம்.'
+          : 'Crisp steam-ironed box-folding and slim waist pleating for heavy Kanchipuram silks so you drape effortlessly in under 5 minutes.',
+        inclusions: isTa
+          ? [
+              'புடவை டிராப்பிங் — ₹500 | முழு ப்ரீ-ப்ளீட்டிங் & அயர்னிங் — ₹600',
+              'பட்டுப் புடவை ஃப்ளஃபி ப்ளீட்ஸ் — ₹800',
+              'மணப்பெண் மற்றும் குடும்ப உறுப்பினர்களுக்கான மொத்த ஆர்டர்கள்',
+              'பாதுகாப்பான பட்டுப் பாதுகாப்பு & துல்லியமான மடிப்பு',
+            ]
+          : [
+              'Studio Saree Draping — ₹500 | Full Pre-Pleating & Ironing — ₹600',
+              'Fluffy Bridal Saree Pleats — ₹800',
+              'Ideal for brides, mothers, sisters & bridesmaid groups',
+              'Silk-safe steam pressing for crisp, photo-ready pallu pleats',
+            ],
+        bookingId: 'sr-prepleating',
+        bookingName: 'Saree Pre-Pleating',
+        whatsappText:
+          'Hi BE BLUSH Ambur, I would like to book Saree Pre-Pleating & Draping (₹500–₹600).',
+      },
+    ],
+    [isTa]
+  );
+
+  const activePackage =
+    featuredPackages.find((pkg) => pkg.id === activeTabId) ?? featuredPackages[0];
 
   return (
-    <div className="w-full porcelain-canvas min-h-screen">
-      <EditorialSubPageHero
-        kicker={copy.bridal.kicker}
-        title={copy.bridal.title}
-        subtitle={copy.bridal.subtitle}
-        imageSrc={HOME_IMAGES.bridalGold}
-        imageAlt="South Indian Muhurtham bride in Kanchipuram gold silk saree styled at BE BLUSH Ambur"
-        backLabel={copy.homeSummary.backToHome}
-        onBackHome={onBackHome}
-        action={
-          <div className="flex flex-wrap items-center gap-3">
-            <motion.button
-              type="button"
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.98 }}
-              transition={{ duration: 0.18, ease: LUXURY_EASE }}
-              onClick={() => onOpenBooking('hd-bridal')}
-              className="editorial-btn-outline-light min-h-[48px] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
-            >
-              <span>{copy.bridal.bookBridalCta}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </motion.button>
-            <a
-              href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH,%20I%20would%20like%20to%20enquire%20about%20Bridal%20Makeup%20packages."
-              target="_blank"
-              rel="noreferrer"
-              className="min-h-[48px] px-6 py-3 border border-white/35 hover:border-[#d6ad45] text-[#f8f5ec] hover:text-[#d6ad45] text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-2 transition-colors whitespace-nowrap"
-            >
-              <MessageCircle className="w-4 h-4 text-[#d6ad45]" />
-              <span>{copy.bridal.enquireWhatsappCta}</span>
-            </a>
-          </div>
-        }
-      />
+    <div className="min-h-screen bg-[#FAF8F4] text-[#13221B] pb-28 md:pb-16">
+      {/* Deep Forest Emerald Bridal Hero with Shimmer Aura */}
+      <section className="relative overflow-hidden emerald-sparkle-banner pt-[90px] sm:pt-[96px] md:pt-[108px] pb-10 md:pb-12 px-4 sm:px-6 lg:px-8 border-b border-[#D4AF37]/25">
+        <GoldShimmerAura />
+        <div className="relative z-10 max-w-5xl mx-auto">
+          <motion.p
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, ease: LUXURY_EASE }}
+            className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#E5C158] mb-2.5"
+          >
+            {isTa
+              ? 'தென்னிந்திய மணப்பெண் அலங்கார நிலையம் • ஆம்பூர்'
+              : 'SOUTH INDIAN BRIDAL ATELIER • AMBUR'}
+          </motion.p>
+          <motion.h1
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.06, ease: LUXURY_EASE }}
+            className="font-editorial text-3xl sm:text-4xl md:text-5xl font-semibold text-white leading-tight max-w-2xl"
+          >
+            {isTa
+              ? 'பாரம்பரிய முகூர்த்தம் & வரவேற்பு மணப்பெண் அலங்காரம்'
+              : 'Timeless Muhurtham & Reception Artistry'}
+          </motion.h1>
 
-      {/* Architectural Dotted-Leader Bridal Artistry Ledger */}
-      <section className="max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10 py-20 sm:py-24 lg:py-28">
-        <EditorialReveal className="text-center max-w-2xl mx-auto mb-14 sm:mb-16">
-          <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-3">
-            {lang === 'ta' ? 'மணப்பெண் கட்டணப் பட்டியல்' : 'Transparent Bridal Rate Ledger'}
-          </p>
-          <h2 className="font-editorial text-[clamp(2rem,4.2vw,3.3rem)] leading-[1.1] font-medium text-on-surface text-balance mb-4">
-            {copy.bridal.packagesHeading}
-          </h2>
-          <p className="text-sm sm:text-[15px] text-on-surface-variant leading-relaxed">
-            {lang === 'ta'
-              ? 'முகூர்த்தம், நிச்சயதார்த்தம் மற்றும் மாலை வரவேற்பிற்கான அனைத்து ஒப்பனை தொகுப்புகளும் வெளிப்படையான கட்டணத்தில்.'
-              : 'Every finish is tailored to Tamil Nadu climate, saree palette, and wedding photography lighting—with early-morning Muhurtham availability from 4:00 AM.'}
-          </p>
-        </EditorialReveal>
-
-        <div className="bg-white border border-outline-variant/45 shadow-[0_24px_60px_-30px_rgba(0,40,35,0.14)] p-6 sm:p-10 lg:p-14">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-14 gap-y-8">
-            <StaggerGroup staggerDelay={0.055} className="flex flex-col gap-6">
-              {BRIDAL_PACKAGES.slice(0, 3).map((pkg) => (
-                <StaggerItem key={pkg.id}>
-                  <button
-                    type="button"
-                    onClick={() => onOpenBooking(pkg.inquiryValue)}
-                    className="group w-full text-left py-1.5 cursor-pointer"
-                  >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-editorial text-xl sm:text-[1.4rem] font-semibold text-on-surface group-hover:text-primary transition-colors">
-                        {pkg.name}
-                      </span>
-                      <span aria-hidden="true" className="editorial-dotted-leader" />
-                      <span className="text-base sm:text-lg font-semibold text-primary tabular-nums shrink-0">
-                        {pkg.price}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3 mt-1">
-                      <span className="text-xs text-on-surface-variant">
-                        {pkg.note} · {pkg.duration}
-                      </span>
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
-                        {copy.nav.bookNow} →
-                      </span>
-                    </div>
-                  </button>
-                </StaggerItem>
-              ))}
-            </StaggerGroup>
-
-            <StaggerGroup staggerDelay={0.055} className="flex flex-col gap-6">
-              {BRIDAL_PACKAGES.slice(3).map((pkg) => (
-                <StaggerItem key={pkg.id}>
-                  <button
-                    type="button"
-                    onClick={() => onOpenBooking(pkg.inquiryValue)}
-                    className="group w-full text-left py-1.5 cursor-pointer"
-                  >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-editorial text-xl sm:text-[1.4rem] font-semibold text-on-surface group-hover:text-primary transition-colors">
-                        {pkg.name}
-                      </span>
-                      <span aria-hidden="true" className="editorial-dotted-leader" />
-                      <span className="text-base sm:text-lg font-semibold text-primary tabular-nums shrink-0">
-                        {pkg.price}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3 mt-1">
-                      <span className="text-xs text-on-surface-variant">
-                        {pkg.note} · {pkg.duration}
-                      </span>
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
-                        {copy.nav.bookNow} →
-                      </span>
-                    </div>
-                  </button>
-                </StaggerItem>
-              ))}
-            </StaggerGroup>
-          </div>
-
-          {/* Saree Draping, Pre-Pleating & Hair Add-Ons Strip */}
-          <div className="mt-12 pt-9 border-t border-outline-variant/50">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-7">
-              <div>
-                <p className="text-[11px] uppercase tracking-[0.2em] text-tertiary font-semibold mb-1">
-                  {lang === 'ta' ? 'புடவை & முடி அலங்காரம்' : 'Saree Draping & Floral Hair Styling'}
-                </p>
-                <h3 className="font-editorial text-2xl font-semibold text-on-surface">
-                  {lang === 'ta'
-                    ? 'கூடுதல் மணப்பெண் சேவைகள்'
-                    : 'Essential Bridal Styling Add-Ons'}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenServices}
-                className="text-xs font-semibold uppercase tracking-[0.16em] text-primary hover:text-tertiary inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <span>{copy.homeSummary.highlights[0].cta}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-5">
-              {BRIDAL_ADDONS.map((addon) => (
-                <button
-                  key={addon.id}
-                  type="button"
-                  onClick={() => onOpenBooking('hd-bridal')}
-                  className="group w-full text-left py-1 flex flex-col cursor-pointer"
-                >
-                  <div className="flex items-baseline justify-between gap-2 w-full">
-                    <span className="text-sm sm:text-[15px] font-semibold text-on-surface group-hover:text-primary transition-colors">
-                      {addon.name}
-                    </span>
-                    <span aria-hidden="true" className="editorial-dotted-leader" />
-                    <span className="text-sm sm:text-base font-semibold text-primary tabular-nums shrink-0">
-                      {addon.price}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 mt-0.5 w-full">
-                    <span className="text-xs text-on-surface-variant">{addon.duration}</span>
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-tertiary opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
-                      {copy.nav.bookNow} →
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, delay: 0.14, ease: LUXURY_EASE }}
+            className="mt-5 inline-flex flex-wrap items-center gap-2.5 px-4 py-2.5 bg-[#0A3122]/90 border border-[#D4AF37]/40 rounded-sm text-xs text-[#F4EFE6]"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#E5C158] shrink-0" />
+            <span>
+              {isTa
+                ? 'அதிகாலை 4:00 மணி முதல் முகூர்த்த ஸ்லாட்கள் • வியர்வை கலையாத HD & Airbrush அலங்காரம்'
+                : 'Early Morning Muhurtham Slots From 4:00 AM • Sweat-Resistant HD & Airbrush'}
+            </span>
+          </motion.div>
         </div>
       </section>
 
-      {/* Interactive Prep -> Final Look Transformation Showcase */}
-      <section className="w-full bg-white py-20 sm:py-24 border-y border-outline-variant/45">
-        <div className="max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
-            <EditorialReveal>
-              <p className="text-[11px] uppercase tracking-[0.22em] text-tertiary font-semibold mb-3">
-                {lang === 'ta' ? 'தயாரிப்பு முதல் நிறைவு வரை' : 'Studio Transformation Craft'}
-              </p>
-              <h2 className="font-editorial text-[clamp(2rem,4vw,3.15rem)] leading-[1.1] font-medium text-on-surface mb-2">
-                {copy.bridal.beforeAfterHeading}
-              </h2>
-              <p className="text-sm sm:text-[15px] text-on-surface-variant max-w-xl">
-                {copy.bridal.beforeAfterSubtext}
-              </p>
-            </EditorialReveal>
-
-            <div
-              role="tablist"
-              aria-label="Bridal transformation stage"
-              className="inline-flex p-1 bg-surface border border-outline-variant/65 self-start md:self-auto"
-            >
-              {(['before', 'after'] as const).map((stage) => {
-                const active = transformationStage === stage;
-                const label =
-                  stage === 'before' ? copy.bridal.beforeLabel : copy.bridal.afterLabel;
-                return (
-                  <button
-                    key={stage}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setTransformationStage(stage)}
-                    className={`relative min-h-[42px] px-6 py-2 text-xs font-semibold uppercase tracking-[0.16em] transition-colors cursor-pointer ${
-                      active ? 'text-[#f8f5ec]' : 'text-on-surface-variant hover:text-primary'
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="bridal-editorial-stage"
-                        transition={LUXURY_SPRING}
-                        className="absolute inset-0 bg-[#003b35]"
-                      />
-                    )}
-                    <span className="relative z-10">{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-10">
-            {BRIDAL_TRANSFORMATIONS.map((item) => (
-              <article
-                key={item.id}
-                className="porcelain-canvas border border-outline-variant/45 overflow-hidden flex flex-col"
+      {/* Interactive 4-Tab Bridal Package Selector */}
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 md:pt-10">
+        {/* Scrollable Package Tabs with Sliding Gold Fill */}
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2">
+          {featuredPackages.map((pkg) => {
+            const isActive = pkg.id === activePackage.id;
+            return (
+              <button
+                key={pkg.id}
+                type="button"
+                onClick={() => setActiveTabId(pkg.id)}
+                className={`relative min-h-[46px] px-4 py-2 rounded-sm text-left transition-colors cursor-pointer border shrink-0 overflow-hidden ${
+                  isActive
+                    ? 'border-[#D4AF37] text-[#062619]'
+                    : 'bg-white text-[#13221B] border-[#E2D7C5] hover:border-[#D4AF37]'
+                }`}
               >
-                <div className="relative aspect-[4/3] overflow-hidden bg-surface-container">
-                  <AnimatePresence mode="wait">
-                    <motion.div
-                      key={`${item.id}-${transformationStage}`}
-                      initial={{ opacity: 0.25, scale: 1.03 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0.25 }}
-                      transition={{ duration: 0.34, ease: LUXURY_EASE }}
-                      className="w-full h-full"
-                    >
-                      <ResilientImage
-                        src={transformationStage === 'before' ? item.prepImage : item.afterImage}
-                        alt={item.title}
-                        fallbackTitle={item.title}
-                        className="w-full h-full object-cover object-top"
-                      />
-                    </motion.div>
-                  </AnimatePresence>
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#00211d]/75 via-transparent to-transparent pointer-events-none" />
-                  <span className="absolute bottom-3.5 left-5 text-[11px] uppercase tracking-[0.2em] font-semibold text-[#e6c770]">
-                    {transformationStage === 'before'
-                      ? copy.bridal.beforeLabel
-                      : copy.bridal.afterLabel}
+                {isActive && (
+                  <motion.span
+                    layoutId="bridal-tab-pill"
+                    transition={LUXURY_SPRING}
+                    className="absolute inset-0 metallic-gold-btn"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="relative z-10 block text-xs font-bold tracking-[0.04em] whitespace-nowrap">
+                  {pkg.tabLabel}
+                </span>
+                <span
+                  className={`relative z-10 block text-[11px] tabular-nums mt-0.5 ${
+                    isActive ? 'text-[#062619]/85 font-semibold' : 'text-[#6B7670]'
+                  }`}
+                >
+                  {pkg.tabPrice}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Animated Package Showcase Card Transition */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activePackage.id}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.28, ease: LUXURY_EASE }}
+            className="mt-4 bg-white border border-[#E2D7C5] rounded-sm overflow-hidden grid grid-cols-1 md:grid-cols-12 shadow-[0_18px_42px_-28px_rgba(6,38,25,0.2)]"
+          >
+            {/* Portrait Image */}
+            <div className="md:col-span-5 relative aspect-[4/3] md:aspect-auto md:min-h-[420px] bg-[#062619] overflow-hidden">
+              <ResilientImage
+                src={activePackage.image}
+                alt={activePackage.imageAlt}
+                fallbackTitle={activePackage.title}
+                className="w-full h-full object-cover object-top transition-transform duration-700 ease-out hover:scale-[1.04]"
+              />
+              <div className="absolute bottom-3 left-3 bg-[#062619]/92 border border-[#D4AF37]/45 px-3 py-1.5 rounded-sm text-[11px] font-semibold text-[#E5C158] inline-flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" />
+                <span>{activePackage.duration}</span>
+              </div>
+            </div>
+
+            {/* Package Details */}
+            <div className="md:col-span-7 p-5 sm:p-7 flex flex-col justify-between">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9E7828] mb-1.5">
+                  {activePackage.kicker}
+                </p>
+                <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+                  <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#13221B] leading-tight">
+                    {activePackage.title}
+                  </h2>
+                  <span className="font-editorial text-2xl sm:text-3xl font-bold text-[#062619] tabular-nums">
+                    {activePackage.priceDisplay}
                   </span>
                 </div>
 
-                <div className="p-6 sm:p-8 flex-1">
-                  <h3 className="font-editorial text-2xl font-semibold text-on-surface mb-2">
-                    {item.title}
-                  </h3>
-                  <p className="text-sm text-on-surface-variant leading-relaxed">
-                    {transformationStage === 'before' ? item.prepSummary : item.afterSummary}
-                  </p>
-                </div>
-              </article>
-            ))}
-          </div>
+                <p className="text-sm text-[#4E5852] leading-relaxed mb-5">
+                  {activePackage.summary}
+                </p>
 
-          <p className="mt-6 text-xs text-on-surface-variant">{copy.bridal.sampleNotice}</p>
-        </div>
-      </section>
+                <ul className="space-y-2.5 mb-6">
+                  {activePackage.inclusions.map((point) => (
+                    <li
+                      key={point}
+                      className="flex items-start gap-2.5 text-sm text-[#13221B]"
+                    >
+                      <Check className="w-4 h-4 text-[#9E7828] shrink-0 mt-0.5" />
+                      <span>{point}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
 
-      {/* Early-Morning Muhurtham & Pre-Bridal Assurance Split */}
-      <section className="max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10 py-20 sm:py-24">
-        <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch bg-[#002823] text-white overflow-hidden shadow-[0_28px_60px_-30px_rgba(0,22,18,0.55)]">
-          <EditorialReveal className="lg:col-span-7 p-8 sm:p-12 lg:p-16 flex flex-col justify-center">
-            <p className="text-[11px] uppercase tracking-[0.22em] text-[#e6c770] font-semibold mb-3.5">
-              {lang === 'ta' ? 'அதிகாலை முகூர்த்த உத்தரவாதம்' : 'Early-Morning Muhurtham Promise'}
-            </p>
-            <h2 className="font-editorial text-[clamp(1.9rem,3.6vw,2.9rem)] leading-[1.12] font-medium text-white text-balance mb-4">
-              {lang === 'ta'
-                ? 'காலை 4:00 மணி முகூர்த்தம் முதல் மாலை வரவேற்பு வரை அமைதியான அலங்காரம்'
-                : 'Ready by 4:00 AM Muhurtham with zero rush and full saree & jewellery support'}
-            </h2>
-            <GoldHairlineRule className="w-20 mb-5" />
-            <p className="text-sm sm:text-[15px] text-[#f8f5ec]/82 leading-relaxed mb-8 max-w-xl">
-              {lang === 'ta'
-                ? 'உங்கள் திருமண தேதியை முன்பதிவு செய்தவுடன், தேவையான 3+ தொடர் மணிநேர ஸ்லாட்கள் பிரத்யேகமாக உங்களுக்கு ஒதுக்கப்படும்.'
-                : 'Reserve your Muhurtham date early to lock dedicated consecutive studio hours, complimentary saree drop-off planning, and personalised pre-bridal HydraFacial timing.'}
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <motion.button
-                type="button"
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.98 }}
-                transition={{ duration: 0.18, ease: LUXURY_EASE }}
-                onClick={() => onOpenBooking('hd-bridal')}
-                className="editorial-btn-outline-light min-h-[48px] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Clock className="w-4 h-4" />
-                <span>{copy.bridal.bookBridalCta}</span>
-              </motion.button>
-              <a
-                href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH,%20I%20would%20like%20to%20check%20Muhurtham%20Bridal%20slot%20availability."
-                target="_blank"
-                rel="noreferrer"
-                className="min-h-[48px] px-6 py-3 border border-white/30 hover:border-[#d6ad45] text-[#f8f5ec] hover:text-[#d6ad45] text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-2 transition-colors whitespace-nowrap"
-              >
-                <MessageCircle className="w-4 h-4 text-[#d6ad45]" />
-                <span>{copy.nav.whatsapp}</span>
-              </a>
-              <a
-                href="tel:+918825438080"
-                className="min-h-[48px] px-5 py-3 text-[#f8f5ec]/90 hover:text-[#e6c770] text-xs font-semibold tracking-[0.06em] inline-flex items-center gap-2 transition-colors tabular-nums whitespace-nowrap"
-              >
-                <PhoneCall className="w-4 h-4 text-[#e6c770]" />
-                <span>+91 88254 38080</span>
-              </a>
+              {/* Dual Bridal CTAs */}
+              <div className="pt-4 border-t border-[#EAE2D4] flex flex-col sm:flex-row gap-2.5">
+                <motion.button
+                  type="button"
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={() =>
+                    onOpenBooking(activePackage.bookingId, activePackage.bookingName)
+                  }
+                  className="metallic-gold-btn luxury-gold-cta min-h-[46px] flex-1 px-5 py-2.5 rounded-sm text-xs font-bold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Calendar className="w-4 h-4" />
+                  <span>{isTa ? 'மணப்பெண் ஸ்லாட் புக் செய்க' : 'BOOK BRIDAL SLOT'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </motion.button>
+
+                <motion.a
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.98 }}
+                  href={`https://wa.me/918825438080?text=${encodeURIComponent(
+                    activePackage.whatsappText
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="min-h-[46px] px-5 py-2.5 rounded-sm border border-[#062619] text-[#062619] hover:bg-[#062619] hover:text-[#E5C158] text-xs font-bold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>{isTa ? 'வாட்ஸ்அப்பில் கேட்க' : 'ASK ON WHATSAPP'}</span>
+                </motion.a>
+              </div>
             </div>
-          </EditorialReveal>
+          </motion.div>
+        </AnimatePresence>
 
-          <div className="lg:col-span-5 relative min-h-[300px] overflow-hidden">
-            <ParallaxMediaFrame offset={14} className="w-full h-full">
-              <EditorialImageReveal className="w-full h-full">
-                <ResilientImage
-                  src={HOME_IMAGES.heroBackdrop}
-                  alt="Muhurtham temple gold jewellery and jasmine jada styling"
-                  fallbackTitle="Muhurtham Bridal"
-                  className="w-full h-full object-cover object-top"
-                />
-              </EditorialImageReveal>
-            </ParallaxMediaFrame>
-          </div>
+        {/* Smoothly Animated Expandable Full 6-Tier Bridal Makeup Drawer */}
+        <div className="mt-6 bg-white border border-[#E2D7C5] rounded-sm overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowAllTiers((prev) => !prev)}
+            aria-expanded={showAllTiers}
+            className="w-full min-h-[56px] px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-[#FAF8F4] transition-colors cursor-pointer"
+          >
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#9E7828]">
+                {isTa ? 'முழு மணப்பெண் பட்டியல்' : 'COMPLETE BRIDAL MENU'}
+              </p>
+              <p className="font-editorial text-xl font-semibold text-[#13221B] mt-0.5">
+                {isTa
+                  ? 'அனைத்து 6 மணப்பெண் அலங்கார நிலைகளையும் பார்க்கவும் (₹5,000 – ₹30,000)'
+                  : 'View All 6 Bridal Makeup Tiers (₹5,000 – ₹30,000)'}
+              </p>
+            </div>
+            <span className="w-9 h-9 rounded-sm bg-[#FAF8F4] border border-[#E2D7C5] flex items-center justify-center text-[#062619] shrink-0">
+              {showAllTiers ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </span>
+          </button>
+
+          <AnimatePresence initial={false}>
+            {showAllTiers && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.3, ease: LUXURY_EASE }}
+                className="overflow-hidden border-t border-[#E2D7C5]"
+              >
+                <div className="divide-y divide-[#EFE8DC]">
+                  {ALL_SIX_BRIDAL_TIERS.map((tier) => (
+                    <div
+                      key={tier.id}
+                      className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FAF8F4]/70 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-semibold text-[#13221B]">{tier.name}</h3>
+                        <p className="text-xs text-[#4E5852] mt-0.5">{tier.finishNote}</p>
+                      </div>
+
+                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                        <span className="font-editorial text-xl font-bold text-[#062619] tabular-nums">
+                          {tier.priceDisplay}
+                        </span>
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.95 }}
+                          onClick={() => onOpenBooking(tier.bookingId, tier.name)}
+                          className="metallic-gold-btn min-h-[38px] px-3.5 py-1.5 rounded-sm text-[11px] font-bold uppercase tracking-[0.12em] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>{isTa ? 'புக்' : 'Book'}</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </motion.button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Subtle Secondary Link to Full 115+ Services Menu */}
+        <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-3 px-5 py-4 bg-[#F4EFE6] border border-[#E2D7C5] rounded-sm">
+          <p className="text-xs sm:text-sm text-[#4E5852] text-center sm:text-left">
+            {isTa
+              ? 'குடும்ப உறுப்பினர்களுக்கான பார்ட்டி மேக்கப், ஹேர் ஸ்டைலிங் & 115+ சலூன் சேவைகளைப் பார்க்கவா?'
+              : 'Need party makeup, guest saree draping, or pre-wedding salon grooming?'}
+          </p>
+          <button
+            type="button"
+            onClick={onOpenServices}
+            className="text-xs font-bold uppercase tracking-[0.14em] text-[#062619] hover:text-[#9E7828] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <span>{isTa ? '115+ சேவைகளைப் பார்க்க' : 'Explore 115+ Services'}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
         </div>
       </section>
     </div>

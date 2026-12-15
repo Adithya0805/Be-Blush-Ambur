@@ -1,53 +1,42 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
-  BellPlus,
-  Building2,
   Calendar,
-  CalendarClock,
   Check,
-  CheckCircle2,
   Clock,
-  Crown,
-  GraduationCap,
-  Home,
-  Link2,
-  MapPin,
   MessageCircle,
+  Plus,
   RotateCw,
-  Scissors,
-  ShoppingBag,
-  Sparkles,
+  ShieldCheck,
+  X,
 } from 'lucide-react';
 import type { PortalLanguage } from '../onboarding/types';
 import { SITE_COPY } from '../data/siteI18n';
-import { HOME_IMAGES } from '../data/reineHomeData';
 import { ALL_MENU_SERVICES, EnrichedMenuServiceItem } from '../data/serviceMenuData';
 import type { SelectedMenuPayload } from './SalonRateCard';
-import { EditorialReveal, EditorialSubPageHero, LUXURY_EASE, LUXURY_SPRING } from './EditorialMotion';
-import { DaylightBand, SlotTimeGrid } from './booking/SlotTimeGrid';
+import { LanguageSwitcher } from './LanguageSwitcher';
+import { LUXURY_EASE } from './EditorialMotion';
 import { BookingConfirmationPass } from './booking/BookingConfirmationPass';
 import { MyBookingModal } from './booking/MyBookingModal';
 import { WaitlistCard } from './booking/WaitlistCard';
 import { StudioServicePicker } from './booking/StudioServicePicker';
-import { useScrollChromeVisibility } from '../hooks/useScrollChromeVisibility';
+import { CompactDatePicker } from './booking/CompactDatePicker';
 import {
   BookingRecord,
-  buildPreBookingWhatsAppUrl,
   calculateRequiredSlots,
   ChairId,
   createEmptyDualChairLocks,
   createSlotHold,
   DualChairDateLocks,
   evaluateConsecutiveStartHour,
-  fetchPublicWhatsAppMode,
-  findNextOpenSlot,
   formatDurationCompact,
+  formatHourLabel,
   formatPrettyDate,
   formatSlotRange,
-  getChairLabel,
   getConsecutiveHours,
   getHoursForChair,
   getTodayDateString,
@@ -57,12 +46,12 @@ import {
   notifyBookingViaWhatsApp,
   PublicBookingWhatsAppResult,
   subscribeDateSlotLocksByChair,
-  subscribeUpcomingSlotLocks,
   WaitlistWindow,
 } from '../lib/bookingService';
 
 interface LiveSlotsPageProps {
   lang: PortalLanguage;
+  onChangeLang: (lang: PortalLanguage) => void;
   preselectedServiceId?: string;
   preselectedNotes?: string;
   preselectedBag?: SelectedMenuPayload | null;
@@ -75,35 +64,36 @@ interface LiveSlotsPageProps {
 type BookingModeTab = 'studio' | 'events';
 type EventServicePlace = 'studio' | 'venue';
 
-interface SpecialEventOption {
+interface BridalServiceOption {
   id: string;
   name: string;
+  taName: string;
   chairId: ChairId;
   priceLabel: string;
   estimatedMinutes: number;
-  noteHint?: string;
 }
 
-const SPECIAL_EVENT_OPTIONS: SpecialEventOption[] = [
+const BRIDAL_OPTIONS: BridalServiceOption[] = [
   {
     id: 'hd-bridal',
     name: 'HD & Airbrush Bridal Makeup',
+    taName: 'HD & ஏர்பிரஷ் மணப்பெண் ஒப்பனை',
     chairId: 'bridal',
     priceLabel: '₹10,000+',
     estimatedMinutes: 180,
-    noteHint: '4 AM+ Muhurtham',
   },
   {
     id: 'muhurtham-bridal',
     name: 'Muhurtham Silk Saree Bridal',
+    taName: 'முகூர்த்த பட்டுப் புடவை மணப்பெண்',
     chairId: 'bridal',
     priceLabel: '₹25,000',
     estimatedMinutes: 210,
-    noteHint: '4 AM+ Muhurtham',
   },
   {
     id: 'reception-glam',
     name: 'Reception & Engagement Glam',
+    taName: 'வரவேற்பு & நிச்சயதார்த்த ஒப்பனை',
     chairId: 'bridal',
     priceLabel: '₹15,000+',
     estimatedMinutes: 180,
@@ -111,6 +101,7 @@ const SPECIAL_EVENT_OPTIONS: SpecialEventOption[] = [
   {
     id: 'party-event-look',
     name: 'Party Makeover & Saree Draping',
+    taName: 'பார்ட்டி மேக்கப் & புடவை உடுத்தல்',
     chairId: 'bridal',
     priceLabel: '₹3,000+',
     estimatedMinutes: 90,
@@ -130,62 +121,102 @@ function resolveInitialSelection(preselectedServiceId?: string): {
   if (!preselectedServiceId) {
     return { mode: 'studio', chairId: 'salon', studioIds: [], eventId: null };
   }
-  const eventMatch = SPECIAL_EVENT_OPTIONS.find((o) => o.id === preselectedServiceId);
-  if (eventMatch) {
-    return { mode: 'events', chairId: 'bridal', studioIds: [], eventId: eventMatch.id };
-  }
-  if (preselectedServiceId === 'hydrafacial') {
-    return { mode: 'studio', chairId: 'salon', studioIds: ['sk-hydra-facial'], eventId: null };
-  }
-  if (preselectedServiceId === 'keratin') {
-    return { mode: 'studio', chairId: 'salon', studioIds: ['ht-keratin'], eventId: null };
-  }
-  if (ALL_MENU_SERVICES.some((item) => item.id === preselectedServiceId)) {
-    return { mode: 'studio', chairId: 'salon', studioIds: [preselectedServiceId], eventId: null };
-  }
-  return { mode: 'studio', chairId: 'salon', studioIds: [], eventId: null };
-}
 
-function hourToBand(hour: number): DaylightBand {
-  if (hour < 9) return 'muhurtham';
-  if (hour < 12) return 'morning';
-  if (hour < 16) return 'afternoon';
-  return 'evening';
+  const raw = preselectedServiceId.trim();
+  const lower = raw.toLowerCase();
+
+  // 1. Direct bridal package ID match
+  const bridalMatch = BRIDAL_OPTIONS.find(
+    (o) => o.id === raw || o.name.toLowerCase() === lower
+  );
+  if (bridalMatch) {
+    return { mode: 'events', chairId: 'bridal', studioIds: [], eventId: bridalMatch.id };
+  }
+
+  // 2. Direct catalog ID match
+  const exactMenuItem = ALL_MENU_SERVICES.find((item) => item.id === raw);
+  if (exactMenuItem) {
+    if (exactMenuItem.categoryId === 'makeup' && exactMenuItem.price >= 5000) {
+      const mappedEvent =
+        lower.includes('airbrush') || lower.includes('muhurtham') || lower.includes('dewy')
+          ? 'muhurtham-bridal'
+          : 'hd-bridal';
+      return { mode: 'events', chairId: 'bridal', studioIds: [], eventId: mappedEvent };
+    }
+    return { mode: 'studio', chairId: 'salon', studioIds: [exactMenuItem.id], eventId: null };
+  }
+
+  // 3. Common shorthand aliases & friendly names from ?service= query parameter
+  if (lower === 'hydrafacial' || lower.includes('hydra facial') || lower.includes('hydra glow')) {
+    const hydra =
+      ALL_MENU_SERVICES.find((i) => i.id === 'sk-hydra-facial') ||
+      ALL_MENU_SERVICES.find((i) => i.name.toLowerCase().includes('hydra'));
+    if (hydra) return { mode: 'studio', chairId: 'salon', studioIds: [hydra.id], eventId: null };
+  }
+  if (lower === 'keratin' || lower.includes('keratin')) {
+    const ker =
+      ALL_MENU_SERVICES.find((i) => i.id === 'ht-keratin') ||
+      ALL_MENU_SERVICES.find((i) => i.name.toLowerCase().includes('keratin'));
+    if (ker) return { mode: 'studio', chairId: 'salon', studioIds: [ker.id], eventId: null };
+  }
+  if (lower.includes('pre-bridal') || lower.includes('pre bridal')) {
+    const glow =
+      ALL_MENU_SERVICES.find((i) => i.id === 'sk-korean-glass') ||
+      ALL_MENU_SERVICES.find((i) => i.id === 'sk-gold-facial') ||
+      ALL_MENU_SERVICES.find((i) => i.categoryId === 'skincare');
+    if (glow) return { mode: 'studio', chairId: 'salon', studioIds: [glow.id], eventId: null };
+  }
+  if (lower.includes('pre-pleat') || lower.includes('saree')) {
+    const saree =
+      ALL_MENU_SERVICES.find((i) => i.id === 'sr-prepleating') ||
+      ALL_MENU_SERVICES.find((i) => i.id === 'sr-draping');
+    if (saree) return { mode: 'studio', chairId: 'salon', studioIds: [saree.id], eventId: null };
+  }
+  if (lower.includes('airbrush') || lower.includes('muhurtham')) {
+    return { mode: 'events', chairId: 'bridal', studioIds: [], eventId: 'muhurtham-bridal' };
+  }
+  if (lower.includes('reception') || lower.includes('engagement')) {
+    return { mode: 'events', chairId: 'bridal', studioIds: [], eventId: 'reception-glam' };
+  }
+  if (lower.includes('bridal') || lower.includes('makeup')) {
+    return { mode: 'events', chairId: 'bridal', studioIds: [], eventId: 'hd-bridal' };
+  }
+
+  // 4. Case-insensitive name match across all 115+ studio services
+  const nameMatch =
+    ALL_MENU_SERVICES.find((item) => item.name.toLowerCase() === lower) ||
+    ALL_MENU_SERVICES.find((item) => item.name.toLowerCase().includes(lower));
+  if (nameMatch) {
+    return { mode: 'studio', chairId: 'salon', studioIds: [nameMatch.id], eventId: null };
+  }
+
+  return { mode: 'studio', chairId: 'salon', studioIds: [], eventId: null };
 }
 
 export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
   lang,
+  onChangeLang,
   preselectedServiceId,
   preselectedNotes,
   preselectedBag,
   onClearBagSelection,
-  onOpenAdmin,
   onBackHome,
   onOpenServices,
 }) => {
   const copy = SITE_COPY[lang];
-  const { chromeVisible } = useScrollChromeVisibility();
   const todayStr = getTodayDateString();
-  const upcomingDays = useMemo(() => getUpcomingDates(14), []);
-  const next7DateStrs = useMemo(() => upcomingDays.slice(0, 7).map((d) => d.dateStr), [upcomingDays]);
+  const upcomingDays = useMemo(() => getUpcomingDates(7), []);
+  const tomorrowStr = upcomingDays[1]?.dateStr ?? todayStr;
 
-  const serviceSectionRef = useRef<HTMLDivElement>(null);
-  const dateSectionRef = useRef<HTMLDivElement>(null);
-  const slotSectionRef = useRef<HTMLDivElement>(null);
-  const detailsSectionRef = useRef<HTMLDivElement>(null);
+  const serviceCardRef = useRef<HTMLDivElement>(null);
+  const slotCardRef = useRef<HTMLDivElement>(null);
+  const detailsCardRef = useRef<HTMLDivElement>(null);
 
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [dualLocks, setDualLocks] = useState<DualChairDateLocks>(createEmptyDualChairLocks());
-  const [upcomingLocksByDate, setUpcomingLocksByDate] = useState<Record<string, DualChairDateLocks>>(
-    {}
-  );
   const [loadingSlots, setLoadingSlots] = useState<boolean>(true);
   const [streamError, setStreamError] = useState<string>('');
-
   const [selectedHour, setSelectedHour] = useState<number | null>(null);
-  const [hoveredHour, setHoveredHour] = useState<number | null>(null);
-  const [pendingJumpHour, setPendingJumpHour] = useState<number | null>(null);
-  const [bandJumpReq, setBandJumpReq] = useState<{ band: DaylightBand; seq: number } | null>(null);
 
   const initialSelection = useMemo(
     () => resolveInitialSelection(preselectedServiceId),
@@ -209,43 +240,26 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     return initialSelection.chairId;
   });
 
-  // For Special Events: Studio vs Event Venue / Home Address
   const [eventPlace, setEventPlace] = useState<EventServicePlace>('studio');
   const [eventAddress, setEventAddress] = useState<string>('');
-  const [sareeDropDate, setSareeDropDate] = useState<string>('');
 
   const [customerName, setCustomerName] = useState<string>('');
   const [customerPhone, setCustomerPhone] = useState<string>('');
   const [notes, setNotes] = useState<string>(preselectedNotes || '');
+  const [showNoteField, setShowNoteField] = useState<boolean>(Boolean(preselectedNotes?.trim()));
 
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string>('');
   const [confirmedTicket, setConfirmedTicket] = useState<BookingRecord | null>(null);
   const [whatsappResult, setWhatsappResult] = useState<PublicBookingWhatsAppResult | null>(null);
-  const [whatsappMode, setWhatsappMode] = useState<'cloud_api' | 'direct_whatsapp'>(
-    'direct_whatsapp'
-  );
 
-  // Self-service My Booking Modal state
   const [manageModalOpen, setManageModalOpen] = useState<boolean>(false);
   const [managePrefill, setManagePrefill] = useState<{ ref: string; phone: string }>({
     ref: '',
     phone: '',
   });
-
-  // Priority Waitlist inline drawer state
   const [waitlistOpen, setWaitlistOpen] = useState<boolean>(false);
-  const [waitlistWindow, setWaitlistWindow] = useState<WaitlistWindow>('any');
-
-  useEffect(() => {
-    let active = true;
-    fetchPublicWhatsAppMode().then((mode) => {
-      if (active) setWhatsappMode(mode);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const waitlistWindow: WaitlistWindow = 'any';
 
   useEffect(() => {
     const resolved = resolveInitialSelection(preselectedServiceId);
@@ -258,6 +272,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
   useEffect(() => {
     if (preselectedNotes !== undefined) {
       setNotes(preselectedNotes);
+      if (preselectedNotes.trim()) setShowNoteField(true);
     }
   }, [preselectedNotes]);
 
@@ -286,11 +301,11 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     [selectedStudioIds, menuLookup]
   );
   const selectedEventOption = useMemo(
-    () => SPECIAL_EVENT_OPTIONS.find((opt) => opt.id === selectedEventId) ?? null,
+    () => BRIDAL_OPTIONS.find((opt) => opt.id === selectedEventId) ?? null,
     [selectedEventId]
   );
 
-  const isSpecialEventFlow =
+  const isBridalFlow =
     bookingModeTab === 'events' ||
     activeChair === 'bridal' ||
     Boolean(activeBag && isBridalServiceSelection('', activeBag.summaryTitle));
@@ -304,7 +319,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     if (selectedStudioItems.length === 0) {
       return {
         serviceId: 'studio-visit',
-        name: lang === 'ta' ? 'சேவையைத் தேர்ந்தெடுக்கவும்' : 'Select a studio service',
+        name: lang === 'ta' ? 'சேவையைத் தேர்ந்தெடுக்கவும்' : 'No service selected yet',
         priceLabel: '—',
         estimatedMinutes: 60,
         itemsNote: '',
@@ -334,14 +349,19 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     ? activeBag.primaryServiceId
     : bookingModeTab === 'studio'
     ? studioSummary.serviceId
-    : selectedEventOption?.id ?? 'special-event';
+    : selectedEventOption?.id ?? 'bridal-muhurtham';
 
   const activeServiceName = activeBag
     ? activeBag.summaryTitle
     : bookingModeTab === 'studio'
     ? studioSummary.name
-    : selectedEventOption?.name ??
-      (lang === 'ta' ? 'நிகழ்வு சேவையைத் தேர்ந்தெடுக்கவும்' : 'Select a special event service');
+    : selectedEventOption
+    ? lang === 'ta'
+      ? selectedEventOption.taName
+      : selectedEventOption.name
+    : lang === 'ta'
+    ? 'மணப்பெண் சேவையைத் தேர்ந்தெடுக்கவும்'
+    : 'No bridal service selected yet';
 
   const activePriceLabel = activeBag
     ? activeBag.estimatedTotalLabel
@@ -360,12 +380,11 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     [activeEstimatedMinutes]
   );
 
-  // Live dual-chair locks for selectedDate
+  // Real-time Firestore live slot locks subscription for selectedDate
   useEffect(() => {
     setLoadingSlots(true);
     setStreamError('');
     setSelectedHour(null);
-    setHoveredHour(null);
     setWaitlistOpen(false);
 
     const unsubscribe = subscribeDateSlotLocksByChair(
@@ -383,34 +402,8 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     return () => unsubscribe();
   }, [selectedDate]);
 
-  // Single bounded 7-day lock subscription for Smart Next-Open-Slot Finder
-  useEffect(() => {
-    if (next7DateStrs.length === 0) return;
-    const unsub = subscribeUpcomingSlotLocks(
-      next7DateStrs[0],
-      next7DateStrs[next7DateStrs.length - 1],
-      (byDate) => setUpcomingLocksByDate(byDate)
-    );
-    return () => unsub();
-  }, [next7DateStrs]);
-
   const activeChairLocks = dualLocks[activeChair];
   const activeChairHours = useMemo(() => getHoursForChair(activeChair), [activeChair]);
-
-  useEffect(() => {
-    if (pendingJumpHour === null || loadingSlots) return;
-    const evalRes = evaluateConsecutiveStartHour(
-      selectedDate,
-      pendingJumpHour,
-      requiredSlots,
-      activeChairLocks,
-      activeChair
-    );
-    if (evalRes.available) {
-      setSelectedHour(pendingJumpHour);
-    }
-    setPendingJumpHour(null);
-  }, [pendingJumpHour, loadingSlots, selectedDate, requiredSlots, activeChairLocks, activeChair]);
 
   useEffect(() => {
     if (selectedHour === null) return;
@@ -437,101 +430,43 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     copy.booking.errSlotTaken,
   ]);
 
+  // ONE unified non-duplicate time grid, automatically hiding passed slots for today
+  const visibleSlots = useMemo(() => {
+    return activeChairHours
+      .filter((hr) => !isSlotInPast(selectedDate, hr))
+      .map((hr) => {
+        const evalRes = evaluateConsecutiveStartHour(
+          selectedDate,
+          hr,
+          requiredSlots,
+          activeChairLocks,
+          activeChair
+        );
+        return {
+          hour: hr,
+          label: formatHourLabel(hr),
+          available: evalRes.available,
+          reason: evalRes.available ? null : evalRes.reason,
+        };
+      });
+  }, [activeChairHours, selectedDate, requiredSlots, activeChairLocks, activeChair]);
+
+  const openSlotCount = useMemo(
+    () => visibleSlots.filter((s) => s.available).length,
+    [visibleSlots]
+  );
+
   const selectedHours = useMemo(
     () => (selectedHour !== null ? getConsecutiveHours(selectedHour, requiredSlots) : []),
     [selectedHour, requiredSlots]
   );
 
-  const hoveredHours = useMemo(() => {
-    if (hoveredHour === null) return [];
-    const evalRes = evaluateConsecutiveStartHour(
-      selectedDate,
-      hoveredHour,
-      requiredSlots,
-      activeChairLocks,
-      activeChair
-    );
-    return evalRes.available ? evalRes.hours : [];
-  }, [hoveredHour, selectedDate, requiredSlots, activeChairLocks, activeChair]);
+  const needsVenueAddress = isBridalFlow && eventPlace === 'venue';
 
-  const slotSummary = useMemo(() => {
-    let freeStarts = 0;
-    let held = 0;
-    let booked = 0;
-    for (const hr of activeChairHours) {
-      const evalRes = evaluateConsecutiveStartHour(
-        selectedDate,
-        hr,
-        requiredSlots,
-        activeChairLocks,
-        activeChair
-      );
-      if (evalRes.available) freeStarts++;
-      const past = isSlotInPast(selectedDate, hr);
-      const lock = activeChairLocks[hr];
-      if (past || !lock) continue;
-      if (lock.status === 'held') held++;
-      else booked++;
-    }
-    return { freeStarts, held, booked };
-  }, [selectedDate, activeChairLocks, activeChairHours, requiredSlots, activeChair]);
-
-  const nextOpenSlot = useMemo(
-    () => findNextOpenSlot(next7DateStrs, upcomingLocksByDate, activeChair, requiredSlots),
-    [next7DateStrs, upcomingLocksByDate, activeChair, requiredSlots]
-  );
-
-  const needsVenueAddress = isSpecialEventFlow && eventPlace === 'venue';
-  const isGuestReady =
-    customerName.trim().length >= 2 &&
-    customerPhone.replace(/\D/g, '').length >= 10 &&
-    (!needsVenueAddress || eventAddress.trim().length >= 5);
-
-  const progressRatio = confirmedTicket
-    ? 1
-    : hasServiceSelection && selectedHour !== null && isGuestReady
-    ? 0.92
-    : hasServiceSelection && selectedHour !== null
-    ? 0.75
-    : hasServiceSelection
-    ? 0.48
-    : 0.22;
-
-  const journeySteps = [
-    {
-      num: 1,
-      label: copy.booking.step1,
-      done: hasServiceSelection,
-      active: !hasServiceSelection && !confirmedTicket,
-      ref: serviceSectionRef,
-    },
-    {
-      num: 2,
-      label: copy.booking.step2,
-      done: Boolean(selectedDate),
-      active: false,
-      ref: dateSectionRef,
-    },
-    {
-      num: 3,
-      label: copy.booking.step3,
-      done: selectedHour !== null || Boolean(confirmedTicket),
-      active: hasServiceSelection && selectedHour === null && !confirmedTicket,
-      ref: slotSectionRef,
-    },
-    {
-      num: 4,
-      label: lang === 'ta' ? 'வாட்ஸ்அப் உறுதி' : 'WhatsApp Confirm',
-      done: Boolean(confirmedTicket),
-      active: hasServiceSelection && selectedHour !== null && !confirmedTicket,
-      ref: detailsSectionRef,
-    },
-  ];
-
-  const scrollToSection = (ref: React.RefObject<HTMLDivElement | null>) => {
+  const scrollToCard = (ref: React.RefObject<HTMLDivElement | null>) => {
     const el = ref.current;
     if (!el) return;
-    const top = window.scrollY + el.getBoundingClientRect().top - 96;
+    const top = window.scrollY + el.getBoundingClientRect().top - 84;
     window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   };
 
@@ -564,7 +499,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     setFormError('');
   };
 
-  const handleToggleEventOption = (opt: SpecialEventOption) => {
+  const handleToggleBridalOption = (opt: BridalServiceOption) => {
     setSelectedEventId((prev) => (prev === opt.id ? null : opt.id));
     setBookingModeTab('events');
     setActiveChair('bridal');
@@ -572,62 +507,23 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     setFormError('');
   };
 
-  const handleJumpToNextOpen = () => {
-    if (!nextOpenSlot) return;
-    setFormError('');
-    setWaitlistOpen(false);
-    const targetBand = hourToBand(nextOpenSlot.hour);
-    setBandJumpReq({ band: targetBand, seq: Date.now() });
-    if (nextOpenSlot.date === selectedDate) {
-      setSelectedHour(nextOpenSlot.hour);
-    } else {
-      setPendingJumpHour(nextOpenSlot.hour);
-      setSelectedDate(nextOpenSlot.date);
-    }
-    scrollToSection(slotSectionRef);
-  };
-
-  const preBookingWhatsappUrl = useMemo(
-    () =>
-      buildPreBookingWhatsAppUrl({
-        chairId: activeChair,
-        serviceName: activeServiceName,
-        priceLabel: activePriceLabel,
-        date: selectedDate,
-        hour: selectedHour,
-        slotCount: requiredSlots,
-        estimatedMinutes: activeEstimatedMinutes,
-        customerName,
-      }),
-    [
-      activeChair,
-      activeServiceName,
-      activePriceLabel,
-      selectedDate,
-      selectedHour,
-      requiredSlots,
-      activeEstimatedMinutes,
-      customerName,
-    ]
-  );
-
-  const handleHoldSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleConfirmBooking = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     setFormError('');
 
     if (!hasServiceSelection) {
       setFormError(
         lang === 'ta'
-          ? 'முதலில் படி 01-ல் குறைந்தது ஒரு சேவையைத் தேர்ந்தெடுக்கவும்.'
-          : 'Please select at least one service in Step 01 before reserving your slot.'
+          ? 'முதலில் குறைந்தது ஒரு சேவையைத் தேர்ந்தெடுக்கவும்.'
+          : 'Please select at least one service in Step 01 to continue.'
       );
-      scrollToSection(serviceSectionRef);
+      scrollToCard(serviceCardRef);
       return;
     }
 
     if (selectedHour === null) {
       setFormError(copy.booking.errSelectSlot);
-      scrollToSection(slotSectionRef);
+      scrollToCard(slotCardRef);
       return;
     }
 
@@ -643,21 +539,26 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
         setFormError(copy.booking.errPastSlot);
       } else if (evaluation.reason === 'exceeds_closing') {
         setFormError(
-          `This visit requires ${requiredSlots} consecutive hours and extends past 9:00 PM. Please choose an earlier start hour.`
+          lang === 'ta'
+            ? 'இந்தச் சேவை இரவு 9:00 மணிக்கு மேல் நீளும். முந்தைய நேரத்தைத் தேர்ந்தெடுக்கவும்.'
+            : 'This service extends past 9:00 PM. Please select an earlier start time.'
         );
       } else {
         setFormError(requiredSlots > 1 ? copy.booking.errBlockTaken : copy.booking.errSlotTaken);
       }
+      scrollToCard(slotCardRef);
       return;
     }
 
     if (customerName.trim().length < 2) {
       setFormError(copy.booking.errName);
+      scrollToCard(detailsCardRef);
       return;
     }
 
     if (customerPhone.replace(/\D/g, '').length < 10) {
       setFormError(copy.booking.errPhone);
+      scrollToCard(detailsCardRef);
       return;
     }
 
@@ -665,24 +566,21 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
       setFormError(
         lang === 'ta'
           ? 'நிகழ்வு / வீட்டு முகவரியை முழுமையாக உள்ளிடவும்.'
-          : 'Please enter your Event / Venue address so our artist can reach you on time.'
+          : 'Please enter your venue or home address.'
       );
+      scrollToCard(serviceCardRef);
       return;
     }
 
-    // Compose clean structured notes (within 280 char cap)
     const noteParts: string[] = [];
     if (!activeBag && bookingModeTab === 'studio' && studioSummary.itemsNote) {
       noteParts.push(studioSummary.itemsNote);
     }
-    if (isSpecialEventFlow) {
+    if (isBridalFlow) {
       if (eventPlace === 'venue') {
         noteParts.push(`Venue Visit Address: ${eventAddress.trim()}`);
       } else {
         noteParts.push('Location: At BE BLUSH Studio');
-      }
-      if (sareeDropDate.trim()) {
-        noteParts.push(`Saree Pre-Pleat: ${sareeDropDate.trim()}`);
       }
     }
     if (notes.trim()) {
@@ -711,1036 +609,880 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
       setConfirmedTicket(booking);
       setWhatsappResult(waDispatch);
       setSelectedHour(null);
-      setHoveredHour(null);
       setCustomerName('');
       setCustomerPhone('');
       setNotes('');
+      setShowNoteField(false);
       setEventAddress('');
-      setSareeDropDate('');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setFormError(
-        err instanceof Error ? err.message : 'Unable to hold slot right now. Please try again.'
+        err instanceof Error ? err.message : 'Unable to confirm slot right now. Please try again.'
       );
     } finally {
       setSubmitting(false);
     }
   };
 
-  const chairLabel = getChairLabel(activeChair, lang);
+  const bookingTypeLabel =
+    bookingModeTab === 'studio'
+      ? lang === 'ta'
+        ? 'ஸ்டுடியோ வருகை'
+        : 'Studio Visit'
+      : lang === 'ta'
+        ? 'மணப்பெண் & சிறப்பு நிகழ்வுகள்'
+        : 'Special Events & Bridal';
 
-  const renderEventCard = (opt: SpecialEventOption) => {
-    const isSelected = selectedEventId === opt.id;
-    const optSlots = calculateRequiredSlots(opt.estimatedMinutes);
-    return (
-      <motion.button
-        key={opt.id}
-        type="button"
-        whileHover={{ y: -2 }}
-        whileTap={{ scale: 0.985 }}
-        transition={{ duration: 0.16, ease: LUXURY_EASE }}
-        onClick={() => handleToggleEventOption(opt)}
-        aria-pressed={isSelected}
-        className={`relative text-left p-4 border transition-colors cursor-pointer flex flex-col justify-between gap-2.5 ${
-          isSelected
-            ? 'bg-[#002823] text-white border-[#d6ad45] shadow-[0_14px_28px_-16px_rgba(0,40,35,0.65)]'
-            : 'bg-[#FAF7F4] hover:bg-white border-outline-variant/55 hover:border-[#003b35]/65 text-on-surface'
-        }`}
-      >
-        {isSelected && (
-          <motion.span
-            layoutId="booking-selected-event-bar"
-            transition={LUXURY_SPRING}
-            className="absolute top-0 left-0 right-0 h-[2px] bg-[#d6ad45]"
-          />
-        )}
-        <div className="flex items-start justify-between gap-2">
-          <span className="font-editorial text-lg font-semibold leading-snug">{opt.name}</span>
-          <span
-            className={`text-sm font-semibold tabular-nums shrink-0 ${
-              isSelected ? 'text-[#e6c770]' : 'text-[#003b35]'
-            }`}
-          >
-            {opt.priceLabel}
-          </span>
-        </div>
-        <div
-          className={`flex items-center justify-between gap-2 text-xs tabular-nums ${
-            isSelected ? 'text-[#f8f5ec]/78' : 'text-on-surface-variant'
-          }`}
-        >
-          <span>
-            {isSelected
-              ? 'Selected · Tap again to unselect'
-              : `~${formatDurationCompact(opt.estimatedMinutes)}${
-                  opt.noteHint ? ` · ${opt.noteHint}` : ''
-                }`}
-          </span>
-          <span className={`font-semibold ${isSelected ? 'text-[#e6c770]' : 'text-[#003b35]'}`}>
-            {optSlots === 1 ? '1 hr slot' : `${optSlots} linked hrs`}
-          </span>
-        </div>
-      </motion.button>
-    );
-  };
+  const formattedSelectedSlot =
+    selectedHour !== null
+      ? formatSlotRange(selectedHour, requiredSlots)
+      : lang === 'ta'
+        ? 'நேரத்தைத் தேர்ந்தெடுக்கவும்'
+        : 'Select an open time';
+
+  const formattedDateShort = formatPrettyDate(selectedDate);
 
   return (
-    <div className="w-full porcelain-canvas min-h-screen">
-      {/* Compact Editorial Hero with Live Availability + My Booking Button */}
-      <EditorialSubPageHero
-        size="compact"
-        kicker={copy.booking.kicker}
-        title={copy.booking.title}
-        subtitle={copy.booking.subtitle}
-        imageSrc={HOME_IMAGES.heroBackdrop}
-        imageAlt="BE BLUSH luxury appointment studio in Krishnapuram, Ambur"
-        backLabel={copy.homeSummary.backToHome}
-        onBackHome={
-          onBackHome ??
-          (() => {
-            window.location.hash = 'home';
-          })
-        }
-        action={
-          <div className="flex flex-col sm:flex-row sm:items-stretch gap-2.5">
-            <div className="bg-[#001d19]/82 backdrop-blur-md border border-[#d6ad45]/40 px-5 py-3.5 text-xs text-[#f8f5ec]/92 tabular-nums shadow-[0_20px_44px_-22px_rgba(0,15,12,0.7)]">
-              <span className="block text-[10px] uppercase tracking-[0.22em] text-[#e6c770] font-semibold mb-1">
-                {chairLabel} · {formatPrettyDate(selectedDate)}
-              </span>
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <motion.span
-                  key={`${activeChair}-${selectedDate}-${slotSummary.freeStarts}-${requiredSlots}`}
-                  initial={{ opacity: 0.4, y: -3 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.24, ease: LUXURY_EASE }}
-                  className="font-semibold text-white text-sm"
-                >
-                  {slotSummary.freeStarts}{' '}
-                  {requiredSlots > 1
-                    ? `${requiredSlots}-hr open blocks`
-                    : `/ ${activeChairHours.length} ${copy.booking.available}`}
-                </motion.span>
-                <span aria-hidden="true" className="text-[#d6ad45]/70">
-                  ·
-                </span>
-                <span className="text-[#d8e3db]">
-                  {slotSummary.booked + slotSummary.held} reserved
-                </span>
-              </div>
-            </div>
-
+    <div className="min-h-screen flex flex-col bg-[#faf7f2] text-[#1e1a17]">
+      {/* =====================================================================
+       * 1. MINIMAL LUXURY BOOKING HEADER
+       * ===================================================================== */}
+      <header className="sticky top-0 z-40 bg-[#faf7f2]/96 backdrop-blur-md border-b border-[#e2d7c5]">
+        <div className="max-w-[1080px] mx-auto h-14 sm:h-16 px-4 sm:px-6 grid grid-cols-3 items-center">
+          <div className="flex items-center justify-start">
             <button
               type="button"
-              onClick={() => {
-                setManagePrefill({ ref: '', phone: '' });
-                setManageModalOpen(true);
-              }}
-              className="min-h-[48px] px-4 py-3 bg-[#d6ad45] hover:bg-[#c59b34] text-[#002823] text-xs uppercase tracking-[0.15em] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-[0_14px_28px_-14px_rgba(0,15,12,0.6)]"
+              onClick={() => onBackHome?.()}
+              className="min-h-[44px] -ml-2 px-2 inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.15em] text-[#1e1a17] hover:text-[#9e7828] transition-colors cursor-pointer whitespace-nowrap"
             >
-              <CalendarClock className="w-4 h-4 shrink-0" />
-              <span>{lang === 'ta' ? 'என் முன்பதிவு' : 'My Booking'}</span>
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">
+                {lang === 'ta' ? 'முகப்புக்குத் திரும்பு' : 'BACK TO HOME'}
+              </span>
+              <span className="sm:hidden">{lang === 'ta' ? 'முகப்பு' : 'BACK'}</span>
             </button>
           </div>
-        }
-      />
 
-      {/* Animated 4-Step Editorial Progress Bar */}
-      <div className="w-full bg-white border-b border-outline-variant/45">
-        <div className="max-w-[1260px] mx-auto px-4 sm:px-8 lg:px-10 pt-3.5 pb-3">
-          <ol className="grid grid-cols-4 gap-2 sm:gap-5" aria-label="Appointment booking steps">
-            {journeySteps.map((st) => (
-              <li key={st.num}>
-                <button
-                  type="button"
-                  onClick={() => scrollToSection(st.ref)}
-                  className="group w-full text-left flex items-center gap-2 py-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#d6ad45]"
-                >
-                  <span
-                    className={`w-6 h-6 text-[11px] font-semibold tabular-nums flex items-center justify-center shrink-0 transition-colors ${
-                      st.active
-                        ? 'bg-[#003b35] text-[#e6c770]'
-                        : st.done
-                        ? 'bg-[#f7eccd] text-[#003b35] border border-[#d6ad45]/60'
-                        : 'bg-[#FAF7F4] text-on-surface-variant border border-outline-variant/60'
-                    }`}
-                  >
-                    {st.done && !st.active ? (
-                      <Check className="w-3.5 h-3.5 text-[#003b35]" />
-                    ) : (
-                      `0${st.num}`
-                    )}
-                  </span>
-                  <span
-                    className={`text-[11px] sm:text-xs font-medium truncate transition-colors ${
-                      st.active
-                        ? 'text-[#003b35] font-semibold'
-                        : st.done
-                        ? 'text-on-surface group-hover:text-[#003b35]'
-                        : 'text-on-surface-variant'
-                    }`}
-                  >
-                    {st.label}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
+          <div className="flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => onBackHome?.()}
+              className="font-serif-display text-lg sm:text-xl font-semibold tracking-[0.15em] text-[#0f2b22] whitespace-nowrap cursor-pointer"
+            >
+              BE BLUSH
+            </button>
+          </div>
 
-          <div className="mt-2.5 h-[2px] w-full bg-outline-variant/30 overflow-hidden">
-            <motion.div
-              animate={{ scaleX: progressRatio }}
-              transition={{ duration: 0.45, ease: LUXURY_EASE }}
-              style={{ transformOrigin: '0% 50%' }}
-              className="h-full w-full bg-gradient-to-r from-[#003b35] via-[#d6ad45] to-[#e6c770]"
-            />
+          <div className="flex items-center justify-end">
+            <LanguageSwitcher lang={lang} onChange={onChangeLang} tone="ivory" compact />
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* Main Appointment Studio Workbench */}
-      <div className="w-full max-w-[1260px] mx-auto px-4 sm:px-8 lg:px-10 pt-8 pb-28 md:py-12 lg:py-14">
-        <AnimatePresence>
-          {confirmedTicket && (
+      {/* =====================================================================
+       * 2. MAIN EDITORIAL BOOKING CANVAS
+       * ===================================================================== */}
+      <main className="flex-1 w-full max-w-[1080px] mx-auto px-4 sm:px-6 pt-8 sm:pt-11 pb-36 md:pb-16">
+        {/* Clean Editorial Page Header */}
+        <div className="text-center max-w-xl mx-auto mb-8 sm:mb-10">
+          <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#9e7828] mb-2.5">
+            {lang === 'ta'
+              ? 'நேரடி ஸ்டுடியோ அட்டவணை • காலை 9:00 – இரவு 9:00'
+              : 'LIVE STUDIO SCHEDULE • 9:00 AM – 9:00 PM'}
+          </p>
+          <h1 className="font-editorial text-[clamp(2.15rem,5vw,3.25rem)] leading-[1.08] font-medium text-[#1e1a17] text-balance">
+            {lang === 'ta' ? 'உங்கள் நேரத்தை முன்பதிவு செய்க' : 'Book Your Appointment'}
+          </h1>
+          <p className="mt-2.5 text-xs sm:text-sm text-[#635a52]">
+            {lang === 'ta'
+              ? 'உடனடி வாட்ஸ்அப் உறுதிப்படுத்தல் & நினைவூட்டல்கள் • முன்பணம் தேவையில்லை.'
+              : 'Instant WhatsApp confirmation & reminders • No advance fee required.'}
+          </p>
+          <motion.button
+            type="button"
+            whileHover={{ y: -1, scale: 1.01 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={() => {
+              setManagePrefill({ ref: '', phone: '' });
+              setManageModalOpen(true);
+            }}
+            className="mt-3.5 inline-flex items-center gap-1.5 px-4 py-2 rounded-sm border border-[#D4AF37]/65 bg-white hover:bg-[#062619] text-[11px] font-semibold uppercase tracking-[0.14em] text-[#062619] hover:text-[#E5C158] transition-colors cursor-pointer shadow-xs"
+          >
+            <Calendar className="w-3.5 h-3.5 text-[#9E7828]" />
+            <span>
+              {lang === 'ta' ? 'ஏற்கனவே உள்ள முன்பதிவை மாற்ற' : 'Manage or Reschedule Existing Booking'}
+            </span>
+          </motion.button>
+        </div>
+
+        {confirmedTicket ? (
+          <div className="max-w-2xl mx-auto">
             <BookingConfirmationPass
-              lang={lang}
               booking={confirmedTicket}
               whatsappResult={whatsappResult}
+              lang={lang}
               onBookAnother={() => {
                 setConfirmedTicket(null);
                 setWhatsappResult(null);
+                setFormError('');
               }}
-              onOpenManageBooking={(refCode, phone) => {
-                setManagePrefill({ ref: refCode, phone });
+              onOpenManageBooking={(ref, phone) => {
+                setManagePrefill({ ref, phone });
                 setManageModalOpen(true);
               }}
             />
-          )}
-        </AnimatePresence>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-start">
-          {/* Left Column: 01 Two-Option Service Picker -> 02 Date + Next Slot -> 03 Slot Grid */}
-          <div className="lg:col-span-7 flex flex-col gap-7">
-            {/* STEP 01: Clean 2-Option Booking Selector (Studio Visit vs Special Events & Bridal) */}
-            <EditorialReveal>
-              <div
-                ref={serviceSectionRef}
-                className="bg-white border border-outline-variant/50 p-5 sm:p-7 shadow-[0_20px_50px_-34px_rgba(0,40,35,0.12)]"
+          </div>
+        ) : (
+          /* ===================================================================
+           * 3. STREAMLINED 3-STEP BOOKING FLOW (2-COL DESKTOP / 1-COL MOBILE)
+           * =================================================================== */
+          <form
+            onSubmit={handleConfirmBooking}
+            noValidate
+            className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start"
+          >
+            {/* LEFT COLUMN: 3 CRISP HAIRLINE-BORDERED CARDS */}
+            <div className="lg:col-span-7 space-y-5 sm:space-y-6">
+              {/* ---------------------------------------------------------------
+               * STEP 01 — CHOOSE VISIT TYPE & SERVICE
+               * --------------------------------------------------------------- */}
+              <section
+                ref={serviceCardRef}
+                className="rounded-sm bg-white border border-[#e2d7c5] p-5 sm:p-6"
               >
-                {activeBag ? (
-                  <div className="space-y-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <p className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.2em] text-[#8c6b1c] font-semibold mb-1.5">
-                          <ShoppingBag className="w-3.5 h-3.5" />
-                          <span>01 · {copy.booking.bagSelectionLabel}</span>
-                        </p>
-                        <h2 className="font-editorial text-2xl sm:text-[1.85rem] font-medium text-on-surface leading-tight">
-                          {activeBag.summaryTitle}
-                        </h2>
-                        <p className="text-xs sm:text-sm text-on-surface-variant mt-1.5 tabular-nums">
-                          {activeBag.selectedCount}{' '}
-                          {activeBag.selectedCount === 1 ? 'service' : 'services'} ·{' '}
-                          <strong className="text-[#003b35] font-semibold">
-                            {activeBag.estimatedTotalLabel}
-                          </strong>{' '}
-                          · Est. {formatDurationCompact(activeBag.estimatedMinutes)}
-                        </p>
-                      </div>
+                <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#9e7828] mb-1">
+                  {lang === 'ta' ? 'படி 01' : 'STEP 01'}
+                </p>
+                <h2 className="font-editorial text-2xl sm:text-[1.65rem] font-medium text-[#1e1a17] mb-4">
+                  {lang === 'ta' ? 'வருகை & சேவையைத் தேர்ந்தெடுக்கவும்' : 'Choose Visit Type & Service'}
+                </h2>
 
-                      <div className="flex items-center gap-3 shrink-0">
-                        {onOpenServices && (
-                          <button
-                            type="button"
-                            onClick={onOpenServices}
-                            className="text-[11px] uppercase tracking-[0.14em] font-semibold text-[#8c6b1c] hover:underline cursor-pointer"
-                          >
-                            Edit Menu
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setUseBagMode(false);
-                            setSelectedHour(null);
-                            onClearBagSelection?.();
-                          }}
-                          className="text-[11px] uppercase tracking-[0.14em] font-semibold text-[#003b35] hover:underline cursor-pointer"
+                {/* Two Sharp Architectural Toggle Cards */}
+                <div
+                  role="tablist"
+                  aria-label={lang === 'ta' ? 'வருகை வகை' : 'Visit type'}
+                  className="grid grid-cols-2 gap-3 mb-5"
+                >
+                  {(
+                    [
+                      {
+                        key: 'studio' as const,
+                        title: lang === 'ta' ? 'ஸ்டுடியோ வருகை' : 'Studio Visit',
+                        sub: lang === 'ta' ? 'வழக்கமான & சரும சேவைகள்' : 'Regular & Skin Rituals',
+                      },
+                      {
+                        key: 'events' as const,
+                        title: lang === 'ta' ? 'மணப்பெண் & நிகழ்வுகள்' : 'Special Events & Bridal',
+                        sub: lang === 'ta' ? 'முகூர்த்தம் அதிகாலை 4:00 முதல்' : 'Muhurtham from 4:00 AM',
+                      },
+                    ] as const
+                  ).map((mode) => {
+                    const isActive = bookingModeTab === mode.key;
+                    return (
+                      <button
+                        key={mode.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={() => handleModeSwitch(mode.key)}
+                        className={`text-left p-3.5 sm:p-4 rounded-sm border transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-[#0f2b22] text-[#faf7f2] border-[#c59a38]'
+                            : 'bg-[#faf7f2] text-[#1e1a17] border-[#e2d7c5] hover:border-[#c59a38]'
+                        }`}
+                      >
+                        <span className="block text-xs sm:text-sm font-semibold leading-snug">
+                          {mode.title}
+                        </span>
+                        <span
+                          className={`block text-[11px] mt-1 ${
+                            isActive ? 'text-[#c59a38]' : 'text-[#635a52]'
+                          }`}
                         >
-                          {copy.booking.switchToSingleService}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div>
-                    <div className="mb-5">
-                      <span className="block text-[11px] uppercase tracking-[0.2em] text-[#8c6b1c] font-semibold mb-1">
-                        01 · {lang === 'ta' ? 'முன்பதிவு வகையைத் தேர்ந்தெடுக்கவும்' : 'Choose Booking Type'}
-                      </span>
-                      <h2 className="font-editorial text-2xl sm:text-[1.85rem] font-medium text-on-surface leading-tight">
-                        {lang === 'ta'
-                          ? 'ஸ்டுடியோ சேவையா அல்லது சிறப்பு நிகழ்வா?'
-                          : 'How would you like to book today?'}
-                      </h2>
-                    </div>
+                          {mode.sub}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-                    {/* TWO CLEAR OPTIONS ONLY: Studio Visit vs Special Events & Bridal */}
-                    <div
-                      role="tablist"
-                      aria-label="Booking type"
-                      className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-6"
+                {/* Pre-selected Bag Summary OR Studio Picker OR Bridal List */}
+                {activeBag ? (
+                  <div className="rounded-sm bg-[#f2ebe1] border border-[#e2d7c5] p-4 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#0f2b22]">
+                        {activeBag.summaryTitle}
+                      </p>
+                      <p className="text-xs text-[#635a52] mt-1 tabular-nums">
+                        {formatDurationCompact(activeBag.estimatedMinutes)} ·{' '}
+                        {activeBag.estimatedTotalLabel}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUseBagMode(false);
+                        onClearBagSelection?.();
+                      }}
+                      className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0f2b22] hover:text-[#9e7828] underline underline-offset-2 shrink-0 cursor-pointer"
                     >
-                      {(
-                        [
-                          {
-                            id: 'studio' as const,
-                            title: lang === 'ta' ? 'ஸ்டுடியோ வருகை' : 'Studio Visit',
-                            subtitle:
-                              lang === 'ta'
-                                ? 'விரைவு & நீண்ட சலூன் சேவைகள் (9 AM – 9 PM)'
-                                : 'Quick 1-hr & extended salon rituals · Come to Studio',
-                            icon: Scissors,
-                          },
-                          {
-                            id: 'events' as const,
-                            title: lang === 'ta' ? 'சிறப்பு நிகழ்வு & மணப்பெண்' : 'Special Events & Bridal',
-                            subtitle:
-                              lang === 'ta'
-                                ? 'ஸ்டுடியோ அல்லது நிகழ்வு முகவரி · 4 AM+ முகூர்த்தம்'
-                                : 'Wedding, Muhurtham & Party · Studio or Venue Address',
-                            icon: Crown,
-                          },
-                        ] as const
-                      ).map((tab) => {
-                        const active = bookingModeTab === tab.id;
-                        const Icon = tab.icon;
+                      {lang === 'ta' ? 'மாற்று' : 'Change'}
+                    </button>
+                  </div>
+                ) : bookingModeTab === 'studio' ? (
+                  <StudioServicePicker
+                    lang={lang}
+                    selectedIds={selectedStudioIds}
+                    onToggleService={handleToggleStudioService}
+                    onClearAll={handleClearStudioServices}
+                    onOpenFullMenuPage={onOpenServices}
+                  />
+                ) : (
+                  <div className="space-y-4">
+                    <div className="rounded-sm border border-[#e2d7c5] bg-[#faf7f2] divide-y divide-[#e2d7c5]/75">
+                      {BRIDAL_OPTIONS.map((opt) => {
+                        const isSelected = selectedEventId === opt.id;
                         return (
                           <button
-                            key={tab.id}
+                            key={opt.id}
                             type="button"
-                            role="tab"
-                            aria-selected={active}
-                            onClick={() => handleModeSwitch(tab.id)}
-                            className={`relative text-left p-4 border transition-colors cursor-pointer overflow-hidden ${
-                              active
-                                ? 'text-white border-[#d6ad45] shadow-[0_14px_28px_-16px_rgba(0,40,35,0.6)]'
-                                : 'bg-[#FAF7F4] hover:bg-white border-outline-variant/60 hover:border-[#003b35] text-on-surface'
+                            onClick={() => handleToggleBridalOption(opt)}
+                            aria-pressed={isSelected}
+                            className={`w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                              isSelected ? 'bg-[#f2ebe1]' : 'bg-[#faf7f2] hover:bg-white'
                             }`}
                           >
-                            {active && (
-                              <motion.span
-                                layoutId="booking-primary-mode-card"
-                                transition={LUXURY_SPRING}
-                                className="absolute inset-0 bg-[#002823]"
-                              />
-                            )}
-                            <div className="relative z-10 flex items-start gap-3">
-                              <span
-                                className={`w-9 h-9 flex items-center justify-center shrink-0 border ${
-                                  active
-                                    ? 'bg-[#d6ad45]/18 border-[#d6ad45]/60 text-[#e6c770]'
-                                    : 'bg-white border-outline-variant/60 text-[#003b35]'
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className={`text-sm font-semibold leading-snug ${
+                                  isSelected ? 'text-[#0f2b22]' : 'text-[#1e1a17]'
                                 }`}
                               >
-                                <Icon className="w-4 h-4" />
+                                {lang === 'ta' ? opt.taName : opt.name}
+                              </p>
+                              <p className="text-xs text-[#635a52] mt-0.5 tabular-nums">
+                                {formatDurationCompact(opt.estimatedMinutes)}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-3 shrink-0">
+                              <span className="text-sm font-semibold text-[#0f2b22] tabular-nums">
+                                {opt.priceLabel}
                               </span>
-                              <div>
-                                <span className="block font-editorial text-xl font-semibold leading-tight">
-                                  {tab.title}
-                                </span>
-                                <span
-                                  className={`block text-[11px] mt-1 leading-snug ${
-                                    active ? 'text-[#f8f5ec]/80' : 'text-on-surface-variant'
-                                  }`}
-                                >
-                                  {tab.subtitle}
-                                </span>
-                              </div>
+                              <span
+                                aria-hidden="true"
+                                className={`w-5 h-5 rounded-[2px] border flex items-center justify-center transition-colors ${
+                                  isSelected
+                                    ? 'bg-[#0f2b22] border-[#0f2b22] text-[#c59a38]'
+                                    : 'bg-white border-[#d2c5b0] text-transparent'
+                                }`}
+                              >
+                                <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                              </span>
                             </div>
                           </button>
                         );
                       })}
                     </div>
 
-                    {/* TAB CONTENT */}
-                    <AnimatePresence mode="wait">
-                      {bookingModeTab === 'studio' ? (
-                        <motion.div
-                          key="mode-studio"
-                          initial={{ opacity: 0, y: 6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -4 }}
-                          transition={{ duration: 0.2, ease: LUXURY_EASE }}
+                    {/* Studio vs Venue Location Option for Special Events & Bridal */}
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEventPlace('studio')}
+                          className={`min-h-[38px] px-3.5 py-1.5 rounded-sm text-[11px] font-semibold uppercase tracking-[0.12em] border transition-colors cursor-pointer ${
+                            eventPlace === 'studio'
+                              ? 'bg-[#0f2b22] text-[#faf7f2] border-[#c59a38]'
+                              : 'bg-[#faf7f2] text-[#635a52] border-[#e2d7c5] hover:border-[#0f2b22]'
+                          }`}
                         >
-                          <StudioServicePicker
-                            lang={lang}
-                            selectedIds={selectedStudioIds}
-                            onToggleService={handleToggleStudioService}
-                            onClearAll={handleClearStudioServices}
-                            onOpenFullMenuPage={onOpenServices}
-                          />
-                        </motion.div>
-                      ) : (
-                        <motion.div
-                          key="mode-events"
-                          initial={{ opacity: 0, y: 6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -4 }}
-                          transition={{ duration: 0.2, ease: LUXURY_EASE }}
-                          className="space-y-5"
+                          {lang === 'ta' ? 'BE BLUSH ஸ்டுடியோவில்' : 'At BE BLUSH Studio'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEventPlace('venue')}
+                          className={`min-h-[38px] px-3.5 py-1.5 rounded-sm text-[11px] font-semibold uppercase tracking-[0.12em] border transition-colors cursor-pointer ${
+                            eventPlace === 'venue'
+                              ? 'bg-[#0f2b22] text-[#faf7f2] border-[#c59a38]'
+                              : 'bg-[#faf7f2] text-[#635a52] border-[#e2d7c5] hover:border-[#0f2b22]'
+                          }`}
                         >
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            {SPECIAL_EVENT_OPTIONS.map(renderEventCard)}
-                          </div>
-
-                          {/* Where should we style you? Studio Visit vs Event Venue / Home Address */}
-                          <div className="p-4 bg-[#fbf6e9] border border-[#d6ad45]/55 space-y-3">
-                            <div>
-                              <span className="block text-[10px] uppercase tracking-[0.18em] font-semibold text-[#8c6b1c]">
-                                {lang === 'ta' ? 'சேவை இடம்' : 'Event Service Location'}
-                              </span>
-                              <p className="text-xs text-on-surface mt-0.5">
-                                {lang === 'ta'
-                                  ? 'ஸ்டுடியோவில் தயாராக விரும்புகிறீர்களா அல்லது உங்கள் நிகழ்வு முகவரிக்கு வர வேண்டுமா?'
-                                  : 'Choose whether you will visit our studio or if our artist should travel to your venue/home.'}
-                              </p>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                              <button
-                                type="button"
-                                onClick={() => setEventPlace('studio')}
-                                aria-pressed={eventPlace === 'studio'}
-                                className={`p-3 border text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
-                                  eventPlace === 'studio'
-                                    ? 'bg-[#002823] text-white border-[#d6ad45]'
-                                    : 'bg-white text-on-surface border-outline-variant/60 hover:border-[#003b35]'
-                                }`}
-                              >
-                                <Building2
-                                  className={`w-4 h-4 shrink-0 ${
-                                    eventPlace === 'studio' ? 'text-[#e6c770]' : 'text-[#003b35]'
-                                  }`}
-                                />
-                                <div>
-                                  <span className="block text-xs font-semibold">
-                                    At BE BLUSH Studio
-                                  </span>
-                                  <span
-                                    className={`block text-[11px] ${
-                                      eventPlace === 'studio'
-                                        ? 'text-[#f8f5ec]/75'
-                                        : 'text-on-surface-variant'
-                                    }`}
-                                  >
-                                    Private Bridal Suite · Ambur
-                                  </span>
-                                </div>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => setEventPlace('venue')}
-                                aria-pressed={eventPlace === 'venue'}
-                                className={`p-3 border text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
-                                  eventPlace === 'venue'
-                                    ? 'bg-[#002823] text-white border-[#d6ad45]'
-                                    : 'bg-white text-on-surface border-outline-variant/60 hover:border-[#003b35]'
-                                }`}
-                              >
-                                <Home
-                                  className={`w-4 h-4 shrink-0 ${
-                                    eventPlace === 'venue' ? 'text-[#e6c770]' : 'text-[#8c6b1c]'
-                                  }`}
-                                />
-                                <div>
-                                  <span className="block text-xs font-semibold">
-                                    At My Venue / Home
-                                  </span>
-                                  <span
-                                    className={`block text-[11px] ${
-                                      eventPlace === 'venue'
-                                        ? 'text-[#f8f5ec]/75'
-                                        : 'text-on-surface-variant'
-                                    }`}
-                                  >
-                                    Enter Mandapam / Home address
-                                  </span>
-                                </div>
-                              </button>
-                            </div>
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-
-                    {/* Direct Academy WhatsApp Enquiry (No Slot Booking for Academy) */}
-                    <div className="mt-5 pt-4 border-t border-outline-variant/40 text-xs">
-                      <div className="p-3 bg-[#FAF7F4] border border-outline-variant/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                        <span className="inline-flex items-center gap-2 text-on-surface-variant">
-                          <GraduationCap className="w-4 h-4 text-[#8c6b1c] shrink-0" />
-                          <span>
-                            {lang === 'ta'
-                              ? 'அகாடமி படிப்பு விசாரணையா? ஸ்லாட் தேவையில்லை — நேரடியாக வாட்ஸ்அப்பில் கேளுங்கள்.'
-                              : 'Enquiring about Beauty Academy courses? No slot needed — message us directly.'}
-                          </span>
-                        </span>
-                        <a
-                          href={ACADEMY_WHATSAPP_URL}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 font-semibold text-[#003b35] hover:text-[#8c6b1c] whitespace-nowrap shrink-0"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          <span>Academy WhatsApp →</span>
-                        </a>
+                          {lang === 'ta' ? 'மண்டபம் / வீட்டில்' : 'At Event Venue / Home'}
+                        </button>
                       </div>
+
+                      {eventPlace === 'venue' && (
+                        <input
+                          type="text"
+                          value={eventAddress}
+                          onChange={(e) => setEventAddress(e.target.value)}
+                          placeholder={
+                            lang === 'ta'
+                              ? 'மண்டபம் / வீட்டு முகவரி (ஆம்பூர் / வாணியம்பாடி / வேலூர்)'
+                              : 'Enter wedding hall or home address (Ambur / Vaniyambadi / Vellore)'
+                          }
+                          className="w-full min-h-[44px] px-3.5 py-2.5 rounded-sm bg-[#faf7f2] border border-[#e2d7c5] focus:border-[#0f2b22] text-sm text-[#1e1a17] placeholder:text-[#857a6f] focus:outline-none"
+                        />
+                      )}
                     </div>
                   </div>
                 )}
 
-                {/* Animated Duration-to-Slot Grace Visualizer */}
-                <div
-                  className={`mt-5 px-4 py-3.5 border transition-colors text-xs tabular-nums ${
-                    requiredSlots > 1
-                      ? 'bg-[#f7eccd]/50 border-[#d6ad45]/65 text-[#002823]'
-                      : 'bg-[#FAF7F4] border-outline-variant/50 text-on-surface-variant'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                    <span className="inline-flex items-center gap-2 font-semibold text-[#002823]">
-                      {requiredSlots > 1 ? (
-                        <Link2 className="w-3.5 h-3.5 text-[#8c6b1c]" />
-                      ) : (
-                        <Clock className="w-3.5 h-3.5 text-[#003b35]" />
-                      )}
-                      <span>
-                        Est. {formatDurationCompact(activeEstimatedMinutes)} ·{' '}
-                        {requiredSlots === 1
-                          ? '1 Hourly Slot'
-                          : `${requiredSlots} Consecutive Hourly Slots`}
-                      </span>
+                {/* Subtle 1-Line Academy WhatsApp Enquiry Link */}
+                <div className="mt-4 pt-3.5 border-t border-[#e2d7c5]/80">
+                  <a
+                    href={ACADEMY_WHATSAPP_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex flex-wrap items-center gap-1.5 text-xs text-[#635a52] hover:text-[#0f2b22] transition-colors"
+                  >
+                    <span>
+                      {lang === 'ta'
+                        ? 'அழகுக்கலை அகாடமி பயிற்சிக்கு விசாரிக்கிறீர்களா?'
+                        : 'Enquiring about Beauty Academy courses?'}
                     </span>
-                    <span className="text-[11px] text-on-surface-variant">
-                      15-min grace rule · {chairLabel}
+                    <span className="font-semibold text-[#0f2b22]">
+                      {lang === 'ta'
+                        ? 'நேரடியாக வாட்ஸ்அப்பில் கேட்க →'
+                        : 'Message us directly on WhatsApp →'}
                     </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5" aria-hidden="true">
-                    {Array.from({ length: requiredSlots }).map((_, idx) => (
-                      <motion.div
-                        key={`${requiredSlots}-${idx}`}
-                        initial={{ scaleX: 0.4, opacity: 0 }}
-                        animate={{ scaleX: 1, opacity: 1 }}
-                        transition={{
-                          duration: 0.3,
-                          delay: idx * 0.06,
-                          ease: LUXURY_EASE,
-                        }}
-                        style={{ transformOrigin: '0% 50%' }}
-                        className={`h-2 flex-1 ${
-                          idx === 0
-                            ? 'bg-[#003b35]'
-                            : 'bg-gradient-to-r from-[#003b35]/85 to-[#d6ad45]'
-                        }`}
-                      />
-                    ))}
-                  </div>
+                  </a>
                 </div>
-              </div>
-            </EditorialReveal>
+              </section>
 
-            {/* STEP 02: Kinetic 14-Day Calendar Ribbon + Smart Next Open Slot */}
-            <EditorialReveal delay={0.05}>
-              <div
-                ref={dateSectionRef}
-                className="bg-white border border-outline-variant/50 p-5 sm:p-7 shadow-[0_20px_50px_-34px_rgba(0,40,35,0.12)] space-y-5"
+              {/* ---------------------------------------------------------------
+               * STEP 02 — PICK DATE & OPEN TIME SLOT (ONE UNIFIED GRID)
+               * --------------------------------------------------------------- */}
+              <section
+                ref={slotCardRef}
+                className="rounded-sm bg-white border border-[#e2d7c5] p-5 sm:p-6"
               >
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                  <div>
-                    <span className="block text-[11px] uppercase tracking-[0.2em] text-[#8c6b1c] font-semibold mb-1">
-                      02 · {lang === 'ta' ? 'தேதியைத் தேர்ந்தெடுக்கவும்' : 'Pick Your Date'} ·{' '}
-                      {chairLabel}
+                <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#9e7828] mb-1">
+                  {lang === 'ta' ? 'படி 02' : 'STEP 02'}
+                </p>
+                <h2 className="font-editorial text-2xl sm:text-[1.65rem] font-medium text-[#1e1a17] mb-4">
+                  {lang === 'ta' ? 'தேதி & நேரத்தைத் தேர்ந்தெடுக்கவும்' : 'Pick Date & Open Time Slot'}
+                </h2>
+
+                <CompactDatePicker
+                  lang={lang}
+                  selectedDate={selectedDate}
+                  onSelectDate={(nextDate) => {
+                    setSelectedDate(nextDate);
+                    setFormError('');
+                  }}
+                />
+
+                {/* ONE Unified Live Time-Slot Grid (Passed hours hidden automatically) */}
+                <div className="mt-5 pt-4 border-t border-[#e2d7c5]/80">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#635a52]">
+                      {lang === 'ta' ? 'கிடைக்கும் நேரங்கள்' : 'Available Times'}
                     </span>
-                    <h2 className="font-editorial text-2xl sm:text-[1.85rem] font-medium text-on-surface leading-tight">
-                      {copy.booking.selectDatePrompt}
-                    </h2>
-                    <p className="text-xs text-on-surface-variant mt-1">
-                      {formatPrettyDate(selectedDate)} ·{' '}
-                      {activeChair === 'bridal'
-                        ? '4:00 AM – 9:00 PM (Early Muhurtham unlocked)'
-                        : '9:00 AM – 9:00 PM (Parallel Salon Chair)'}
-                    </p>
+                    {!loadingSlots && openSlotCount > 0 && (
+                      <span className="text-xs text-[#635a52] tabular-nums">
+                        {openSlotCount} {lang === 'ta' ? 'திறந்த நேரங்கள்' : 'open'}
+                      </span>
+                    )}
                   </div>
 
-                  <label className="inline-flex items-center gap-2 bg-[#FAF7F4] border border-outline-variant/65 hover:border-[#003b35] transition-colors px-3.5 min-h-[42px] text-xs font-semibold text-on-surface cursor-pointer self-start sm:self-auto">
-                    <Calendar className="w-4 h-4 text-[#003b35]" />
-                    <span className="sr-only">Pick any future appointment date</span>
-                    <input
-                      type="date"
-                      min={todayStr}
-                      value={selectedDate}
-                      onChange={(e) => {
-                        if (e.target.value) setSelectedDate(e.target.value);
-                      }}
-                      className="bg-transparent focus:outline-none text-xs font-semibold tabular-nums cursor-pointer"
-                    />
-                  </label>
-                </div>
-
-                <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto pb-1.5 no-scrollbar">
-                  {upcomingDays.map((day) => {
-                    const isSelected = selectedDate === day.dateStr;
-                    return (
-                      <motion.button
-                        key={day.dateStr}
-                        type="button"
-                        whileHover={{ y: -2 }}
-                        whileTap={{ scale: 0.96 }}
-                        onClick={() => setSelectedDate(day.dateStr)}
-                        aria-pressed={isSelected}
-                        className={`relative shrink-0 w-[68px] sm:w-[74px] min-h-[78px] py-2.5 px-2 border text-center transition-colors cursor-pointer tabular-nums overflow-hidden ${
-                          isSelected
-                            ? 'text-white border-[#d6ad45]'
-                            : 'bg-[#FAF7F4] hover:bg-white hover:border-[#003b35]/60 border-outline-variant/55 text-on-surface'
-                        }`}
-                      >
-                        {isSelected && (
-                          <motion.span
-                            layoutId="booking-active-date-pill"
-                            transition={LUXURY_SPRING}
-                            className="absolute inset-0 bg-[#002823]"
-                          />
-                        )}
-                        <span
-                          className={`relative z-10 block text-[10px] uppercase tracking-[0.14em] font-semibold ${
-                            isSelected ? 'text-[#e6c770]' : 'text-on-surface-variant'
-                          }`}
-                        >
-                          {day.isToday ? 'Today' : day.weekday}
-                        </span>
-                        <span className="relative z-10 block font-editorial text-2xl font-medium leading-tight mt-0.5">
-                          {day.dayNum}
-                        </span>
-                        <span
-                          className={`relative z-10 block text-[10px] uppercase tracking-wider ${
-                            isSelected ? 'text-[#f8f5ec]/80' : 'text-on-surface-variant'
-                          }`}
-                        >
-                          {day.monthShort}
-                        </span>
-                      </motion.button>
-                    );
-                  })}
-                </div>
-
-                {/* Smart "Next Open Slot" 1-Tap Finder Strip */}
-                <div className="pt-1">
-                  {nextOpenSlot ? (
-                    <div className="px-4 py-3 bg-[#fbf6e9] border border-[#d6ad45]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 tabular-nums">
-                      <div className="flex items-start sm:items-center gap-2.5">
-                        <Sparkles className="w-4 h-4 text-[#8c6b1c] shrink-0 mt-0.5 sm:mt-0" />
-                        <div className="text-xs text-[#002823]">
-                          <span className="uppercase tracking-[0.14em] text-[10px] font-semibold text-[#8c6b1c] block">
-                            Smart Next Open Slot · {chairLabel}
-                          </span>
-                          <span className="font-semibold">
-                            {nextOpenSlot.isToday ? 'Today' : formatPrettyDate(nextOpenSlot.date)} ·{' '}
-                            {formatSlotRange(nextOpenSlot.hour, nextOpenSlot.slotCount)}
-                            {nextOpenSlot.isMuhurtham ? ' (Early Muhurtham)' : ''}
-                          </span>
-                        </div>
-                      </div>
+                  {streamError ? (
+                    <div className="rounded-sm bg-[#fdeaea] border border-[#e7bcbc] p-4 text-xs text-[#8f2424] flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <span>{streamError}</span>
+                    </div>
+                  ) : loadingSlots ? (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                      {Array.from({ length: 8 }).map((_, idx) => (
+                        <div key={idx} className="h-11 rounded-sm bg-[#f2ebe1] animate-pulse" />
+                      ))}
+                    </div>
+                  ) : visibleSlots.length === 0 ? (
+                    <div className="rounded-sm bg-[#faf7f2] border border-[#e2d7c5] p-5 text-center space-y-3">
+                      <p className="text-sm text-[#635a52]">
+                        {lang === 'ta'
+                          ? 'இன்றைய நேரங்கள் முடிந்துவிட்டன. நாளைய திறந்த நேரங்களைப் பார்க்கவும்.'
+                          : 'All slots for today have passed. View tomorrow’s open times.'}
+                      </p>
                       <button
                         type="button"
-                        onClick={handleJumpToNextOpen}
-                        className="min-h-[38px] px-4 py-1.5 bg-[#002823] hover:bg-[#003b35] text-[#e6c770] text-[11px] uppercase tracking-[0.14em] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors shrink-0"
+                        onClick={() => setSelectedDate(tomorrowStr)}
+                        className="min-h-[42px] px-5 py-2 rounded-sm bg-[#0f2b22] text-[#faf7f2] text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer"
                       >
-                        <span>Jump &amp; Select</span>
+                        <span>
+                          {lang === 'ta' ? 'நாளைய நேரங்கள்' : 'View Tomorrow’s Slots'}
+                        </span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   ) : (
-                    <div className="px-4 py-3 bg-[#FAF7F4] border border-outline-variant/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                      <span className="text-on-surface-variant">
-                        High demand across the next 7 days on {chairLabel}. Join our Priority
-                        Waitlist for instant WhatsApp cancellation alerts.
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setWaitlistWindow('any');
-                          setWaitlistOpen(true);
-                        }}
-                        className="min-h-[38px] px-4 py-1.5 bg-[#002823] text-[#e6c770] text-[11px] uppercase tracking-[0.14em] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0"
-                      >
-                        <BellPlus className="w-3.5 h-3.5" />
-                        <span>Join Waitlist</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </EditorialReveal>
+                    <>
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                        {visibleSlots.map((slot) => {
+                          const isStartSelected = selectedHour === slot.hour;
+                          const isLinkedSelected =
+                            selectedHours.includes(slot.hour) && !isStartSelected;
+                          const isActive = isStartSelected || isLinkedSelected;
 
-            {/* STEP 03: Motion-Rich Daylight Band Slot Grid (with Bridal 4AM-8AM Muhurtham) */}
-            <EditorialReveal delay={0.08}>
-              <div ref={slotSectionRef} className="space-y-4">
-                <SlotTimeGrid
-                  lang={lang}
-                  chairId={activeChair}
-                  selectedDate={selectedDate}
-                  slotLocks={activeChairLocks}
-                  loadingSlots={loadingSlots}
-                  streamError={streamError}
-                  requiredSlots={requiredSlots}
-                  selectedHour={selectedHour}
-                  selectedHours={selectedHours}
-                  hoveredHours={hoveredHours}
-                  externalBandRequest={bandJumpReq}
-                  onSelectHour={(hour) => {
-                    setFormError('');
-                    setSelectedHour(hour);
-                  }}
-                  onHoverHour={setHoveredHour}
-                  onJumpToDetails={() => scrollToSection(detailsSectionRef)}
-                  onOpenWaitlist={(prefWin) => {
-                    setWaitlistWindow(prefWin);
-                    setWaitlistOpen(true);
-                  }}
-                />
+                          return (
+                            <button
+                              key={slot.hour}
+                              type="button"
+                              disabled={!slot.available && !isActive}
+                              aria-pressed={isActive}
+                              onClick={() => {
+                                if (!slot.available) return;
+                                setSelectedHour(isStartSelected ? null : slot.hour);
+                                setFormError('');
+                              }}
+                              className={`min-h-[44px] px-2 py-2 rounded-sm text-xs sm:text-[13px] tabular-nums whitespace-nowrap border transition-colors flex items-center justify-center ${
+                                isActive
+                                  ? 'bg-[#c59a38] text-[#0f2b22] border-[#a88026] font-semibold cursor-pointer'
+                                  : slot.available
+                                    ? 'bg-[#faf7f2] text-[#1e1a17] border-[#e2d7c5] hover:border-[#0f2b22] hover:bg-white font-medium cursor-pointer'
+                                    : 'bg-[#f4efe7] text-[#b4aaa0] border-[#ebe3d6] line-through cursor-not-allowed'
+                              }`}
+                            >
+                              {slot.label}
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                <AnimatePresence>
-                  {waitlistOpen && (
-                    <WaitlistCard
-                      lang={lang}
-                      date={selectedDate}
-                      chairId={activeChair}
-                      initialWindow={waitlistWindow}
-                      serviceId={activeServiceId}
-                      serviceName={activeServiceName}
-                      priceLabel={activePriceLabel}
-                      estimatedMinutes={activeEstimatedMinutes}
-                      slotCount={requiredSlots}
-                      initialName={customerName}
-                      initialPhone={customerPhone}
-                      onClose={() => setWaitlistOpen(false)}
-                    />
-                  )}
-                </AnimatePresence>
-              </div>
-            </EditorialReveal>
-          </div>
-
-          {/* Right Column: STEP 04 — Luxury Concierge Summary + Guest / Venue Details Form */}
-          <div
-            ref={detailsSectionRef}
-            className={`lg:col-span-5 lg:sticky transition-[top] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              chromeVisible ? 'lg:top-24' : 'lg:top-6'
-            }`}
-          >
-            <EditorialReveal delay={0.1}>
-              <div className="bg-white border border-outline-variant/55 overflow-hidden shadow-[0_28px_64px_-30px_rgba(0,40,35,0.18)]">
-                {/* Deep Emerald Live Booking Preview Header */}
-                <div
-                  className="relative px-6 sm:px-7 py-6 bg-[#002823] text-white border-b border-[#d6ad45]/35"
-                  style={{
-                    backgroundImage:
-                      'radial-gradient(circle at 88% 12%, rgba(214,173,69,0.16) 0%, rgba(0,40,35,0) 58%)',
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="text-[10px] uppercase tracking-[0.22em] text-[#e6c770] font-semibold">
-                      04 · Live Reservation Summary
-                    </span>
-                    <span className="text-[10px] uppercase tracking-[0.16em] text-[#b7c7b5] font-semibold">
-                      {isSpecialEventFlow
-                        ? eventPlace === 'venue'
-                          ? 'Venue Visit'
-                          : 'Bridal Suite'
-                        : 'Studio Visit'}
-                    </span>
-                  </div>
-                  <h2 className="font-editorial text-2xl sm:text-[1.8rem] font-medium text-white leading-tight">
-                    {copy.booking.enterDetailsPrompt}
-                  </h2>
-
-                  <div className="mt-4 pt-4 border-t border-white/12 space-y-2.5 text-xs tabular-nums">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="text-[#f8f5ec]/75 truncate">{activeServiceName}</span>
-                      <span className="font-semibold text-[#e6c770] shrink-0">
-                        {activePriceLabel}
-                      </span>
-                    </div>
-
-                    <AnimatePresence mode="wait">
-                      <motion.div
-                        key={`${activeChair}-${selectedDate}-${selectedHour ?? 'none'}-${requiredSlots}`}
-                        initial={{ opacity: 0.35, y: 4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -4 }}
-                        transition={{ duration: 0.2, ease: LUXURY_EASE }}
-                        className="flex items-center justify-between gap-2 pt-1"
-                      >
-                        <span className="inline-flex items-center gap-1.5 text-white font-semibold">
-                          {requiredSlots > 1 ? (
-                            <Link2 className="w-3.5 h-3.5 text-[#e6c770] shrink-0" />
-                          ) : (
-                            <Clock className="w-3.5 h-3.5 text-[#e6c770] shrink-0" />
-                          )}
+                      {openSlotCount === 0 && (
+                        <div className="mt-4 pt-3 border-t border-[#e2d7c5]/80 flex flex-wrap items-center justify-between gap-2 text-xs text-[#635a52]">
                           <span>
-                            {selectedHour !== null
-                              ? `${formatPrettyDate(selectedDate)} · ${formatSlotRange(
-                                  selectedHour,
-                                  requiredSlots
-                                )}`
-                              : `${formatPrettyDate(selectedDate)} · Select a time slot`}
-                          </span>
-                        </span>
-                      </motion.div>
-                    </AnimatePresence>
-
-                    <div className="pt-1 flex items-center justify-between text-[11px] text-[#d8e3db]/85">
-                      <span>No Advance Fee · Pay at Studio</span>
-                      <span>Free reschedule up to 2h before</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Guest Details Form */}
-                <div className="p-6 sm:p-7">
-                  <form onSubmit={handleHoldSubmit} className="space-y-4" noValidate>
-                    <div>
-                      <label
-                        htmlFor="slot-name"
-                        className="block text-[11px] uppercase tracking-[0.16em] font-semibold text-on-surface mb-1.5"
-                      >
-                        {copy.booking.fullNameLabel}
-                      </label>
-                      <input
-                        id="slot-name"
-                        type="text"
-                        required
-                        maxLength={80}
-                        value={customerName}
-                        onChange={(e) => setCustomerName(e.target.value)}
-                        placeholder={copy.booking.fullNamePlaceholder}
-                        className="w-full min-h-[46px] px-4 py-2.5 bg-[#FAF7F4] border border-outline-variant/65 text-sm text-on-surface placeholder:text-on-surface-variant/55 focus:outline-none focus:border-[#003b35] focus:bg-white transition-colors"
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="slot-phone"
-                        className="block text-[11px] uppercase tracking-[0.16em] font-semibold text-on-surface mb-1.5"
-                      >
-                        {copy.booking.phoneLabel}
-                      </label>
-                      <input
-                        id="slot-phone"
-                        type="tel"
-                        required
-                        maxLength={16}
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
-                        placeholder={copy.booking.phonePlaceholder}
-                        className="w-full min-h-[46px] px-4 py-2.5 bg-[#FAF7F4] border border-outline-variant/65 text-sm text-on-surface placeholder:text-on-surface-variant/55 focus:outline-none focus:border-[#003b35] focus:bg-white transition-colors tabular-nums"
-                      />
-                      <span className="block text-[11px] text-on-surface-variant mt-1">
-                        {whatsappMode === 'cloud_api'
-                          ? 'Confirmation & 24h/2h reminders will be sent via WhatsApp API.'
-                          : copy.booking.phoneHelper}
-                      </span>
-                    </div>
-
-                    {/* Special Event Venue Address (Required when Venue Visit is chosen) + Saree Pre-Pleat */}
-                    {isSpecialEventFlow && (
-                      <div className="p-4 bg-[#fbf6e9] border border-[#d6ad45]/60 space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] uppercase tracking-[0.18em] font-semibold text-[#8c6b1c]">
-                            {eventPlace === 'venue'
-                              ? 'Event / Venue Address (Required)'
-                              : 'Special Event Studio Details'}
+                            {lang === 'ta'
+                              ? 'இந்த நாளில் நேரங்கள் நிரம்பிவிட்டன.'
+                              : 'Fully booked on this date.'}
                           </span>
                           <button
                             type="button"
-                            onClick={() =>
-                              setEventPlace((prev) => (prev === 'studio' ? 'venue' : 'studio'))
-                            }
-                            className="text-[11px] font-semibold text-[#003b35] hover:underline cursor-pointer"
+                            onClick={() => setWaitlistOpen((prev) => !prev)}
+                            className="font-semibold text-[#0f2b22] underline underline-offset-2 cursor-pointer"
                           >
-                            {eventPlace === 'venue' ? 'Switch to Studio' : 'Need Venue Visit?'}
+                            {lang === 'ta' ? 'காத்திருப்புப் பட்டியலில் சேர்' : 'Join Priority Waitlist'}
                           </button>
                         </div>
+                      )}
+                    </>
+                  )}
+                </div>
 
-                        {eventPlace === 'venue' && (
-                          <div>
-                            <label
-                              htmlFor="event-address"
-                              className="block text-[11px] font-semibold text-on-surface mb-1"
-                            >
-                              Full Event / Mandapam / Home Address *
-                            </label>
-                            <textarea
-                              id="event-address"
-                              rows={2}
-                              required
-                              maxLength={160}
-                              value={eventAddress}
-                              onChange={(e) => setEventAddress(e.target.value)}
-                              placeholder="Enter Mandapam / Hotel / Home street address & landmark in Ambur or nearby town"
-                              className="w-full px-3 py-2 bg-white border border-[#d6ad45]/75 text-xs text-on-surface focus:outline-none focus:border-[#003b35] resize-none"
-                            />
-                          </div>
-                        )}
+                <AnimatePresence initial={false}>
+                  {waitlistOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.2, ease: LUXURY_EASE }}
+                      className="overflow-hidden mt-4"
+                    >
+                      <WaitlistCard
+                        lang={lang}
+                        date={selectedDate}
+                        chairId={activeChair}
+                        initialWindow={waitlistWindow}
+                        serviceId={activeServiceId}
+                        serviceName={activeServiceName}
+                        priceLabel={activePriceLabel}
+                        estimatedMinutes={activeEstimatedMinutes}
+                        slotCount={requiredSlots}
+                        initialName={customerName}
+                        initialPhone={customerPhone}
+                        onClose={() => setWaitlistOpen(false)}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </section>
 
-                        <div>
-                          <label
-                            htmlFor="saree-drop"
-                            className="block text-[11px] font-medium text-on-surface mb-1"
-                          >
-                            Saree Pre-Pleat Drop-Off (Optional)
-                          </label>
-                          <input
-                            id="saree-drop"
-                            type="text"
-                            maxLength={50}
-                            value={sareeDropDate}
-                            onChange={(e) => setSareeDropDate(e.target.value)}
-                            placeholder="e.g., 1 day before at 4 PM"
-                            className="w-full min-h-[40px] px-3 py-1.5 bg-white border border-outline-variant/65 text-xs text-on-surface focus:outline-none focus:border-[#003b35]"
-                          />
-                        </div>
-                      </div>
-                    )}
+              {/* ---------------------------------------------------------------
+               * STEP 03 — YOUR CONTACT DETAILS
+               * --------------------------------------------------------------- */}
+              <section
+                ref={detailsCardRef}
+                className="rounded-sm bg-white border border-[#e2d7c5] p-5 sm:p-6"
+              >
+                <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#9e7828] mb-1">
+                  {lang === 'ta' ? 'படி 03' : 'STEP 03'}
+                </p>
+                <h2 className="font-editorial text-2xl sm:text-[1.65rem] font-medium text-[#1e1a17] mb-4">
+                  {lang === 'ta' ? 'உங்கள் தொடர்பு விவரங்கள்' : 'Your Contact Details'}
+                </h2>
 
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label
-                          htmlFor="slot-notes"
-                          className="text-[11px] uppercase tracking-[0.16em] font-semibold text-on-surface"
-                        >
-                          {copy.booking.notesLabel}
-                        </label>
-                        <span className="text-[11px] text-on-surface-variant tabular-nums">
-                          {notes.length} / 160
-                        </span>
-                      </div>
-                      <textarea
-                        id="slot-notes"
-                        rows={2}
-                        maxLength={160}
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        placeholder={copy.booking.notesPlaceholder}
-                        className="w-full px-4 py-2.5 bg-[#FAF7F4] border border-outline-variant/65 text-sm text-on-surface placeholder:text-on-surface-variant/55 focus:outline-none focus:border-[#003b35] focus:bg-white transition-colors resize-none"
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="booking-full-name"
+                      className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#635a52] mb-1.5"
+                    >
+                      {lang === 'ta' ? 'முழுப் பெயர்' : 'Full Name'}
+                    </label>
+                    <input
+                      id="booking-full-name"
+                      type="text"
+                      autoComplete="name"
+                      value={customerName}
+                      onChange={(e) => {
+                        setCustomerName(e.target.value);
+                        if (formError) setFormError('');
+                      }}
+                      placeholder={lang === 'ta' ? 'எ.கா. பிரியா எஸ்.' : 'e.g. Priya S.'}
+                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-sm bg-[#faf7f2] border border-[#e2d7c5] focus:border-[#0f2b22] text-sm text-[#1e1a17] placeholder:text-[#8f857b] focus:outline-none transition-colors"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="booking-whatsapp-phone"
+                      className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#635a52] mb-1.5"
+                    >
+                      {lang === 'ta' ? 'வாட்ஸ்அப் மொபைல் எண் (+91)' : 'WhatsApp Mobile Number (+91)'}
+                    </label>
+                    <div className="flex items-center rounded-sm bg-[#faf7f2] border border-[#e2d7c5] focus-within:border-[#0f2b22] overflow-hidden transition-colors">
+                      <span className="pl-3.5 pr-2 text-sm font-semibold text-[#635a52] tabular-nums select-none">
+                        +91
+                      </span>
+                      <input
+                        id="booking-whatsapp-phone"
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel-national"
+                        value={customerPhone}
+                        onChange={(e) => {
+                          setCustomerPhone(e.target.value);
+                          if (formError) setFormError('');
+                        }}
+                        placeholder="98765 43210"
+                        className="w-full min-h-[46px] pr-3.5 py-2.5 bg-transparent text-sm text-[#1e1a17] tabular-nums placeholder:text-[#8f857b] focus:outline-none"
                       />
                     </div>
+                  </div>
+                </div>
 
-                    <AnimatePresence>
-                      {formError && (
-                        <motion.div
-                          initial={{ opacity: 0, y: -4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -4 }}
-                          transition={{ duration: 0.2, ease: LUXURY_EASE }}
-                          role="alert"
-                          className="p-3 bg-error-container text-error text-xs font-medium flex items-start gap-2 border border-error/25"
+                {/* Collapsible Optional Note Toggle */}
+                <div className="mt-4">
+                  {!showNoteField ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowNoteField(true)}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f2b22] hover:text-[#9e7828] transition-colors cursor-pointer py-1"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-[#9e7828]" />
+                      <span>{lang === 'ta' ? 'விருப்ப குறிப்பு சேர்' : 'Add optional note'}</span>
+                    </button>
+                  ) : (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label
+                          htmlFor="booking-notes"
+                          className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#635a52]"
                         >
-                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                          <span>{formError}</span>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                          {lang === 'ta'
+                            ? 'குறிப்பு (புடவை நிறம், விருப்ப நேரம்)'
+                            : 'Notes (saree colour, preferred timing)'}
+                        </label>
+                        {!notes.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => setShowNoteField(false)}
+                            aria-label="Hide optional note"
+                            className="text-[#635a52] hover:text-[#0f2b22] p-1 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <textarea
+                        id="booking-notes"
+                        rows={2}
+                        maxLength={220}
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        placeholder={
+                          lang === 'ta'
+                            ? 'புடவை நிறம், முகூர்த்த நேரம் அல்லது சிறப்பு தேவை...'
+                            : 'Saree colour, preferred timing, or skin sensitivity...'
+                        }
+                        className="w-full px-3.5 py-2.5 rounded-sm bg-[#faf7f2] border border-[#e2d7c5] focus:border-[#0f2b22] text-sm text-[#1e1a17] placeholder:text-[#8f857b] focus:outline-none resize-none"
+                      />
+                    </div>
+                  )}
+                </div>
 
-                    <motion.button
-                      type="submit"
-                      whileHover={submitting || selectedHour === null ? undefined : { y: -1.5 }}
-                      whileTap={submitting || selectedHour === null ? undefined : { scale: 0.985 }}
-                      transition={{ duration: 0.16, ease: LUXURY_EASE }}
-                      disabled={submitting || selectedHour === null}
-                      className="luxury-gold-cta w-full min-h-[52px] py-3.5 px-6 bg-[#d6ad45] hover:bg-[#c59b34] disabled:opacity-45 disabled:cursor-not-allowed text-[#002823] text-xs uppercase tracking-[0.16em] font-semibold transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      {submitting ? (
-                        <>
-                          <RotateCw className="w-4 h-4 animate-spin" />
-                          <span>{copy.booking.lockingCta}</span>
-                        </>
-                      ) : (
-                        <>
-                          <MessageCircle className="w-4 h-4 shrink-0" />
-                          <span>
-                            {requiredSlots > 1
-                              ? `Reserve ${requiredSlots} Slots & WhatsApp`
-                              : whatsappMode === 'cloud_api'
-                              ? 'Reserve & Auto-Send WhatsApp'
-                              : 'Reserve & Send on WhatsApp'}
+                {formError && (
+                  <div
+                    role="alert"
+                    className="mt-4 rounded-sm bg-[#fdeaea] border border-[#e7bcbc] px-3.5 py-2.5 text-xs font-medium text-[#8f2424] flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{formError}</span>
+                  </div>
+                )}
+
+                {/* Mobile Inline Full-Width Reserve & Direct WhatsApp Buttons */}
+                <div className="md:hidden mt-5 pt-4 border-t border-[#e2d7c5]/80 space-y-2.5">
+                  <motion.button
+                    type="submit"
+                    disabled={submitting}
+                    whileTap={{ scale: 0.97 }}
+                    className="metallic-gold-btn luxury-gold-cta w-full min-h-[52px] px-4 py-3 rounded-sm disabled:opacity-60 text-xs font-bold uppercase tracking-[0.13em] inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {submitting ? (
+                      <>
+                        <RotateCw className="w-4 h-4 animate-spin shrink-0" />
+                        <span>{lang === 'ta' ? 'உறுதிப்படுத்தப்படுகிறது...' : 'RESERVING...'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <MessageCircle className="w-4 h-4 shrink-0" />
+                        <span>
+                          {lang === 'ta'
+                            ? 'முன்பதிவு & வாட்ஸ்அப்பில் அனுப்பு →'
+                            : 'RESERVE & SEND ON WHATSAPP →'}
+                        </span>
+                      </>
+                    )}
+                  </motion.button>
+
+                  <motion.a
+                    whileTap={{ scale: 0.97 }}
+                    href={`https://wa.me/918825438080?text=${encodeURIComponent(
+                      `Hi BE BLUSH Ambur, I would like to book ${activeServiceName} on ${formattedDateShort}${selectedHour !== null ? ` at ${formatHourLabel(selectedHour)}` : ''}.`
+                    )}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full min-h-[48px] px-4 py-2.5 rounded-sm bg-[#167A4B] hover:bg-[#1A8E58] text-white text-xs font-bold uppercase tracking-[0.12em] inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
+                  >
+                    <MessageCircle className="w-4 h-4 shrink-0" />
+                    <span>
+                      {lang === 'ta'
+                        ? 'நேரடி வாட்ஸ்அப் உதவி • +91 88254 38080'
+                        : 'DIRECT WHATSAPP CHAT • +91 88254 38080'}
+                    </span>
+                  </motion.a>
+                </div>
+              </section>
+            </div>
+
+            {/* =================================================================
+             * RIGHT COLUMN: STICKY LIVE RESERVATION SUMMARY CARD (DESKTOP)
+             * ================================================================= */}
+            <aside className="hidden md:block lg:col-span-5 lg:sticky lg:top-24">
+              <div className="rounded-sm bg-white border border-[#e2d7c5] overflow-hidden shadow-[0_14px_34px_-24px_rgba(15,43,34,0.18)]">
+                {/* Forest Emerald Header Bar */}
+                <div className="bg-[#0f2b22] px-6 py-4 border-b border-[#c59a38]/35">
+                  <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#c59a38]">
+                    {lang === 'ta' ? 'உங்கள் முன்பதிவு சுருக்கம்' : 'YOUR RESERVATION SUMMARY'}
+                  </h2>
+                </div>
+
+                <div className="p-6">
+                  <dl className="divide-y divide-[#e2d7c5]/80 text-sm">
+                    <div className="pb-3.5 flex items-center justify-between gap-4">
+                      <dt className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#635a52]">
+                        {lang === 'ta' ? 'வருகை வகை' : 'Visit Type'}
+                      </dt>
+                      <dd className="font-semibold text-[#0f2b22] text-right">
+                        {bookingTypeLabel}
+                      </dd>
+                    </div>
+
+                    <div className="py-3.5 space-y-1">
+                      <div className="flex items-start justify-between gap-3">
+                        <dt className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#635a52] shrink-0 mt-0.5">
+                          {lang === 'ta' ? 'சேவைகள்' : 'Services'}
+                        </dt>
+                        <dd className="font-semibold text-[#1e1a17] text-right leading-snug">
+                          {activeServiceName}
+                        </dd>
+                      </div>
+                      {hasServiceSelection && (
+                        <div className="flex items-center justify-between text-xs text-[#635a52] tabular-nums pt-1">
+                          <span>{formatDurationCompact(activeEstimatedMinutes)}</span>
+                          <span className="text-base font-semibold text-[#0f2b22]">
+                            {activePriceLabel}
                           </span>
-                          <ArrowRight className="w-4 h-4 shrink-0" />
-                        </>
+                        </div>
                       )}
-                    </motion.button>
+                    </div>
 
-                    <a
-                      href={preBookingWhatsappUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="group w-full min-h-[46px] py-2.5 px-4 bg-[#FAF7F4] hover:bg-[#003b35] border border-outline-variant/65 hover:border-[#003b35] text-on-surface hover:text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-                    >
-                      <MessageCircle className="w-4 h-4 text-[#003b35] group-hover:text-[#e6c770] shrink-0" />
+                    <div className="py-3.5 flex items-start justify-between gap-3">
+                      <dt className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#635a52] shrink-0 mt-0.5">
+                        {lang === 'ta' ? 'தேதி & நேரம்' : 'Date & Slot'}
+                      </dt>
+                      <dd className="text-right tabular-nums">
+                        <span className="block font-semibold text-[#1e1a17]">
+                          {formattedDateShort}
+                        </span>
+                        <span
+                          className={`block text-xs mt-0.5 ${
+                            selectedHour !== null
+                              ? 'font-semibold text-[#9e7828]'
+                              : 'text-[#857a6f]'
+                          }`}
+                        >
+                          {formattedSelectedSlot}
+                        </span>
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <motion.button
+                    type="submit"
+                    disabled={submitting}
+                    whileHover={{ y: -1 }}
+                    whileTap={{ scale: 0.98 }}
+                    className="metallic-gold-btn luxury-gold-cta mt-5 w-full min-h-[52px] px-5 py-3 rounded-sm disabled:opacity-60 text-xs font-bold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {submitting ? (
+                      <>
+                        <RotateCw className="w-4 h-4 animate-spin shrink-0" />
+                        <span>{lang === 'ta' ? 'உறுதிப்படுத்தப்படுகிறது...' : 'RESERVING...'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <MessageCircle className="w-4 h-4 shrink-0" />
+                        <span>
+                          {lang === 'ta'
+                            ? 'முன்பதிவு & வாட்ஸ்அப்பில் அனுப்பு →'
+                            : 'RESERVE & SEND ON WHATSAPP →'}
+                        </span>
+                      </>
+                    )}
+                  </motion.button>
+
+                  <motion.a
+                    whileTap={{ scale: 0.98 }}
+                    href={`https://wa.me/918825438080?text=${encodeURIComponent(
+                      `Hi BE BLUSH Ambur, I would like help booking ${activeServiceName} on ${formattedDateShort}${selectedHour !== null ? ` at ${formatHourLabel(selectedHour)}` : ''}.`
+                    )}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-2.5 w-full min-h-[46px] px-4 py-2.5 rounded-sm bg-[#167A4B] hover:bg-[#1A8E58] text-white text-xs font-bold uppercase tracking-[0.13em] inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
+                  >
+                    <MessageCircle className="w-4 h-4 shrink-0" />
+                    <span>
+                      {lang === 'ta' ? 'நேரடி வாட்ஸ்அப்' : 'CHAT DIRECTLY ON WHATSAPP'}
+                    </span>
+                  </motion.a>
+
+                  {/* Concise Trust Line */}
+                  <div className="mt-4 pt-4 border-t border-[#e2d7c5]/80 space-y-2 text-xs text-[#635a52]">
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#0f2b22] shrink-0" />
                       <span>
                         {lang === 'ta'
-                          ? 'நேரடியாக வாட்ஸ்அப்பில் கேட்க'
-                          : 'Quick Book / Ask on WhatsApp'}
+                          ? 'ஸ்டுடியோவில் செலுத்தவும் (₹0 முன்பணம்)'
+                          : 'Pay at Studio (₹0 Advance)'}
                       </span>
-                    </a>
-
-                    <p className="text-[11px] text-on-surface-variant leading-relaxed flex items-start gap-1.5 pt-1">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#003b35] shrink-0 mt-0.5" />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Clock className="w-3.5 h-3.5 text-[#0f2b22] shrink-0" />
                       <span>
-                        No advance fee required — pay at studio. Reschedule or cancel online up to
-                        2 hours before your slot using your booking reference.
+                        {lang === 'ta'
+                          ? '2 மணி நேரம் முன் இலவசமாக மாற்றலாம்'
+                          : 'Free reschedule up to 2 hours before'}
                       </span>
-                    </p>
-                  </form>
-
-                  <div className="mt-6 pt-5 border-t border-outline-variant/45 flex flex-wrap items-center justify-between gap-3 text-xs text-on-surface-variant">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setManagePrefill({ ref: '', phone: '' });
-                        setManageModalOpen(true);
-                      }}
-                      className="inline-flex items-center gap-1.5 font-semibold text-[#8c6b1c] hover:text-[#003b35] transition-colors cursor-pointer"
-                    >
-                      <CalendarClock className="w-3.5 h-3.5 shrink-0" />
-                      <span>Manage / Reschedule</span>
-                    </button>
-                    <a
-                      href="https://www.google.com/maps/search/?api=1&query=S.K.+Road+Krishnapuram+Ambur+Tamil+Nadu+635802"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 hover:text-[#003b35] transition-colors"
-                    >
-                      <MapPin className="w-3.5 h-3.5 text-[#003b35] shrink-0" />
-                      <span>S.K. Road</span>
-                    </a>
-                    <button
-                      type="button"
-                      onClick={onOpenAdmin}
-                      className="text-[#003b35] text-[11px] uppercase tracking-[0.14em] font-semibold hover:underline cursor-pointer"
-                    >
-                      {copy.booking.ownerPortalLink} →
-                    </button>
+                    </div>
                   </div>
                 </div>
               </div>
-            </EditorialReveal>
-          </div>
-        </div>
-      </div>
+            </aside>
+          </form>
+        )}
+      </main>
 
-      {/* Self-Service My Booking Lookup, Reschedule & Cancel Modal */}
+      {/* =====================================================================
+       * MOBILE STICKY BOTTOM SUMMARY & HIGH-VISIBILITY WHATSAPP BAR (PORTALED)
+       * ===================================================================== */}
+      {!confirmedTicket &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="md:hidden fixed bottom-0 left-0 right-0 z-[70] bg-[#062619]/98 backdrop-blur-md border-t border-[#D4AF37]/50 px-3.5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-10px_28px_rgba(4,24,16,0.48)]"
+            role="region"
+            aria-label="Reservation summary and confirmation"
+          >
+            <div className="max-w-lg mx-auto space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <p className="font-semibold text-[#FDFBF7] truncate">
+                  {hasServiceSelection ? activeServiceName : bookingTypeLabel}
+                </p>
+                <p className="text-[11px] font-semibold text-[#E5C158] shrink-0 tabular-nums">
+                  {selectedHour !== null
+                    ? `${formattedDateShort} · ${formatHourLabel(selectedHour)}`
+                    : hasServiceSelection
+                      ? activePriceLabel
+                      : lang === 'ta'
+                        ? '₹0 முன்பணம்'
+                        : '₹0 Advance'}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <motion.a
+                  whileTap={{ scale: 0.95 }}
+                  href={`https://wa.me/918825438080?text=${encodeURIComponent(
+                    `Hi BE BLUSH Ambur, I want to book ${activeServiceName} on ${formattedDateShort}${selectedHour !== null ? ` at ${formatHourLabel(selectedHour)}` : ''}.`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Chat on WhatsApp"
+                  className="min-h-[46px] px-3.5 py-2.5 rounded-sm bg-[#167A4B] active:bg-[#12643D] border border-[#4AD991]/50 text-white text-[11px] font-bold uppercase tracking-[0.1em] inline-flex items-center justify-center gap-1.5 shrink-0 shadow-sm"
+                >
+                  <MessageCircle className="w-4 h-4 shrink-0" />
+                  <span>{lang === 'ta' ? 'வாட்ஸ்அப்' : 'WHATSAPP'}</span>
+                </motion.a>
+
+                <motion.button
+                  type="button"
+                  disabled={submitting}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => handleConfirmBooking()}
+                  className="metallic-gold-btn luxury-gold-cta flex-1 min-h-[46px] px-3.5 py-2.5 rounded-sm disabled:opacity-60 text-[11px] font-bold uppercase tracking-[0.11em] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {submitting ? (
+                    <RotateCw className="w-4 h-4 animate-spin shrink-0" />
+                  ) : (
+                    <MessageCircle className="w-4 h-4 shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {submitting
+                      ? lang === 'ta'
+                        ? 'சேமிப்பு...'
+                        : 'RESERVING...'
+                      : lang === 'ta'
+                        ? 'உறுதி & வாட்ஸ்அப் →'
+                        : 'RESERVE & SEND WHATSAPP →'}
+                  </span>
+                </motion.button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* =====================================================================
+       * CLEAN SINGLE-ROW MINIMAL FOOTER (NO ADMIN / STAFF LINKS)
+       * ===================================================================== */}
+      <footer className="w-full border-t border-[#e2d7c5] bg-[#faf7f2] py-5 pb-24 md:pb-6">
+        <div className="max-w-[1080px] mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[#635a52] text-center tabular-nums">
+          <span>S.K. Road, Krishnapuram, Ambur</span>
+          <span aria-hidden="true">·</span>
+          <a
+            href="tel:+918825438080"
+            className="font-semibold text-[#0f2b22] hover:text-[#9e7828] transition-colors"
+          >
+            +91 88254 38080
+          </a>
+          <span aria-hidden="true">·</span>
+          <span>© 2026 BE BLUSH</span>
+        </div>
+      </footer>
+
+      {/* Self-Service My Booking Lookup / Reschedule / Cancel Modal */}
       <MyBookingModal
         isOpen={manageModalOpen}
         lang={lang}

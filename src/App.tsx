@@ -16,7 +16,6 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { LookDetailModal } from './components/LookDetailModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PageTransition } from './components/EditorialMotion';
-import { OpeningGlowIntro } from './components/OpeningGlowIntro';
 import type { SelectedMenuPayload } from './components/SalonRateCard';
 import { ClientRequirementsPortal } from './onboarding/ClientRequirementsPortal';
 import { AdminReviewPortal } from './onboarding/AdminReviewPortal';
@@ -28,45 +27,48 @@ import type { PortalLanguage, RequirementsSubmission } from './onboarding/types'
 
 const STORAGE_KEY = 'beblush_saved_looks';
 const LANG_STORAGE_KEY = 'beblush_phase1_lang';
-const INTRO_SEEN_KEY = 'beblush_opening_glow_seen';
 
-function routeFromHash(hash: string): AppRoute {
-  switch (hash) {
+function parseLocationRoute(): { route: AppRoute; serviceParam: string } {
+  if (typeof window === 'undefined') {
+    return { route: 'home', serviceParam: '' };
+  }
+  const rawHash = window.location.hash || '';
+  const [hashBase, hashQuery] = rawHash.split('?');
+  const hashParams = new URLSearchParams(hashQuery || '');
+  const searchParams = new URLSearchParams(window.location.search || '');
+  const serviceParam = hashParams.get('service') || searchParams.get('service') || '';
+
+  switch (hashBase) {
     case '#about':
-      return 'about';
+      return { route: 'about', serviceParam };
     case '#services':
     case '#salon':
-      return 'services';
+      return { route: 'services', serviceParam };
     case '#bridal':
-      return 'bridal';
+      return { route: 'bridal', serviceParam };
     case '#gallery':
-      return 'gallery';
+      return { route: 'gallery', serviceParam };
     case '#academy':
-      return 'academy';
+      return { route: 'academy', serviceParam };
     case '#contact':
     case '#inquiry':
-      return 'contact';
+      return { route: 'contact', serviceParam };
     case '#slots':
     case '#book':
-      return 'slots';
+      return { route: 'slots', serviceParam };
     case '#admin':
-      return 'admin';
+      return { route: 'admin', serviceParam };
     case '#onboarding':
-      return 'onboarding';
+      return { route: 'onboarding', serviceParam };
     case '#review':
-      return 'review';
+      return { route: 'review', serviceParam };
     default:
-      return 'home';
+      return { route: 'home', serviceParam };
   }
 }
 
 export function App() {
-  const [currentRoute, setCurrentRoute] = useState<AppRoute>(() => {
-    if (typeof window !== 'undefined') {
-      return routeFromHash(window.location.hash);
-    }
-    return 'home';
-  });
+  const [currentRoute, setCurrentRoute] = useState<AppRoute>(() => parseLocationRoute().route);
 
   // Bilingual language state shared across Public Website, Sub-Pages, Booking & Portals
   const [portalLang, setPortalLang] = useState<PortalLanguage>(() => {
@@ -93,37 +95,11 @@ export function App() {
     }
   });
   const [selectedLook, setSelectedLook] = useState<GalleryLook | null>(null);
-  const [bookingServiceId, setBookingServiceId] = useState<string>('');
+  const [bookingServiceId, setBookingServiceId] = useState<string>(
+    () => parseLocationRoute().serviceParam
+  );
   const [bookingNotes, setBookingNotes] = useState<string>('');
   const [bookingBagSelection, setBookingBagSelection] = useState<SelectedMenuPayload | null>(null);
-
-  // Luxury Opening Glow Reveal (runs automatically once per session on public routes)
-  const [showOpeningGlow, setShowOpeningGlow] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const initialRoute = routeFromHash(window.location.hash);
-    if (initialRoute === 'admin' || initialRoute === 'onboarding' || initialRoute === 'review') {
-      return false;
-    }
-    try {
-      return !sessionStorage.getItem(INTRO_SEEN_KEY);
-    } catch {
-      return true;
-    }
-  });
-
-  const handleFinishOpeningGlow = useCallback(() => {
-    setShowOpeningGlow(false);
-    try {
-      sessionStorage.setItem(INTRO_SEEN_KEY, '1');
-    } catch {
-      // Ignore storage errors
-    }
-  }, []);
-
-  const handleReplayOpeningGlow = useCallback(() => {
-    window.scrollTo({ top: 0, behavior: 'auto' });
-    setShowOpeningGlow(true);
-  }, []);
 
   const primaryPilotSubmission =
     submissions.find((s) => !s.isDemoSample) || submissions[0];
@@ -175,9 +151,12 @@ export function App() {
 
   useEffect(() => {
     const syncRouteFromLocation = () => {
-      const nextRoute = routeFromHash(window.location.hash);
-      setCurrentRoute(nextRoute);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const parsed = parseLocationRoute();
+      setCurrentRoute(parsed.route);
+      if (parsed.route === 'slots' && parsed.serviceParam) {
+        setBookingServiceId(parsed.serviceParam);
+      }
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     };
     window.addEventListener('hashchange', syncRouteFromLocation);
     window.addEventListener('popstate', syncRouteFromLocation);
@@ -187,13 +166,13 @@ export function App() {
     };
   }, []);
 
-  const handleNavigate = useCallback((route: AppRoute) => {
+  const handleNavigate = useCallback((route: AppRoute, querySuffix?: string) => {
     setCurrentRoute(route);
-    const nextHash = `#${route}`;
+    const nextHash = querySuffix ? `#${route}?${querySuffix}` : `#${route}`;
     if (window.location.hash !== nextHash) {
       window.history.pushState(null, '', nextHash);
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, []);
 
   const handleToggleSave = (id: string) => {
@@ -202,23 +181,32 @@ export function App() {
     );
   };
 
-  const handleOpenLiveBooking = (preselectedService?: string) => {
-    setBookingServiceId(preselectedService ?? '');
-    setBookingNotes('');
+  const handleOpenLiveBooking = (preselectedService?: string, serviceDisplayName?: string) => {
+    const targetVal = preselectedService ?? '';
+    setBookingServiceId(targetVal);
+    setBookingNotes(
+      serviceDisplayName && serviceDisplayName !== targetVal
+        ? `Requested service: ${serviceDisplayName}`
+        : ''
+    );
     setBookingBagSelection(null);
-    handleNavigate('slots');
+    const queryLabel = serviceDisplayName || targetVal;
+    const querySuffix = queryLabel
+      ? `service=${encodeURIComponent(queryLabel)}`
+      : undefined;
+    handleNavigate('slots', querySuffix);
   };
 
   const handleBookSelectedServices = (payload: SelectedMenuPayload) => {
     setBookingServiceId(payload.primaryServiceId);
     setBookingNotes(payload.notesSummary);
     setBookingBagSelection(payload);
-    handleNavigate('slots');
+    handleNavigate('slots', `service=${encodeURIComponent(payload.summaryTitle)}`);
   };
 
   const handleBookLook = (look: GalleryLook) => {
     setSelectedLook(null);
-    handleOpenLiveBooking(look.inquiryValue);
+    handleOpenLiveBooking(look.inquiryValue, look.title);
   };
 
   // Phase 1 Client Requirements Portal (#onboarding)
@@ -259,24 +247,25 @@ export function App() {
     );
   }
 
-  // Multi-Page BE BLUSH Luxury Website, Sub-Pages, 5-Step Live Booking & Owner Admin Desk
+  // Only LiveSlotsPage uses distraction-free minimal chrome; HomePage & all public subpages
+  // share the viewport-locked Header (outside PageTransition so position:fixed never breaks),
+  // Footer, and MobileBottomNav.
+  const hasDedicatedChrome = currentRoute === 'slots';
+
   return (
     <MotionConfig reducedMotion="user">
       <ErrorBoundary>
-        <OpeningGlowIntro
-          visible={showOpeningGlow}
-          lang={portalLang}
-          onFinish={handleFinishOpeningGlow}
-        />
-
         <div className="min-h-screen flex flex-col bg-surface text-on-surface">
-          <Header
-            currentRoute={currentRoute}
-            lang={portalLang}
-            onChangeLang={handleChangeLang}
-            onNavigate={handleNavigate}
-            onOpenBooking={handleOpenLiveBooking}
-          />
+          {!hasDedicatedChrome && (
+            <Header
+              currentRoute={currentRoute}
+              lang={portalLang}
+              onChangeLang={handleChangeLang}
+              onNavigate={handleNavigate}
+              onOpenBooking={handleOpenLiveBooking}
+              transparentOverHero={currentRoute === 'home'}
+            />
+          )}
 
           <main className={`flex-1 w-full ${currentRoute === 'admin' ? 'pt-16 md:pt-20' : ''}`}>
             <AnimatePresence mode="wait">
@@ -284,6 +273,7 @@ export function App() {
                 {currentRoute === 'home' && (
                   <HomePage
                     lang={portalLang}
+                    onChangeLang={handleChangeLang}
                     onNavigate={handleNavigate}
                     onOpenBooking={handleOpenLiveBooking}
                   />
@@ -339,6 +329,7 @@ export function App() {
                 {currentRoute === 'slots' && (
                   <LiveSlotsPage
                     lang={portalLang}
+                    onChangeLang={handleChangeLang}
                     preselectedServiceId={bookingServiceId}
                     preselectedNotes={bookingNotes}
                     preselectedBag={bookingBagSelection}
@@ -353,19 +344,22 @@ export function App() {
             </AnimatePresence>
           </main>
 
-          <Footer
-            lang={portalLang}
-            onNavigate={handleNavigate}
-            onOpenBooking={() => handleOpenLiveBooking()}
-            onReplayIntro={handleReplayOpeningGlow}
-          />
+          {!hasDedicatedChrome && (
+            <Footer
+              lang={portalLang}
+              onNavigate={handleNavigate}
+              onOpenBooking={() => handleOpenLiveBooking()}
+            />
+          )}
 
-          <MobileBottomNav
-            lang={portalLang}
-            currentRoute={currentRoute}
-            onNavigate={handleNavigate}
-            onOpenBooking={() => handleOpenLiveBooking()}
-          />
+          {!hasDedicatedChrome && (
+            <MobileBottomNav
+              lang={portalLang}
+              currentRoute={currentRoute}
+              onNavigate={handleNavigate}
+              onOpenBooking={() => handleOpenLiveBooking()}
+            />
+          )}
 
           <LookDetailModal
             look={selectedLook}

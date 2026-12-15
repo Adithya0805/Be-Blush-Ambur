@@ -1,27 +1,28 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { MapPin, Phone, MessageCircle, Camera, X, Sparkles } from 'lucide-react';
-import { AppRoute } from '../data/blushData';
+import { MapPin, Phone, MessageCircle, Camera, Clock, X } from 'lucide-react';
+import type { AppRoute } from '../data/blushData';
 import type { PortalLanguage } from '../onboarding/types';
-import { SITE_COPY } from '../data/siteI18n';
-import { BrandLogo } from './BrandLogo';
-import { EditorialReveal, LUXURY_EASE } from './EditorialMotion';
+import { BeBlushOfficialLogo } from './BeBlushOfficialLogo';
+import { LUXURY_EASE } from './EditorialMotion';
 
 interface FooterProps {
   lang: PortalLanguage;
   onNavigate: (route: AppRoute) => void;
   onOpenBooking: () => void;
-  onReplayIntro?: () => void;
 }
 
+/**
+ * Shared Deep Forest Emerald (#062619) Customer-Only Footer matching Homepage.
+ * Zero internal admin/staff/onboarding/replay links.
+ */
 export const Footer: React.FC<FooterProps> = ({
   lang,
   onNavigate,
   onOpenBooking,
-  onReplayIntro,
 }) => {
   const [policyModal, setPolicyModal] = useState<'privacy' | 'terms' | null>(null);
-  const copy = SITE_COPY[lang];
 
   useEffect(() => {
     if (!policyModal) return;
@@ -37,300 +38,229 @@ export const Footer: React.FC<FooterProps> = ({
     onNavigate(route);
   };
 
+  const navItems: Array<{ route: AppRoute; label: string; href: string }> = [
+    { route: 'home', label: lang === 'ta' ? 'முகப்பு' : 'HOME', href: '#home' },
+    { route: 'services', label: lang === 'ta' ? 'சேவைகள்' : 'SERVICES', href: '#services' },
+    { route: 'bridal', label: lang === 'ta' ? 'மணப்பெண்' : 'BRIDAL', href: '#bridal' },
+    { route: 'academy', label: lang === 'ta' ? 'அகாடமி' : 'ACADEMY', href: '#academy' },
+    { route: 'gallery', label: lang === 'ta' ? 'படத்தொகுப்பு' : 'GALLERY', href: '#gallery' },
+    { route: 'contact', label: lang === 'ta' ? 'தொடர்பு' : 'CONTACT', href: '#contact' },
+  ];
+
+  const tagline =
+    lang === 'ta'
+      ? 'ஆம்பூரின் மையத்தில் தென்னிந்திய மணப்பெண் ஒப்பனை, கொரியன் சருமப் பராமரிப்பு, கெராட்டின் கூந்தல் சிகிச்சை மற்றும் அழகுக்கலை கல்வி.'
+      : 'South Indian bridal artistry, Korean glass-skin facials, Keratin hair care, and certified beauty education in the heart of Ambur.';
+
   return (
-    <footer className="w-full emerald-luxury-surface text-[#f8f5ec] pt-16 pb-24 md:pb-12 border-t border-[#d6ad45]/25">
-      <div className="max-w-[1440px] mx-auto px-5 lg:px-12">
-        <EditorialReveal>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-[#d6ad45]/20">
-          {/* Official Brand Logo & Description */}
-          <div className="lg:col-span-4 flex flex-col items-start pr-0 lg:pr-6">
+    <footer className="w-full bg-[#062619] text-[#FDFBF7] pt-14 pb-24 md:pb-12 border-t border-[#D4AF37]/30">
+      <div className="max-w-[1260px] mx-auto px-5 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-10 border-b border-[#D4AF37]/20">
+          {/* Official Brand Logo & Socials */}
+          <div className="md:col-span-4 flex flex-col items-start">
             <a
               href="#home"
               onClick={(e) => handleLink(e, 'home')}
-              className="mb-4 inline-block focus-visible:outline-2 focus-visible:outline-[#d6ad45] rounded-md"
+              aria-label="BE BLUSH Professional Beauty Salon & Academy"
+              className="mb-4"
             >
-              <BrandLogo variant="footer" />
+              <BeBlushOfficialLogo variant="footer" />
             </a>
-            <p className="text-sm text-[#f8f5ec]/80 leading-relaxed mb-4 max-w-sm">
-              {copy.footer.description}
+            <p className="text-sm text-[#FDFBF7]/75 leading-relaxed max-w-xs mb-5">
+              {tagline}
             </p>
-            <p className="text-xs font-medium text-[#b7c7b5] tracking-wide">
-              S.K. Road, Krishnapuram · Ambur, Tamil Nadu 635802
-            </p>
+            <div className="flex items-center gap-5">
+              <a
+                href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH%20Ambur,%20I%20would%20like%20to%20enquire%20about%20services%20or%20book%20a%20slot."
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#E5C158] hover:text-white transition-colors"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span>{lang === 'ta' ? 'வாட்ஸ்அப்' : 'WHATSAPP'}</span>
+              </a>
+              <a
+                href="https://www.instagram.com/beblush_ambur/"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#FDFBF7]/80 hover:text-[#E5C158] transition-colors"
+              >
+                <Camera className="w-4 h-4 shrink-0" />
+                <span>@beblush_ambur</span>
+              </a>
+            </div>
           </div>
 
-          {/* Quick Links */}
-          <div className="lg:col-span-2 flex flex-col">
-            <h4 className="font-serif-display text-base font-semibold text-[#d6ad45] mb-4">
-              {copy.footer.quickLinksTitle}
-            </h4>
+          {/* Customer Navigation Links Only */}
+          <div className="md:col-span-3 flex flex-col">
+            <h3 className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#E5C158] mb-4">
+              {lang === 'ta' ? 'வழிகாட்டி' : 'EXPLORE'}
+            </h3>
             <ul className="flex flex-col gap-2.5 text-sm">
-              <li>
-                <a
-                  href="#home"
-                  onClick={(e) => handleLink(e, 'home')}
-                  className="text-[#f8f5ec]/85 hover:text-[#d6ad45] transition-colors"
-                >
-                  {copy.nav.home}
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#about"
-                  onClick={(e) => handleLink(e, 'about')}
-                  className="text-[#f8f5ec]/85 hover:text-[#d6ad45] transition-colors"
-                >
-                  {copy.nav.about}
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#services"
-                  onClick={(e) => handleLink(e, 'services')}
-                  className="text-[#f8f5ec]/85 hover:text-[#d6ad45] transition-colors"
-                >
-                  {copy.nav.services}
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#bridal"
-                  onClick={(e) => handleLink(e, 'bridal')}
-                  className="text-[#f8f5ec]/85 hover:text-[#d6ad45] transition-colors"
-                >
-                  {copy.nav.bridal}
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#gallery"
-                  onClick={(e) => handleLink(e, 'gallery')}
-                  className="text-[#f8f5ec]/85 hover:text-[#d6ad45] transition-colors"
-                >
-                  {copy.nav.gallery}
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          {/* Services, Academy & Preserved Portals */}
-          <div className="lg:col-span-3 flex flex-col">
-            <h4 className="font-serif-display text-base font-semibold text-[#d6ad45] mb-4">
-              {copy.footer.servicesTitle}
-            </h4>
-            <ul className="flex flex-col gap-2.5 text-sm">
-              <li>
-                <a
-                  href="#academy"
-                  onClick={(e) => handleLink(e, 'academy')}
-                  className="text-[#f8f5ec]/85 hover:text-[#d6ad45] transition-colors"
-                >
-                  {copy.nav.academy}
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#contact"
-                  onClick={(e) => handleLink(e, 'contact')}
-                  className="text-[#f8f5ec]/85 hover:text-[#d6ad45] transition-colors"
-                >
-                  {copy.nav.contact}
-                </a>
-              </li>
+              {navItems.map((item) => (
+                <li key={item.route}>
+                  <a
+                    href={item.href}
+                    onClick={(e) => handleLink(e, item.route)}
+                    className="text-[#FDFBF7]/82 hover:text-[#E5C158] transition-colors"
+                  >
+                    {item.label}
+                  </a>
+                </li>
+              ))}
               <li>
                 <button
                   type="button"
                   onClick={onOpenBooking}
-                  className="text-[#f8f5ec]/85 hover:text-[#d6ad45] transition-colors text-left cursor-pointer"
+                  className="text-[#E5C158] hover:text-white font-medium transition-colors text-left cursor-pointer"
                 >
-                  {copy.nav.bookAppointment}
+                  {lang === 'ta' ? 'நேரடி முன்பதிவு' : 'BOOK ONLINE'}
                 </button>
-              </li>
-              <li className="pt-2 border-t border-white/10">
-                <a
-                  href="#admin"
-                  onClick={(e) => handleLink(e, 'admin')}
-                  className="text-[#b7c7b5] hover:text-[#d6ad45] transition-colors text-xs font-medium"
-                >
-                  {copy.nav.adminPortal}
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#onboarding"
-                  onClick={(e) => handleLink(e, 'onboarding')}
-                  className="text-[#b7c7b5] hover:text-[#d6ad45] transition-colors text-xs font-medium"
-                >
-                  {copy.nav.clientOnboarding}
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#review"
-                  onClick={(e) => handleLink(e, 'review')}
-                  className="text-[#b7c7b5] hover:text-[#d6ad45] transition-colors text-xs font-medium"
-                >
-                  {copy.nav.teamReview}
-                </a>
               </li>
             </ul>
           </div>
 
-          {/* Contact & Working Hours */}
-          <div className="lg:col-span-3 flex flex-col">
-            <h4 className="font-editorial text-lg font-semibold text-[#d6ad45] tracking-wide mb-4">
-              {copy.footer.contactTitle}
-            </h4>
-            <div className="flex flex-col gap-3 text-sm">
+          {/* Address, Working Hours & Clickable Phones */}
+          <div className="md:col-span-5 flex flex-col">
+            <h3 className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#E5C158] mb-4">
+              {lang === 'ta' ? 'தொடர்பு & முகவரி' : 'CONTACT & LOCATION'}
+            </h3>
+            <div className="flex flex-col gap-3.5 text-sm">
               <div className="flex items-start gap-2.5">
-                <MapPin className="w-4 h-4 text-[#d6ad45] shrink-0 mt-1" />
+                <MapPin className="w-4 h-4 text-[#E5C158] shrink-0 mt-0.5" />
                 <a
                   href="https://www.google.com/maps/search/?api=1&query=S.K.+Road+Krishnapuram+Ambur+Tamil+Nadu+635802"
                   target="_blank"
                   rel="noreferrer"
-                  className="text-[#f8f5ec]/85 hover:text-[#d6ad45] transition-colors"
+                  className="text-[#FDFBF7]/88 hover:text-[#E5C158] transition-colors"
                 >
-                  S.K. Road, Krishnapuram, Ambur, Tamil Nadu 635802
+                  S.K. Road, Krishnapuram, Ambur 635802
                 </a>
               </div>
+
               <div className="flex items-start gap-2.5">
-                <Phone className="w-4 h-4 text-[#d6ad45] shrink-0 mt-1" />
-                <div className="flex flex-col gap-1 tabular-nums">
+                <Clock className="w-4 h-4 text-[#E5C158] shrink-0 mt-0.5" />
+                <div className="text-[#FDFBF7]/84 tabular-nums leading-relaxed">
+                  <div>
+                    {lang === 'ta'
+                      ? 'திங்கள் – ஞாயிறு: காலை 9:00 – இரவு 9:00'
+                      : 'Mon – Sun: 9:00 AM – 9:00 PM'}
+                  </div>
+                  <div className="text-[#E5C158]/90 text-xs mt-0.5">
+                    {lang === 'ta'
+                      ? 'மணப்பெண் முகூர்த்தம்: அதிகாலை 4:00 முதல் (முன்பதிவு)'
+                      : 'Bridal Muhurtham: From 4:00 AM (By Reservation)'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5">
+                <Phone className="w-4 h-4 text-[#E5C158] shrink-0 mt-0.5" />
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
                   <a
                     href="tel:+918825438080"
-                    className="text-[#f8f5ec]/85 hover:text-[#d6ad45] transition-colors"
+                    className="text-[#FDFBF7]/92 hover:text-[#E5C158] font-medium transition-colors"
                   >
                     +91 88254 38080
                   </a>
                   <a
                     href="tel:+919344348207"
-                    className="text-[#f8f5ec]/85 hover:text-[#d6ad45] transition-colors"
+                    className="text-[#FDFBF7]/92 hover:text-[#E5C158] font-medium transition-colors"
                   >
                     +91 93443 48207
                   </a>
                 </div>
               </div>
-              <div className="pt-2 border-t border-white/10 text-xs text-[#b7c7b5] space-y-1 tabular-nums">
-                <p>
-                  <span className="text-[#f8f5ec]/90 font-medium">
-                    {lang === 'ta' ? 'திங்கள் – ஞாயிறு:' : 'Mon – Sun:'}
-                  </span>{' '}
-                  9:00 AM – 9:00 PM
-                </p>
-                <p>
-                  <span className="text-[#f8f5ec]/90 font-medium">
-                    {lang === 'ta' ? 'முகூர்த்தம்:' : 'Muhurtham Bridal:'}
-                  </span>{' '}
-                  {lang === 'ta' ? 'காலை 4:00 AM முதல்' : 'From 4:00 AM (Pre-booked)'}
-                </p>
-              </div>
-              <div className="flex items-center gap-5 pt-2">
-                <a
-                  href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH,%20I%20would%20like%20to%20enquire%20about%20your%20services."
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#d6ad45] hover:text-white transition-colors"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>{copy.nav.whatsapp}</span>
-                </a>
-                <a
-                  href="https://www.instagram.com/beblush_ambur/"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#b7c7b5] hover:text-white transition-colors"
-                >
-                  <Camera className="w-4 h-4" />
-                  <span>@beblush_ambur</span>
-                </a>
-              </div>
             </div>
           </div>
         </div>
-        </EditorialReveal>
 
-        {/* Bottom Legal Row */}
-        <div className="pt-6 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-[#b7c7b5]">
-          <p className="text-center md:text-left">{copy.footer.copyright}</p>
-          <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-6">
-            {onReplayIntro && (
-              <button
-                type="button"
-                onClick={onReplayIntro}
-                className="inline-flex items-center gap-1.5 text-[#d6ad45]/90 hover:text-[#d6ad45] transition-colors cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{lang === 'ta' ? 'அறிமுக ஒளி' : 'Replay Intro'}</span>
-              </button>
-            )}
+        {/* Clean Bottom Legal Row */}
+        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#FDFBF7]/65">
+          <p className="text-center sm:text-left">
+            {lang === 'ta'
+              ? '© 2026 BE BLUSH தொழில்முறை அழகு நிலையம் & அகாடமி. அனைத்து உரிமைகளும் பாதுகாக்கப்பட்டவை.'
+              : '© 2026 BE BLUSH Professional Beauty Salon & Academy. All rights reserved.'}
+          </p>
+          <div className="flex items-center gap-5">
             <button
               type="button"
               onClick={() => setPolicyModal('privacy')}
-              className="hover:text-[#d6ad45] transition-colors cursor-pointer"
+              className="hover:text-[#E5C158] transition-colors cursor-pointer"
             >
-              {copy.footer.privacy}
+              {lang === 'ta' ? 'தனியுரிமைக் கொள்கை' : 'Privacy Policy'}
             </button>
             <button
               type="button"
               onClick={() => setPolicyModal('terms')}
-              className="hover:text-[#d6ad45] transition-colors cursor-pointer"
+              className="hover:text-[#E5C158] transition-colors cursor-pointer"
             >
-              {copy.footer.terms}
+              {lang === 'ta' ? 'சேவை விதிமுறைகள்' : 'Terms of Service'}
             </button>
           </div>
         </div>
       </div>
 
-      <AnimatePresence>
-        {policyModal && (
-          <motion.div
-            key={policyModal}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-50 bg-[#001d19]/75 backdrop-blur-sm flex items-center justify-center p-4"
-            onClick={() => setPolicyModal(null)}
-            role="dialog"
-            aria-modal="true"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.97, y: 8 }}
-              transition={{ duration: 0.25, ease: LUXURY_EASE }}
-              className="bg-surface-container-lowest text-on-surface rounded-2xl max-w-md w-full p-6 shadow-2xl border border-[#d6ad45]/30"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="font-serif-display text-xl font-semibold text-on-surface">
-                  {policyModal === 'privacy' ? copy.footer.privacy : copy.footer.terms}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setPolicyModal(null)}
-                  aria-label="Close policy dialog"
-                  className="w-9 h-9 rounded-full hover:bg-surface-container flex items-center justify-center text-on-surface-variant cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <p className="text-sm text-on-surface-variant leading-relaxed mb-5">
-                {policyModal === 'privacy'
-                  ? 'BE BLUSH Beauty Salon & Academy collects your contact details solely to coordinate salon appointments, bridal consultations, and beauty academy admissions at our Krishnapuram, Ambur studio. We do not sell or share client information with third parties.'
-                  : 'Live slot bookings hold your selected hour pending confirmation from our studio team. Bridal date reservations, custom packages, and academy schedules are confirmed directly with BE BLUSH Beauty Salon & Academy.'}
-              </p>
-              <button
-                type="button"
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {policyModal && (
+              <motion.div
+                key={policyModal}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                className="fixed inset-0 z-[95] bg-[#041810]/75 backdrop-blur-sm flex items-center justify-center p-4"
                 onClick={() => setPolicyModal(null)}
-                className="w-full min-h-[44px] py-2.5 rounded-full bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container transition-colors cursor-pointer"
+                role="dialog"
+                aria-modal="true"
               >
-                Close
-              </button>
-            </motion.div>
-          </motion.div>
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.94, y: 12 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.96, y: 8 }}
+                  transition={{ duration: 0.24, ease: LUXURY_EASE }}
+                  className="bg-[#FAF8F4] text-[#13221B] rounded-sm max-w-md w-full p-6 shadow-2xl border border-[#D4AF37]/45"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="font-serif-display text-xl font-semibold text-[#13221B]">
+                      {policyModal === 'privacy'
+                        ? lang === 'ta'
+                          ? 'தனியுரிமைக் கொள்கை'
+                          : 'Privacy Policy'
+                        : lang === 'ta'
+                          ? 'சேவை விதிமுறைகள்'
+                          : 'Terms of Service'}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setPolicyModal(null)}
+                      aria-label="Close policy dialog"
+                      className="w-9 h-9 rounded-sm hover:bg-[#EFE9DA] flex items-center justify-center text-[#4E5852] cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p className="text-sm text-[#4E5852] leading-relaxed mb-5">
+                    {policyModal === 'privacy'
+                      ? 'BE BLUSH Professional Beauty Salon & Academy collects your contact details solely to coordinate salon appointments, bridal consultations, and beauty academy admissions at our Krishnapuram, Ambur studio. We do not sell or share client information with third parties.'
+                      : 'Live slot bookings hold your selected hour with pay-at-studio terms (₹0 advance). Bridal Muhurtham slots from 4:00 AM and academy batches are confirmed directly with BE BLUSH Ambur.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setPolicyModal(null)}
+                    className="w-full min-h-[44px] py-2.5 rounded-sm bg-[#062619] text-[#FDFBF7] text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#0B3524] transition-colors cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </footer>
   );
 };

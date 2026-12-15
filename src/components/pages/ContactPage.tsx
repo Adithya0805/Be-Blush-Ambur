@@ -1,275 +1,423 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  MapPin,
-  Clock,
-  Phone,
-  MessageCircle,
-  Camera,
-  Send,
+  ArrowRight,
+  Calendar,
   CheckCircle2,
-  CalendarCheck,
+  Clock,
+  ExternalLink,
+  Instagram,
+  MapPin,
+  MessageCircle,
+  Phone,
+  RotateCcw,
 } from 'lucide-react';
-import { INQUIRY_OPTIONS } from '../../data/blushData';
 import type { PortalLanguage } from '../../onboarding/types';
-import { SITE_COPY } from '../../data/siteI18n';
-import { HOME_IMAGES } from '../../data/reineHomeData';
 import { StudioMapCard } from '../StudioMapCard';
 import {
   EditorialReveal,
-  EditorialSubPageHero,
-  GoldHairlineRule,
+  GoldShimmerAura,
   LUXURY_EASE,
+  StaggerGroup,
+  StaggerItem,
 } from '../EditorialMotion';
 
 interface ContactPageProps {
   lang: PortalLanguage;
   onBackHome: () => void;
-  onOpenBooking: (preselectedService?: string) => void;
+  onOpenBooking: (preselectedService?: string, serviceDisplayName?: string) => void;
 }
 
-export const ContactPage: React.FC<ContactPageProps> = ({
-  lang,
-  onBackHome,
-  onOpenBooking,
-}) => {
-  const copy = SITE_COPY[lang];
+const GOOGLE_MAPS_URL =
+  'https://www.google.com/maps/search/?api=1&query=S.K.+Road+Krishnapuram+Ambur+Tamil+Nadu+635802';
+
+export const ContactPage: React.FC<ContactPageProps> = ({ lang, onOpenBooking }) => {
+  const isTa = lang === 'ta';
+
+  const serviceOptions = useMemo(
+    () => [
+      {
+        value: 'HD / Airbrush Bridal Makeup',
+        label: isTa ? 'HD / ஏர்பிரஷ் மணப்பெண் அலங்காரம்' : 'HD / Airbrush Bridal Makeup',
+      },
+      {
+        value: 'Korean Glass-Skin / HydraFacial',
+        label: isTa ? 'கொரியன் கிளாஸ் ஸ்கின் / ஹைட்ரா ஃபேஷியல்' : 'Korean Glass-Skin / HydraFacial',
+      },
+      {
+        value: 'Hair Spa / Keratin / Haircut',
+        label: isTa ? 'ஹேர் ஸ்பா / கெராட்டின் / ஹேர்கட்' : 'Hair Spa / Keratin / Haircut',
+      },
+      {
+        value: 'Saree Pre-Pleating & Draping',
+        label: isTa ? 'புடவை ப்ரீ-ப்ளீட்டிங் & டிராப்பிங்' : 'Saree Pre-Pleating & Draping',
+      },
+      {
+        value: 'Threading / Waxing / Grooming',
+        label: isTa ? 'த்ரெடிங் / வாக்ஸிங் / சலூன் சேவைகள்' : 'Threading / Waxing / Salon Grooming',
+      },
+      {
+        value: 'Beauty Academy Course (7/16/30 Days)',
+        label: isTa ? 'பியூட்டி அகாடமி பயிற்சி (7/16/30 நாட்கள்)' : 'Beauty Academy Course (7/16/30 Days)',
+      },
+    ],
+    [isTa]
+  );
 
   const [fullName, setFullName] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [serviceType, setServiceType] = useState('');
-  const [message, setMessage] = useState('');
-  const [formError, setFormError] = useState('');
-  const [formSuccess, setFormSuccess] = useState(false);
+  const [phone, setPhone] = useState('');
+  const [interest, setInterest] = useState(serviceOptions[0].value);
+  const [errorText, setErrorText] = useState('');
+  const [submittedPayload, setSubmittedPayload] = useState<{
+    name: string;
+    phone: string;
+    interest: string;
+    whatsappUrl: string;
+  } | null>(null);
 
-  const selectedServiceLabel =
-    INQUIRY_OPTIONS.find((opt) => opt.value === serviceType)?.label ?? serviceType;
-
-  const whatsappFollowUpHref = `https://wa.me/918825438080?text=${encodeURIComponent(
-    `Hi BE BLUSH Ambur, I am ${fullName.trim()} (${phoneNumber.trim()}). I enquired about ${selectedServiceLabel}.${
-      message.trim() ? ` Notes: ${message.trim()}` : ''
-    }`
-  )}`;
-
-  const handleInquirySubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const digits = phoneNumber.replace(/\D/g, '');
-    if (fullName.trim().length < 2) {
-      setFormError(copy.contact.errName);
-      return;
-    }
-    if (digits.length < 10) {
-      setFormError(copy.contact.errPhone);
-      return;
-    }
-    if (!serviceType) {
-      setFormError(copy.contact.errService);
-      return;
-    }
-    setFormError('');
-    setFormSuccess(true);
-  };
+    const cleanedName = fullName.trim();
+    const cleanedPhone = phone.replace(/[^\d+]/g, '').trim();
 
-  const handleResetForm = () => {
-    setFullName('');
-    setPhoneNumber('');
-    setServiceType('');
-    setMessage('');
-    setFormError('');
-    setFormSuccess(false);
+    if (cleanedName.length < 2) {
+      setErrorText(
+        isTa
+          ? 'தயவுசெய்து உங்கள் முழுப் பெயரை உள்ளிடவும்.'
+          : 'Please enter your name.'
+      );
+      return;
+    }
+
+    const digitsOnly = cleanedPhone.replace(/\D/g, '');
+    if (digitsOnly.length < 10) {
+      setErrorText(
+        isTa
+          ? 'சரியான 10 இலக்க மொபைல் / வாட்ஸ்அப் எண்ணை உள்ளிடவும்.'
+          : 'Please enter a valid 10-digit phone or WhatsApp number.'
+      );
+      return;
+    }
+
+    setErrorText('');
+    const message = [
+      'Hi BE BLUSH Ambur,',
+      `Name: ${cleanedName}`,
+      `Phone: ${cleanedPhone}`,
+      `Enquiry For: ${interest}`,
+      'Please share available slots / details.',
+    ].join('\n');
+
+    setSubmittedPayload({
+      name: cleanedName,
+      phone: cleanedPhone,
+      interest,
+      whatsappUrl: `https://wa.me/918825438080?text=${encodeURIComponent(message)}`,
+    });
   };
 
   return (
-    <div className="w-full porcelain-canvas min-h-screen">
-      <EditorialSubPageHero
-        kicker={copy.contact.kicker}
-        title={copy.contact.title}
-        subtitle={copy.contact.subtitle}
-        imageSrc={HOME_IMAGES.pastelBridal}
-        imageAlt="BE BLUSH Krishnapuram studio hospitality and contact in Ambur"
-        backLabel={copy.homeSummary.backToHome}
-        onBackHome={onBackHome}
-        action={
+    <div className="min-h-screen bg-[#FAF8F4] text-[#13221B] pb-28 md:pb-16">
+      {/* Deep Forest Emerald Contact Header with Shimmer Aura */}
+      <section className="relative overflow-hidden emerald-sparkle-banner pt-[90px] sm:pt-[96px] md:pt-[108px] pb-8 md:pb-10 px-4 sm:px-6 lg:px-8 border-b border-[#D4AF37]/25">
+        <GoldShimmerAura />
+        <div className="relative z-10 max-w-5xl mx-auto flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: LUXURY_EASE }}
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#E5C158] mb-2">
+              {isTa ? 'BE BLUSH ஸ்டுடியோ • ஆம்பூர்' : 'VISIT BE BLUSH • AMBUR'}
+            </p>
+            <h1 className="font-editorial text-3xl sm:text-4xl md:text-5xl font-semibold text-white leading-tight">
+              {isTa ? 'தொடர்பு & ஸ்டுடியோ முகவரி' : 'Contact & Studio Location'}
+            </h1>
+            <p className="text-sm text-[#D8E2DC] mt-2 max-w-xl">
+              {isTa
+                ? 'அழைப்பு, வாட்ஸ்அப் அல்லது நேரடி வருகை — ஆம்பூர் கிருஷ்ணாபுரத்தில் உங்கள் சேவைக்கு காத்திருக்கிறோம்.'
+                : 'Call, WhatsApp, or visit our Krishnapuram studio in Ambur for bridal consultations, salon slots, or academy admissions.'}
+            </p>
+          </motion.div>
+
           <motion.button
             type="button"
             whileHover={{ y: -2 }}
             whileTap={{ scale: 0.98 }}
-            transition={{ duration: 0.18, ease: LUXURY_EASE }}
             onClick={() => onOpenBooking()}
-            className="editorial-btn-outline-light min-h-[48px] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+            className="metallic-gold-btn luxury-gold-cta min-h-[44px] px-5 py-2.5 rounded-sm text-xs font-bold uppercase tracking-[0.14em] inline-flex items-center gap-2 self-start md:self-auto cursor-pointer"
           >
-            <CalendarCheck className="w-4 h-4" />
-            <span>{copy.nav.bookAppointment}</span>
+            <Calendar className="w-4 h-4" />
+            <span>{isTa ? 'நேரடி ஸ்லாட் புக்' : 'Book Live Slot'}</span>
           </motion.button>
-        }
-      />
+        </div>
+      </section>
 
-      <section className="max-w-[1260px] mx-auto px-5 sm:px-8 lg:px-10 py-16 sm:py-22 lg:py-26">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
-          {/* Left: Architectural Ambur Studio Details & Hours Ledger */}
-          <EditorialReveal className="lg:col-span-5 flex flex-col gap-6">
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.22em] text-tertiary font-semibold mb-2.5">
-                {lang === 'ta' ? 'ஸ்டுடியோ முகவரி & தொடர்பு' : 'Krishnapuram Studio Desk'}
-              </p>
-              <h2 className="font-editorial text-3xl sm:text-4xl font-medium text-on-surface leading-tight mb-4">
-                {lang === 'ta' ? 'ஆம்பூரில் எங்களை நேரில் சந்திக்கவும்' : 'Visit BE BLUSH in Ambur'}
-              </h2>
-              <GoldHairlineRule className="w-20" />
-            </div>
-
-            <div className="bg-white border border-outline-variant/50 divide-y divide-outline-variant/45 shadow-[0_18px_48px_-30px_rgba(0,40,35,0.14)]">
-              <div className="flex items-start gap-4 p-6">
-                <MapPin className="w-5 h-5 text-tertiary shrink-0 mt-0.5" />
-                <div>
-                  <span className="text-[11px] uppercase tracking-[0.16em] font-semibold text-primary block mb-1">
-                    {copy.contact.addressLabel}
-                  </span>
-                  <a
-                    href="https://www.google.com/maps/search/?api=1&query=S.K.+Road+Krishnapuram+Ambur+Tamil+Nadu+635802"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm sm:text-[15px] text-on-surface-variant hover:text-primary leading-relaxed transition-colors block"
-                  >
-                    S.K. Road, Krishnapuram, Ambur, Tamil Nadu 635802
-                  </a>
-                </div>
+      {/* Main Content: 1-Col Mobile / Balanced 2-Col Desktop */}
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-7 md:pt-10 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left Column: Staggered 1-Tap Action Cards */}
+        <StaggerGroup className="lg:col-span-6 space-y-4">
+          <StaggerItem>
+            <div className="bg-white border border-[#E2D7C5] hover:border-[#D4AF37] rounded-sm p-5 space-y-4 transition-colors">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#9E7828] mb-1">
+                  {isTa ? 'ஸ்டுடியோ முகவரி' : 'STUDIO ADDRESS'}
+                </p>
+                <h2 className="font-editorial text-2xl font-semibold text-[#13221B]">
+                  BE BLUSH Beauty Salon &amp; Academy
+                </h2>
+                <p className="text-sm text-[#4E5852] mt-1 flex items-start gap-1.5">
+                  <MapPin className="w-4 h-4 text-[#9E7828] shrink-0 mt-0.5" />
+                  <span>S.K. Road, Krishnapuram, Ambur, Tamil Nadu 635802</span>
+                </p>
               </div>
 
-              <div className="flex items-start gap-4 p-6">
-                <Clock className="w-5 h-5 text-tertiary shrink-0 mt-0.5" />
-                <div className="flex-1">
-                  <span className="text-[11px] uppercase tracking-[0.16em] font-semibold text-primary block mb-1">
-                    {copy.contact.hoursLabel}
-                  </span>
-                  <p className="text-sm sm:text-[15px] text-on-surface-variant tabular-nums">
-                    {copy.contact.hoursValue}
-                  </p>
-                  <p className="text-xs text-tertiary mt-1">
-                    {lang === 'ta'
-                      ? 'முகூர்த்த மணப்பெண்: காலை 4:00 AM முதல் (முன்பதிவு)'
-                      : 'Early-morning Muhurtham bridal from 4:00 AM by booking'}
-                  </p>
-                </div>
-              </div>
+              <StudioMapCard />
 
-              <div className="flex items-start gap-4 p-6">
-                <Phone className="w-5 h-5 text-tertiary shrink-0 mt-0.5" />
-                <div>
-                  <span className="text-[11px] uppercase tracking-[0.16em] font-semibold text-primary block mb-1.5">
-                    {copy.contact.phoneLabel}
-                  </span>
-                  <div className="flex flex-wrap gap-x-5 gap-y-1.5 tabular-nums">
-                    <a
-                      href="tel:+918825438080"
-                      className="text-sm sm:text-[15px] text-primary font-semibold hover:text-tertiary transition-colors"
-                    >
-                      +91 88254 38080
-                    </a>
-                    <a
-                      href="tel:+919344348207"
-                      className="text-sm sm:text-[15px] text-primary font-semibold hover:text-tertiary transition-colors"
-                    >
-                      +91 93443 48207
-                    </a>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3.5 pt-1">
-              <a
-                href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH,%20I%20would%20like%20to%20enquire%20about%20an%20appointment."
+              <motion.a
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.98 }}
+                href={GOOGLE_MAPS_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="editorial-btn-solid min-h-[46px] px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-2"
+                className="min-h-[44px] w-full px-4 py-2.5 rounded-sm border border-[#062619] text-[#062619] hover:bg-[#062619] hover:text-[#E5C158] text-xs font-bold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 transition-colors"
               >
-                <MessageCircle className="w-4 h-4" />
-                <span>{copy.contact.whatsappLabel}</span>
-              </a>
-
-              <a
-                href="https://www.instagram.com/beblush_ambur/"
-                target="_blank"
-                rel="noreferrer"
-                className="editorial-btn-outline min-h-[46px] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-2"
-              >
-                <Camera className="w-4 h-4" />
-                <span>@beblush_ambur</span>
-              </a>
+                <span>{isTa ? 'கூகுள் மேப்ஸில் திறக்க' : 'Open in Google Maps'}</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </motion.a>
             </div>
-          </EditorialReveal>
+          </StaggerItem>
 
-          {/* Right: Studio Map & Validated Editorial Bilingual Inquiry Card */}
-          <EditorialReveal delay={0.08} className="lg:col-span-7 flex flex-col gap-7">
-            <StudioMapCard />
-
-            <div className="bg-white p-7 sm:p-10 border border-outline-variant/50 shadow-[0_24px_60px_-30px_rgba(0,40,35,0.16)]">
-              <p className="text-[11px] uppercase tracking-[0.2em] text-tertiary font-semibold mb-2">
-                {lang === 'ta' ? 'நேரடி செய்தி' : 'Direct Studio Enquiry'}
+          <StaggerItem>
+            <div className="bg-white border border-[#E2D7C5] hover:border-[#D4AF37] rounded-sm p-5 transition-colors">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#9E7828] mb-3">
+                {isTa ? 'நேரடி அழைப்பு & வாட்ஸ்அப்' : 'DIRECT CALL & WHATSAPP'}
               </p>
-              <h2 className="font-editorial text-3xl font-medium text-on-surface mb-1.5">
-                {copy.contact.formTitle}
-              </h2>
-              <p className="text-sm text-on-surface-variant mb-7">{copy.contact.formSubtitle}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <motion.a
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.98 }}
+                  href="tel:+918825438080"
+                  className="min-h-[48px] px-4 py-2.5 rounded-sm bg-[#FAF8F4] border border-[#E2D7C5] hover:border-[#D4AF37] flex items-center gap-2.5 text-sm font-semibold text-[#13221B] transition-colors"
+                >
+                  <Phone className="w-4 h-4 text-[#9E7828] shrink-0" />
+                  <span className="tabular-nums">+91 88254 38080</span>
+                </motion.a>
+                <motion.a
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.98 }}
+                  href="tel:+919344348207"
+                  className="min-h-[48px] px-4 py-2.5 rounded-sm bg-[#FAF8F4] border border-[#E2D7C5] hover:border-[#D4AF37] flex items-center gap-2.5 text-sm font-semibold text-[#13221B] transition-colors"
+                >
+                  <Phone className="w-4 h-4 text-[#9E7828] shrink-0" />
+                  <span className="tabular-nums">+91 93443 48207</span>
+                </motion.a>
+              </div>
 
-              <form onSubmit={handleInquirySubmit} className="flex flex-col gap-5" noValidate>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <div className="flex flex-col">
-                    <label
-                      htmlFor="contactFullName"
-                      className="text-[11px] uppercase tracking-[0.14em] font-semibold text-on-surface mb-2"
-                    >
-                      {copy.contact.nameLabel}
-                    </label>
-                    <input
-                      id="contactFullName"
-                      type="text"
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder={copy.booking.fullNamePlaceholder}
-                      className="w-full min-h-[46px] px-4 py-2.5 porcelain-canvas border border-outline-variant/70 text-sm text-on-surface placeholder:text-on-surface-variant/55 focus:outline-none focus:border-primary transition-colors"
-                    />
-                  </div>
+              <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <motion.a
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.98 }}
+                  href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH%20Ambur%2C%20I%20would%20like%20to%20enquire%20about%20an%20appointment."
+                  target="_blank"
+                  rel="noreferrer"
+                  className="metallic-gold-btn luxury-gold-cta min-h-[44px] px-4 py-2 rounded-sm text-xs font-bold uppercase tracking-[0.13em] inline-flex items-center justify-center gap-2"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>{isTa ? 'வாட்ஸ்அப்' : 'WhatsApp Now'}</span>
+                </motion.a>
+                <motion.a
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.98 }}
+                  href="https://www.instagram.com/beblush_ambur"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="min-h-[44px] px-4 py-2 rounded-sm border border-[#E2D7C5] hover:border-[#062619] text-xs font-semibold text-[#13221B] inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Instagram className="w-4 h-4 text-[#9E7828]" />
+                  <span>@beblush_ambur</span>
+                </motion.a>
+              </div>
+            </div>
+          </StaggerItem>
 
-                  <div className="flex flex-col">
-                    <label
-                      htmlFor="contactPhone"
-                      className="text-[11px] uppercase tracking-[0.14em] font-semibold text-on-surface mb-2"
-                    >
-                      {copy.contact.phoneFieldLabel}
-                    </label>
-                    <input
-                      id="contactPhone"
-                      type="tel"
-                      required
-                      value={phoneNumber}
-                      onChange={(e) => setPhoneNumber(e.target.value)}
-                      placeholder="+91 98765 43210"
-                      className="w-full min-h-[46px] px-4 py-2.5 porcelain-canvas border border-outline-variant/70 text-sm text-on-surface placeholder:text-on-surface-variant/55 focus:outline-none focus:border-primary tabular-nums transition-colors"
-                    />
+          <StaggerItem>
+            <div className="bg-white border border-[#E2D7C5] hover:border-[#D4AF37] rounded-sm p-5 transition-colors">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#9E7828] mb-3 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" />
+                <span>{isTa ? 'செயல்பாட்டு நேரம்' : 'WORKING HOURS'}</span>
+              </p>
+              <div className="space-y-2 text-sm">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#EFE8DC]">
+                  <span className="text-[#4E5852]">
+                    {isTa ? 'திங்கள் – ஞாயிறு (சலூன்)' : 'Monday – Sunday (Salon)'}
+                  </span>
+                  <span className="font-semibold text-[#13221B] tabular-nums">
+                    9:00 AM – 9:00 PM
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#4E5852]">
+                    {isTa ? 'மணப்பெண் முகூர்த்த ஸ்லாட்கள்' : 'Bridal Muhurtham Bookings'}
+                  </span>
+                  <span className="font-semibold text-[#062619] tabular-nums">
+                    {isTa ? 'அதிகாலை 4:00 மணி முதல்' : 'From 4:00 AM'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </StaggerItem>
+        </StaggerGroup>
+
+        {/* Right Column: Compact 3-Field Quick WhatsApp Inquiry Form with Smooth State Transition */}
+        <EditorialReveal
+          delay={0.08}
+          className="lg:col-span-6 bg-white border border-[#E2D7C5] rounded-sm p-5 sm:p-7"
+        >
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9E7828] mb-1.5">
+            {isTa ? 'உடனடி பதில்' : 'FAST STUDIO RESPONSE'}
+          </p>
+          <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#13221B]">
+            {isTa ? 'விரைவு வாட்ஸ்அப் விசாரணை' : 'Quick WhatsApp Inquiry'}
+          </h2>
+          <p className="text-sm text-[#4E5852] mt-1.5 mb-6">
+            {isTa
+              ? '3 விவரங்களை நிரப்பினால் உங்கள் வாட்ஸ்அப் செய்தி தயாராகும்.'
+              : 'Share 3 quick details and launch a pre-filled WhatsApp message straight to our Ambur desk.'}
+          </p>
+
+          <AnimatePresence mode="wait">
+            {submittedPayload ? (
+              <motion.div
+                key="contact-confirmed"
+                initial={{ opacity: 0, scale: 0.97, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.97, y: -8 }}
+                transition={{ duration: 0.28, ease: LUXURY_EASE }}
+                className="bg-[#FAF8F4] border border-[#D4AF37] rounded-sm p-5 sm:p-6 space-y-4"
+              >
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="w-6 h-6 text-[#062619] shrink-0 mt-0.5" />
+                  <div>
+                    <h3 className="font-editorial text-2xl font-semibold text-[#13221B]">
+                      {isTa ? 'உங்கள் செய்தி தயார்!' : 'Your Inquiry Is Ready!'}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-[#4E5852] mt-1">
+                      {isTa
+                        ? 'கீழே உள்ள பொத்தானைத் தட்டி BE BLUSH ஆம்பூர் வாட்ஸ்அப்பில் உடனே அனுப்பவும்.'
+                        : 'Tap the button below to send your details directly to BE BLUSH Ambur on WhatsApp.'}
+                    </p>
                   </div>
                 </div>
 
-                <div className="flex flex-col">
+                <div className="bg-white border border-[#E2D7C5] rounded-sm p-4 text-xs sm:text-sm space-y-1.5">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#6B7670]">{isTa ? 'பெயர்:' : 'Name:'}</span>
+                    <span className="font-semibold text-[#13221B]">
+                      {submittedPayload.name}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#6B7670]">{isTa ? 'மொபைல்:' : 'Phone:'}</span>
+                    <span className="font-semibold text-[#13221B] tabular-nums">
+                      {submittedPayload.phone}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#6B7670]">{isTa ? 'சேவை:' : 'Service:'}</span>
+                    <span className="font-semibold text-[#062619] text-right">
+                      {submittedPayload.interest}
+                    </span>
+                  </div>
+                </div>
+
+                <motion.a
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.98 }}
+                  href={submittedPayload.whatsappUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="metallic-gold-btn luxury-gold-cta min-h-[48px] w-full px-5 py-3 rounded-sm text-xs font-bold uppercase tracking-[0.15em] inline-flex items-center justify-center gap-2"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>{isTa ? 'வாட்ஸ்அப்பில் அனுப்புக' : 'Send on WhatsApp'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </motion.a>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubmittedPayload(null);
+                    setFullName('');
+                    setPhone('');
+                  }}
+                  className="w-full min-h-[40px] text-xs font-semibold text-[#4E5852] hover:text-[#062619] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{isTa ? 'மற்றொரு விசாரணை அனுப்ப' : 'Edit or send another inquiry'}</span>
+                </button>
+              </motion.div>
+            ) : (
+              <motion.form
+                key="contact-form"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.24, ease: LUXURY_EASE }}
+                onSubmit={handleSubmit}
+                className="space-y-4"
+                noValidate
+              >
+                <div>
                   <label
-                    htmlFor="contactServiceType"
-                    className="text-[11px] uppercase tracking-[0.14em] font-semibold text-on-surface mb-2"
+                    htmlFor="contact-name"
+                    className="block text-xs font-semibold uppercase tracking-[0.14em] text-[#4E5852] mb-1.5"
                   >
-                    {copy.contact.serviceFieldLabel}
+                    {isTa ? 'உங்கள் பெயர் *' : 'Full Name *'}
+                  </label>
+                  <input
+                    id="contact-name"
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder={isTa ? 'உதா: பிரியா ரமேஷ்' : 'e.g., Priya Ramesh'}
+                    required
+                    className="w-full h-12 px-3.5 bg-[#FAF8F4] border border-[#D9CEBC] focus:border-[#062619] focus:bg-white rounded-sm text-sm text-[#13221B] outline-none transition-colors"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="contact-phone"
+                    className="block text-xs font-semibold uppercase tracking-[0.14em] text-[#4E5852] mb-1.5"
+                  >
+                    {isTa ? 'மொபைல் / வாட்ஸ்அப் எண் *' : 'Phone / WhatsApp Number *'}
+                  </label>
+                  <input
+                    id="contact-phone"
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+91 98765 43210"
+                    required
+                    className="w-full h-12 px-3.5 bg-[#FAF8F4] border border-[#D9CEBC] focus:border-[#062619] focus:bg-white rounded-sm text-sm text-[#13221B] outline-none transition-colors"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="contact-service"
+                    className="block text-xs font-semibold uppercase tracking-[0.14em] text-[#4E5852] mb-1.5"
+                  >
+                    {isTa ? 'சேவை அல்லது பயிற்சி *' : 'Service or Course *'}
                   </label>
                   <select
-                    id="contactServiceType"
-                    required
-                    value={serviceType}
-                    onChange={(e) => setServiceType(e.target.value)}
-                    className="w-full min-h-[46px] px-4 py-2.5 porcelain-canvas border border-outline-variant/70 text-sm text-on-surface focus:outline-none focus:border-primary transition-colors"
+                    id="contact-service"
+                    value={interest}
+                    onChange={(e) => setInterest(e.target.value)}
+                    className="w-full h-12 px-3.5 bg-[#FAF8F4] border border-[#D9CEBC] focus:border-[#062619] focus:bg-white rounded-sm text-sm text-[#13221B] outline-none transition-colors"
                   >
-                    <option value="" disabled>
-                      {copy.contact.servicePlaceholder}
-                    </option>
-                    {INQUIRY_OPTIONS.map((opt) => (
+                    {serviceOptions.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
                       </option>
@@ -277,108 +425,31 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                   </select>
                 </div>
 
-                <div className="flex flex-col">
-                  <div className="flex justify-between items-center mb-2">
-                    <label
-                      htmlFor="contactInquiryMessage"
-                      className="text-[11px] uppercase tracking-[0.14em] font-semibold text-on-surface"
-                    >
-                      {copy.contact.messageLabel}
-                    </label>
-                    <span className="text-xs text-on-surface-variant tabular-nums">
-                      {message.length} / 280
-                    </span>
-                  </div>
-                  <textarea
-                    id="contactInquiryMessage"
-                    rows={3}
-                    maxLength={280}
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                    placeholder={copy.contact.messagePlaceholder}
-                    className="w-full px-4 py-3 porcelain-canvas border border-outline-variant/70 text-sm text-on-surface placeholder:text-on-surface-variant/55 focus:outline-none focus:border-primary resize-none transition-colors"
-                  />
-                </div>
-
-                <AnimatePresence>
-                  {formError && (
-                    <motion.p
-                      initial={{ opacity: 0, y: -4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.2, ease: LUXURY_EASE }}
-                      className="text-xs font-semibold text-error"
-                      role="alert"
-                    >
-                      {formError}
-                    </motion.p>
-                  )}
-                </AnimatePresence>
-
-                <div className="flex items-center justify-end gap-4 pt-2">
-                  <button
-                    type="button"
-                    onClick={handleResetForm}
-                    className="min-h-[44px] px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-on-surface-variant hover:text-primary transition-colors cursor-pointer"
+                {errorText && (
+                  <p
+                    role="alert"
+                    className="text-xs font-medium text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 rounded-sm"
                   >
-                    {copy.contact.cancelCta}
-                  </button>
-                  <motion.button
-                    type="submit"
-                    whileHover={{ y: -1.5 }}
-                    whileTap={{ scale: 0.98 }}
-                    transition={{ duration: 0.16, ease: LUXURY_EASE }}
-                    className="editorial-btn-solid min-h-[48px] px-8 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
-                  >
-                    <span>{copy.contact.submitCta}</span>
-                    <Send className="w-3.5 h-3.5" />
-                  </motion.button>
-                </div>
+                    {errorText}
+                  </p>
+                )}
 
-                <AnimatePresence>
-                  {formSuccess && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.28, ease: LUXURY_EASE }}
-                      role="status"
-                      className="p-5 bg-secondary-container text-on-secondary-fixed text-sm flex flex-col gap-3 border border-primary/20"
-                    >
-                      <div className="flex items-start gap-2.5">
-                        <CheckCircle2 className="w-5 h-5 text-secondary shrink-0 mt-0.5" />
-                        <span>
-                          {copy.contact.successPrefix} <strong>{fullName}</strong>! Our studio team
-                          will respond shortly.
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                        <a
-                          href={whatsappFollowUpHref}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="editorial-btn-solid min-h-[42px] px-5 py-2 text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-2"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          <span>
-                            {lang === 'ta' ? 'வாட்ஸ்அப்பில் அனுப்புக' : 'Send directly on WhatsApp'}
-                          </span>
-                        </a>
-                        <button
-                          type="button"
-                          onClick={handleResetForm}
-                          className="text-xs font-semibold uppercase tracking-[0.12em] text-primary underline cursor-pointer"
-                        >
-                          {copy.contact.sendAnother}
-                        </button>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </form>
-            </div>
-          </EditorialReveal>
-        </div>
+                <motion.button
+                  type="submit"
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.98 }}
+                  className="metallic-gold-btn luxury-gold-cta min-h-[48px] w-full px-5 py-3 rounded-sm text-xs font-bold uppercase tracking-[0.15em] inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>
+                    {isTa ? 'வாட்ஸ்அப் செய்தியை உருவாக்கு' : 'Prepare WhatsApp Inquiry'}
+                  </span>
+                  <ArrowRight className="w-4 h-4" />
+                </motion.button>
+              </motion.form>
+            )}
+          </AnimatePresence>
+        </EditorialReveal>
       </section>
     </div>
   );

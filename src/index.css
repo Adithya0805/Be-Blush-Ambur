@@ -2,71 +2,74 @@
 
 @theme {
   /* =========================================================================
-   * BE BLUSH — OFFICIAL MODERN LUXURY BEAUTY EDITORIAL PALETTE
-   * 45% Warm Ivory (#F8F5EC) · 30% Luxury Emerald (#003B35)
-   * 15% Pure White (#FFFFFF) · 8% Champagne Gold (#D6AD45) · 2% Soft Sage (#B7C7B5)
-   * Charcoal Typography (#252A28)
+   * BE BLUSH — OFFICIAL ARCHITECTURAL LUXURY EDITORIAL PALETTE
+   * Warm Ivory / Linen Cream (#FAF7F2) · Soft Sand (#F2EBE1)
+   * Deep Forest Emerald (#0F2B22) · Antique Champagne Gold (#C59A38)
+   * Deep Espresso Charcoal (#1E1A17) · Muted Taupe (#635A52) · Hairline (#E2D7C5)
    * ========================================================================= */
 
-  /* Warm Ivory Canvas & Pure White Surfaces */
-  --color-surface: #f8f5ec;
-  --color-background: #f8f5ec;
-  --color-surface-bright: #fcfaf4;
-  --color-surface-dim: #e9e4d6;
+  /* Warm Ivory / Linen Cream & Soft Sand Surfaces */
+  --color-surface: #faf7f2;
+  --color-background: #faf7f2;
+  --color-surface-bright: #fcfaf6;
+  --color-surface-dim: #ebe3d6;
   --color-surface-container-lowest: #ffffff;
-  --color-surface-container-low: #f3efe3;
-  --color-surface-container: #ece7d8;
-  --color-surface-container-high: #e4decb;
-  --color-surface-container-highest: #dcd5bf;
-  --color-surface-variant: #e4decb;
+  --color-surface-container-low: #f2ebe1;
+  --color-surface-container: #ede4d7;
+  --color-surface-container-high: #e5dac9;
+  --color-surface-container-highest: #dcd0bc;
+  --color-surface-variant: #e5dac9;
 
-  /* Luxury Emerald Green Primary (#003B35) */
-  --color-primary: #003b35;
-  --color-primary-container: #07524a;
-  --color-primary-fixed: #d3e5df;
-  --color-primary-fixed-dim: #b7c7b5;
-  --color-on-primary: #ffffff;
-  --color-on-primary-container: #f8f5ec;
-  --color-on-primary-fixed: #002420;
-  --color-on-primary-fixed-variant: #003b35;
+  /* Deep Forest Emerald Primary (#0F2B22) */
+  --color-primary: #0f2b22;
+  --color-primary-container: #163b2f;
+  --color-primary-fixed: #d5e2dc;
+  --color-primary-fixed-dim: #b4c6be;
+  --color-on-primary: #faf7f2;
+  --color-on-primary-container: #faf7f2;
+  --color-on-primary-fixed: #091d16;
+  --color-on-primary-fixed-variant: #0f2b22;
 
-  /* Soft Sage Secondary (#B7C7B5) + Accessible Deep Emerald-Sage Ink */
-  --color-secondary: #1e5948;
-  --color-secondary-container: #e3ece2;
-  --color-secondary-fixed: #b7c7b5;
-  --color-secondary-fixed-dim: #9db29b;
+  /* Secondary Forest Sage Ink */
+  --color-secondary: #1e473a;
+  --color-secondary-container: #e3ebe6;
+  --color-secondary-fixed: #b8c7bf;
+  --color-secondary-fixed-dim: #9db2a7;
   --color-on-secondary: #ffffff;
-  --color-on-secondary-container: #003b35;
-  --color-on-secondary-fixed: #0c261f;
-  --color-on-secondary-fixed-variant: #164437;
+  --color-on-secondary-container: #0f2b22;
+  --color-on-secondary-fixed: #0c231c;
+  --color-on-secondary-fixed-variant: #163b2f;
 
-  /* Champagne Gold Accent (#D6AD45) */
-  --color-tertiary: #9e781f;
-  --color-tertiary-container: #d6ad45;
-  --color-tertiary-fixed: #f7eccd;
-  --color-tertiary-fixed-dim: #e4c675;
-  --color-on-tertiary: #003b35;
-  --color-on-tertiary-container: #003b35;
+  /* Antique Champagne Gold Accent (#C59A38) & Editorial Kicker Gold (#9E7828) */
+  --color-tertiary: #9e7828;
+  --color-tertiary-container: #c59a38;
+  --color-tertiary-fixed: #f5ebd2;
+  --color-tertiary-fixed-dim: #dfc279;
+  --color-on-tertiary: #0f2b22;
+  --color-on-tertiary-container: #0f2b22;
   --color-on-tertiary-fixed: #2b1f04;
-  --color-on-tertiary-fixed-variant: #735613;
+  --color-on-tertiary-fixed-variant: #7d5f1c;
 
   /* Direct Brand Tokens for Explicit Editorial Use */
-  --color-brand-emerald: #003b35;
-  --color-brand-emerald-deep: #002b26;
-  --color-brand-gold: #d6ad45;
-  --color-brand-gold-hover: #c59b34;
-  --color-brand-ivory: #f8f5ec;
-  --color-brand-sage: #b7c7b5;
-  --color-brand-charcoal: #252a28;
+  --color-brand-emerald: #0f2b22;
+  --color-brand-emerald-deep: #091d16;
+  --color-brand-gold: #c59a38;
+  --color-brand-gold-hover: #a88026;
+  --color-brand-kicker: #9e7828;
+  --color-brand-ivory: #faf7f2;
+  --color-brand-sand: #f2ebe1;
+  --color-brand-hairline: #e2d7c5;
+  --color-brand-charcoal: #1e1a17;
+  --color-brand-taupe: #635a52;
 
-  /* Charcoal & Structural Hairlines */
-  --color-on-surface: #252a28;
-  --color-on-background: #252a28;
-  --color-on-surface-variant: #4f5854;
-  --color-outline: #737e79;
-  --color-outline-variant: #d6d0c2;
-  --color-inverse-surface: #003b35;
-  --color-inverse-on-surface: #f8f5ec;
+  /* Espresso Charcoal, Muted Taupe & Warm Stone Hairlines */
+  --color-on-surface: #1e1a17;
+  --color-on-background: #1e1a17;
+  --color-on-surface-variant: #635a52;
+  --color-outline: #857a6f;
+  --color-outline-variant: #e2d7c5;
+  --color-inverse-surface: #0f2b22;
+  --color-inverse-on-surface: #faf7f2;
   --color-error: #a62626;
   --color-error-container: #fdeaea;
 
@@ -83,7 +86,7 @@
     font-family: var(--font-sans);
     background-color: var(--color-surface);
     color: var(--color-on-surface);
-    -webkit-tap-highlight-color: rgba(214, 173, 69, 0.18);
+    -webkit-tap-highlight-color: rgba(197, 154, 56, 0.2);
   }
 
   html[lang="ta"] body {
@@ -107,7 +110,7 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #d6ad45;
+    outline: 2px solid #c59a38;
     outline-offset: 2px;
   }
 }
@@ -128,21 +131,29 @@
   text-wrap: balance;
 }
 
-/* Luxury Emerald Editorial Hero Surface (Restrained Architectural Depth) */
+/* Deep Forest Emerald Architectural Luxury Surface (#0F2B22) */
 .emerald-luxury-surface {
-  background-color: #003b35;
+  background-color: #0f2b22;
   background-image:
-    radial-gradient(64% 58% at 88% 16%, rgba(214, 173, 69, 0.14) 0%, rgba(214, 173, 69, 0) 66%),
-    radial-gradient(50% 54% at 8% 92%, rgba(183, 199, 181, 0.1) 0%, rgba(183, 199, 181, 0) 64%),
-    linear-gradient(180deg, rgba(0, 43, 38, 0.24) 0%, rgba(0, 59, 53, 0) 45%, rgba(0, 36, 32, 0.28) 100%);
+    radial-gradient(64% 58% at 88% 16%, rgba(197, 154, 56, 0.12) 0%, rgba(197, 154, 56, 0) 66%),
+    linear-gradient(180deg, rgba(9, 29, 22, 0.22) 0%, rgba(15, 43, 34, 0) 48%, rgba(9, 29, 22, 0.28) 100%);
 }
 
-/* Warm Ivory Editorial Surface for Feature & Spotlight Sections */
+/* Warm Ivory & Soft Sand Editorial Surface */
 .bridal-hero-wash {
-  background-color: #f8f5ec;
+  background-color: #faf7f2;
   background-image:
-    radial-gradient(58% 54% at 14% 12%, rgba(183, 199, 181, 0.22) 0%, rgba(183, 199, 181, 0) 66%),
-    radial-gradient(52% 54% at 88% 16%, rgba(214, 173, 69, 0.13) 0%, rgba(214, 173, 69, 0) 68%);
+    radial-gradient(58% 54% at 14% 12%, rgba(242, 235, 225, 0.8) 0%, rgba(242, 235, 225, 0) 66%),
+    radial-gradient(52% 54% at 88% 16%, rgba(197, 154, 56, 0.09) 0%, rgba(197, 154, 56, 0) 68%);
+}
+
+/* Warm Ivory & Alabaster Linen Hero Canvas */
+.linen-editorial-hero {
+  background-color: #faf7f2;
+  background-image:
+    radial-gradient(52% 50% at 86% 18%, rgba(242, 235, 225, 0.85) 0%, rgba(242, 235, 225, 0) 68%),
+    radial-gradient(46% 46% at 10% 88%, rgba(197, 154, 56, 0.08) 0%, rgba(197, 154, 56, 0) 66%),
+    linear-gradient(180deg, #faf7f2 0%, #f7f2ea 100%);
 }
 
 /* Tactile Champagne Gold Button Sheen (Compositor-Only Transform) */
@@ -197,8 +208,8 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  border: 1px solid #003b35;
-  color: #003b35;
+  border: 1px solid #062619;
+  color: #062619;
   background-color: transparent;
   transition: color 260ms cubic-bezier(0.16, 1, 0.3, 1),
     border-color 260ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -209,7 +220,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background-color: #003b35;
+  background-color: #062619;
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -217,7 +228,7 @@
 }
 
 .editorial-btn-outline:hover {
-  color: #f8f5ec;
+  color: #FDFBF7;
 }
 
 .editorial-btn-outline:hover::before {
@@ -228,9 +239,9 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  border: 1px solid rgba(248, 245, 236, 0.78);
+  border: 1px solid rgba(253, 251, 247, 0.78);
   color: #ffffff;
-  background-color: rgba(0, 34, 30, 0.18);
+  background-color: rgba(6, 38, 25, 0.24);
   transition: color 260ms cubic-bezier(0.16, 1, 0.3, 1),
     border-color 260ms cubic-bezier(0.16, 1, 0.3, 1),
     transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -240,7 +251,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background-color: #d6ad45;
+  background-color: #D4AF37;
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -248,8 +259,8 @@
 }
 
 .editorial-btn-outline-light:hover {
-  color: #002b26;
-  border-color: #d6ad45;
+  color: #062619;
+  border-color: #D4AF37;
 }
 
 .editorial-btn-outline-light:hover::before {
@@ -260,9 +271,9 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  border: 1px solid #003b35;
-  color: #f8f5ec;
-  background-color: #003b35;
+  border: 1px solid #062619;
+  color: #FDFBF7;
+  background-color: #062619;
   transition: color 260ms cubic-bezier(0.16, 1, 0.3, 1),
     border-color 260ms cubic-bezier(0.16, 1, 0.3, 1),
     transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -272,7 +283,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background-color: #d6ad45;
+  background-color: #D4AF37;
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -280,8 +291,8 @@
 }
 
 .editorial-btn-solid:hover {
-  color: #002b26;
-  border-color: #d6ad45;
+  color: #062619;
+  border-color: #D4AF37;
 }
 
 .editorial-btn-solid:hover::before {
@@ -327,3 +338,33 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* =========================================================================
+ * HOMEPAGE EMERALD & LUMINOUS GOLD EDITORIAL UTILITIES (SCOPED TO HOMEPAGE)
+ * Deep Forest Emerald (#062619 -> #0B3524) · Metallic Champagne Gold (#E5C158 -> #B88A24)
+ * ========================================================================= */
+.emerald-sparkle-banner {
+  background-color: #062619;
+  background-image:
+    radial-gradient(circle at 12% 24%, rgba(229, 193, 88, 0.22) 0px, rgba(229, 193, 88, 0) 2px),
+    radial-gradient(circle at 84% 18%, rgba(255, 240, 184, 0.28) 0px, rgba(255, 240, 184, 0) 2px),
+    radial-gradient(circle at 26% 78%, rgba(212, 175, 55, 0.24) 0px, rgba(212, 175, 55, 0) 1.5px),
+    radial-gradient(circle at 74% 82%, rgba(229, 193, 88, 0.24) 0px, rgba(229, 193, 88, 0) 2px),
+    radial-gradient(circle at 92% 62%, rgba(255, 240, 184, 0.2) 0px, rgba(255, 240, 184, 0) 1.5px),
+    radial-gradient(circle at 8% 66%, rgba(212, 175, 55, 0.2) 0px, rgba(212, 175, 55, 0) 1.5px),
+    radial-gradient(58% 65% at 88% 12%, rgba(212, 175, 55, 0.16) 0%, rgba(212, 175, 55, 0) 68%),
+    radial-gradient(50% 60% at 10% 92%, rgba(229, 193, 88, 0.12) 0%, rgba(229, 193, 88, 0) 64%),
+    linear-gradient(135deg, #062619 0%, #0b3524 52%, #062619 100%);
+}
+
+.metallic-gold-btn {
+  background-image: linear-gradient(135deg, #e5c158 0%, #d4af37 52%, #b88a24 100%);
+  color: #062619;
+  transition: filter 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.metallic-gold-btn:hover {
+  filter: brightness(1.06);
+}
+

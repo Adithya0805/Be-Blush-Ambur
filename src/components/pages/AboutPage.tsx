@@ -11,6 +11,7 @@ import {
   EditorialSubPageHero,
   GoldHairlineRule,
   LUXURY_EASE,
+  LuxuryHoverCard,
   ParallaxMediaFrame,
   StaggerGroup,
   StaggerItem,
@@ -86,7 +87,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
         ];
 
   return (
-    <div className="w-full porcelain-canvas min-h-screen">
+    <div className="w-full bg-[#FAF8F4] min-h-screen">
       <EditorialSubPageHero
         kicker={copy.about.kicker}
         title={copy.about.title}
@@ -102,7 +103,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
             whileTap={{ scale: 0.98 }}
             transition={{ duration: 0.18, ease: LUXURY_EASE }}
             onClick={() => onOpenBooking('hd-bridal')}
-            className="editorial-btn-outline-light min-h-[48px] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2.5 whitespace-nowrap cursor-pointer"
+            className="metallic-gold-btn luxury-gold-cta rounded-sm min-h-[48px] px-7 py-3 text-xs font-bold uppercase tracking-[0.18em] inline-flex items-center gap-2.5 whitespace-nowrap cursor-pointer"
           >
             <CalendarCheck className="w-4 h-4" />
             <span>{copy.nav.bookAppointment}</span>
@@ -114,17 +115,17 @@ export const AboutPage: React.FC<AboutPageProps> = ({
       <section className="max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10 py-20 sm:py-24 lg:py-28">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
           <EditorialReveal className="lg:col-span-6">
-            <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-3.5">
+            <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-[#9E7828] font-semibold mb-3.5">
               {lang === 'ta' ? 'ஆம்பூரில் எங்கள் நோக்கம்' : 'Our Studio Philosophy'}
             </p>
-            <h2 className="font-editorial text-[clamp(2rem,4vw,3.1rem)] leading-[1.12] font-medium text-on-surface text-balance mb-5">
+            <h2 className="font-editorial text-[clamp(2rem,4vw,3.1rem)] leading-[1.12] font-medium text-[#13221B] text-balance mb-5">
               {copy.about.teamHeading}
             </h2>
             <GoldHairlineRule className="w-20 mb-6" />
-            <p className="text-[15px] sm:text-base text-on-surface-variant leading-[1.8] mb-5">
+            <p className="text-[15px] sm:text-base text-[#4E5852] leading-[1.8] mb-5">
               {copy.about.storyParagraph1}
             </p>
-            <p className="text-[15px] sm:text-base text-on-surface-variant leading-[1.8] mb-9">
+            <p className="text-[15px] sm:text-base text-[#4E5852] leading-[1.8] mb-9">
               {copy.about.storyParagraph2}
             </p>
 
@@ -135,7 +136,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                 whileTap={{ scale: 0.98 }}
                 transition={{ duration: 0.18, ease: LUXURY_EASE }}
                 onClick={() => onOpenBooking()}
-                className="editorial-btn-solid min-h-[48px] px-8 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                className="metallic-gold-btn luxury-gold-cta rounded-sm min-h-[48px] px-8 py-3 text-xs font-bold uppercase tracking-[0.18em] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 <span>{copy.nav.bookAppointment}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -147,7 +148,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                 whileTap={{ scale: 0.98 }}
                 transition={{ duration: 0.18, ease: LUXURY_EASE }}
                 onClick={onOpenContact}
-                className="editorial-btn-outline min-h-[48px] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                className="rounded-sm border border-[#062619] text-[#062619] hover:bg-[#062619] hover:text-[#FDFBF7] min-h-[48px] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer transition-colors"
               >
                 <span>{copy.homeSummary.finalCtaContact}</span>
               </motion.button>
@@ -156,15 +157,15 @@ export const AboutPage: React.FC<AboutPageProps> = ({
 
           <div className="lg:col-span-6">
             <ParallaxMediaFrame offset={14}>
-              <EditorialImageReveal className="relative aspect-[4/5] max-w-[480px] mx-auto lg:ml-auto overflow-hidden bg-surface-container shadow-[0_28px_60px_-30px_rgba(0,40,35,0.28)]">
+              <EditorialImageReveal className="relative aspect-[4/5] max-w-[480px] mx-auto lg:ml-auto overflow-hidden rounded-sm bg-[#F2EBE1] shadow-[0_28px_60px_-30px_rgba(6,38,25,0.3)]">
                 <ResilientImage
                   src={HOME_IMAGES.bridalGold}
                   alt="South Indian bridal artistry crafted at BE BLUSH Ambur"
                   fallbackTitle="BE BLUSH Studio Craft"
                   className="w-full h-full object-cover object-top transition-transform duration-700 ease-out hover:scale-[1.03]"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#00221e]/75 via-transparent to-transparent pointer-events-none" />
-                <p className="absolute bottom-4 left-5 right-5 text-xs text-[#f8f5ec]/90 tracking-wide">
+                <div className="absolute inset-0 bg-gradient-to-t from-[#062619]/75 via-transparent to-transparent pointer-events-none" />
+                <p className="absolute bottom-4 left-5 right-5 text-xs text-[#FDFBF7]/90 tracking-wide">
                   {copy.about.teamReferenceLabel}
                 </p>
               </EditorialImageReveal>
@@ -174,13 +175,13 @@ export const AboutPage: React.FC<AboutPageProps> = ({
       </section>
 
       {/* Three Architectural Studio Pillars */}
-      <section className="w-full bg-white py-20 sm:py-24 border-y border-outline-variant/45">
+      <section className="w-full bg-white py-20 sm:py-24 border-y border-[#E2D7C5]">
         <div className="max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10">
           <EditorialReveal className="text-center max-w-2xl mx-auto mb-14">
-            <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-tertiary font-semibold mb-3">
+            <p className="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-[#9E7828] font-semibold mb-3">
               {lang === 'ta' ? 'BE BLUSH தனித்துவம்' : 'The BE BLUSH Standard'}
             </p>
-            <h2 className="font-editorial text-[clamp(2rem,4vw,3.15rem)] leading-[1.1] font-medium text-on-surface text-balance">
+            <h2 className="font-editorial text-[clamp(2rem,4vw,3.15rem)] leading-[1.1] font-medium text-[#13221B] text-balance">
               {lang === 'ta'
                 ? 'ஒவ்வொரு வருகையிலும் அமைதி, தூய்மை & நேர்த்தி'
                 : 'Craftsmanship rooted in calm hospitality'}
@@ -190,17 +191,17 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           <StaggerGroup className="grid grid-cols-1 md:grid-cols-3 gap-7 lg:gap-10">
             {copy.about.pillars.map((pillar, idx) => (
               <StaggerItem key={pillar.title}>
-                <article className="h-full porcelain-canvas border border-outline-variant/50 p-7 sm:p-9 flex flex-col">
-                  <span className="font-editorial text-3xl italic font-medium text-tertiary mb-3 tabular-nums">
+                <LuxuryHoverCard className="h-full rounded-sm bg-[#FAF8F4] border border-[#E2D7C5] hover:border-[#D4AF37]/75 p-7 sm:p-9 flex flex-col">
+                  <span className="font-editorial text-3xl italic font-medium text-[#B88A24] mb-3 tabular-nums">
                     0{idx + 1}.
                   </span>
-                  <h3 className="font-editorial text-2xl font-semibold text-on-surface mb-3">
+                  <h3 className="font-editorial text-2xl font-semibold text-[#13221B] mb-3">
                     {pillar.title}
                   </h3>
-                  <p className="text-sm sm:text-[15px] text-on-surface-variant leading-relaxed">
+                  <p className="text-sm sm:text-[15px] text-[#4E5852] leading-relaxed">
                     {pillar.detail}
                   </p>
-                </article>
+                </LuxuryHoverCard>
               </StaggerItem>
             ))}
           </StaggerGroup>
