@@ -18,7 +18,6 @@ import {
 import type { PortalLanguage } from '../../onboarding/types';
 import {
   BookingRecord,
-  BRIDAL_HOURS,
   buildOwnerDecisionWhatsAppUrl,
   buildOwnerWaitlistReplyUrl,
   ChairId,
@@ -31,9 +30,13 @@ import {
   getBookingSlotCount,
   getChairLabel,
   isSlotLockExpired,
-  SALON_HOURS,
   WaitlistRequestRecord,
 } from '../../lib/bookingService';
+import {
+  formatChairWindowLabel,
+  getChairHoursFromSettings,
+  useStudioSettings,
+} from '../../lib/studioSettings';
 import { getAdminCopy } from './adminI18n';
 
 interface AdminTodayTabProps {
@@ -100,9 +103,19 @@ export const AdminTodayTab: React.FC<AdminTodayTabProps> = ({
   onRequestDismissWaitlist,
 }) => {
   const t = getAdminCopy(lang);
+  const studioSettings = useStudioSettings();
   const [chairFilter, setChairFilter] = useState<TodayChairFilter>('all');
   const [statusScope, setStatusScope] = useState<TodayStatusScope>('active');
   const [showQuickLocks, setShowQuickLocks] = useState(false);
+
+  const liveSalonHours = useMemo(
+    () => getChairHoursFromSettings(studioSettings, 'salon'),
+    [studioSettings]
+  );
+  const liveBridalHours = useMemo(
+    () => getChairHoursFromSettings(studioSettings, 'bridal'),
+    [studioSettings]
+  );
 
   const nowMs = Date.now();
 
@@ -145,14 +158,16 @@ export const AdminTodayTab: React.FC<AdminTodayTabProps> = ({
   }, [waitlist]);
 
   const metrics = useMemo(() => {
+    const salonSet = new Set(liveSalonHours);
+    const bridalSet = new Set(liveBridalHours);
     const activeSalonCount = Object.values(todayDualLocks.salon).filter(
-      (lock) => !isSlotLockExpired(lock, nowMs)
+      (lock) => salonSet.has(lock.hour) && !isSlotLockExpired(lock, nowMs)
     ).length;
     const activeBridalCount = Object.values(todayDualLocks.bridal).filter(
-      (lock) => !isSlotLockExpired(lock, nowMs)
+      (lock) => bridalSet.has(lock.hour) && !isSlotLockExpired(lock, nowMs)
     ).length;
-    const salonFree = Math.max(0, SALON_HOURS.length - activeSalonCount);
-    const bridalFree = Math.max(0, BRIDAL_HOURS.length - activeBridalCount);
+    const salonFree = Math.max(0, liveSalonHours.length - activeSalonCount);
+    const bridalFree = Math.max(0, liveBridalHours.length - activeBridalCount);
     const todayVisits = todayBookings.filter(
       (b) => b.status === 'confirmed' || b.status === 'completed'
     ).length;
@@ -162,7 +177,7 @@ export const AdminTodayTab: React.FC<AdminTodayTabProps> = ({
       pendingCount: pendingHolds.length,
       todayVisits,
     };
-  }, [todayDualLocks, todayBookings, pendingHolds.length, nowMs]);
+  }, [todayDualLocks, todayBookings, pendingHolds.length, nowMs, liveSalonHours, liveBridalHours]);
 
   const renderStatusLabel = (b: BookingRecord, holdExpired: boolean) => {
     if (b.status === 'held') return holdExpired ? t.expiredTag : t.heldTag;
@@ -184,9 +199,11 @@ export const AdminTodayTab: React.FC<AdminTodayTabProps> = ({
             <span className="font-serif-display text-2xl sm:text-3xl font-bold text-secondary">
               {metrics.salonFree}
             </span>
-            <span className="text-xs text-on-surface-variant">/ {SALON_HOURS.length}</span>
+            <span className="text-xs text-on-surface-variant">/ {liveSalonHours.length}</span>
           </div>
-          <span className="text-[11px] text-on-surface-variant mt-0.5 block">9 AM – 9 PM</span>
+          <span className="text-[11px] text-on-surface-variant mt-0.5 block">
+            {formatChairWindowLabel(studioSettings.salonOpenHour, studioSettings.salonCloseHour)}
+          </span>
         </div>
 
         <div className="bg-surface-container-lowest border border-[#d6ad45]/45 rounded-2xl p-4">
@@ -197,10 +214,10 @@ export const AdminTodayTab: React.FC<AdminTodayTabProps> = ({
             <span className="font-serif-display text-2xl sm:text-3xl font-bold text-[#8c6b1c]">
               {metrics.bridalFree}
             </span>
-            <span className="text-xs text-on-surface-variant">/ {BRIDAL_HOURS.length}</span>
+            <span className="text-xs text-on-surface-variant">/ {liveBridalHours.length}</span>
           </div>
           <span className="text-[11px] text-on-surface-variant mt-0.5 block">
-            4 AM – 9 PM ({t.muhurthamTag})
+            {formatChairWindowLabel(studioSettings.bridalOpenHour, studioSettings.bridalCloseHour)} ({t.muhurthamTag})
           </span>
         </div>
 
@@ -608,7 +625,17 @@ export const AdminTodayTab: React.FC<AdminTodayTabProps> = ({
         {showQuickLocks && (
           <div className="p-4 sm:p-5 border-t border-outline-variant/25 grid grid-cols-1 lg:grid-cols-2 gap-5">
             {(['salon', 'bridal'] as ChairId[]).map((chairId) => {
-              const hours = chairId === 'bridal' ? BRIDAL_HOURS : SALON_HOURS;
+              const hours = chairId === 'bridal' ? liveBridalHours : liveSalonHours;
+              const windowLabel =
+                chairId === 'bridal'
+                  ? formatChairWindowLabel(
+                      studioSettings.bridalOpenHour,
+                      studioSettings.bridalCloseHour
+                    )
+                  : formatChairWindowLabel(
+                      studioSettings.salonOpenHour,
+                      studioSettings.salonCloseHour
+                    );
               return (
                 <div
                   key={chairId}
@@ -632,7 +659,7 @@ export const AdminTodayTab: React.FC<AdminTodayTabProps> = ({
                       <span>{getChairLabel(chairId, lang)}</span>
                     </span>
                     <span className="text-xs text-on-surface-variant tabular-nums">
-                      {chairId === 'bridal' ? '4 AM – 9 PM' : '9 AM – 9 PM'}
+                      {windowLabel}
                     </span>
                   </div>
 

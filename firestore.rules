@@ -92,6 +92,9 @@ service cloud.firestore {
         && lockData.expiresAt <= request.time;
     }
 
+    // Assumed Data Model — Collection: /slotLocks/{slotKey}
+    // Modern keys: YYYY-MM-DD_{chairId}_HH-00 with chairId, expiresAt (required when status == 'held')
+    // Legacy keys (Dec 2-10): YYYY-MM-DD_HH-00 without chairId (update allowed for admin only)
     function isValidSlotLock(data) {
       return data.keys().hasAll(['date', 'hour', 'status', 'bookingId', 'updatedAt'])
         && data.keys().hasOnly(['date', 'chairId', 'hour', 'status', 'bookingId', 'expiresAt', 'updatedAt'])
@@ -198,6 +201,13 @@ service cloud.firestore {
         && (count < 6 || isLockConfirmedOwnedAfter(bookingId, keys[5]));
     }
 
+    // Assumed Data Model — Collection: /bookings/{bookingId}
+    // Required core: referenceCode, slotKey, date, hour, serviceId, serviceName, priceLabel,
+    //                customerName, customerPhone, notes, status, createdAt, updatedAt
+    // Modern create also requires: chairId, passKey, startEpochMs, slotCount, slotKeys,
+    //                              estimatedMinutes, source, paymentTerms, expiresAt
+    // Legacy optional (pre-Dec 16, forbidden on create, immutable on update):
+    //   confirmationChannel, reminder24hStatus, reminder2hStatus, reminder24hDueAt, reminder2hDueAt
     function isValidBooking(data) {
       let resolvedChair = ('chairId' in data) ? data.chairId : 'salon';
       return data.keys().hasAll([
@@ -212,6 +222,8 @@ service cloud.firestore {
           'serviceId', 'serviceName', 'priceLabel',
           'customerName', 'customerPhone', 'notes',
           'status', 'source', 'paymentTerms', 'expiresAt',
+          'confirmationChannel', 'reminder24hStatus', 'reminder2hStatus',
+          'reminder24hDueAt', 'reminder2hDueAt',
           'createdAt', 'updatedAt'
         ])
         && data.referenceCode is string && data.referenceCode.size() >= 6 && data.referenceCode.size() <= 24
@@ -236,16 +248,23 @@ service cloud.firestore {
         && (!('source' in data) || (data.source is string && data.source in ['online', 'walkin', 'waitlist']))
         && (!('paymentTerms' in data) || (data.paymentTerms is string && data.paymentTerms == 'pay_at_studio'))
         && (!('expiresAt' in data) || data.expiresAt is timestamp)
+        && (!('confirmationChannel' in data) || (data.confirmationChannel is string && data.confirmationChannel.size() <= 40))
+        && (!('reminder24hStatus' in data) || (data.reminder24hStatus is string && data.reminder24hStatus.size() <= 40))
+        && (!('reminder2hStatus' in data) || (data.reminder2hStatus is string && data.reminder2hStatus.size() <= 40))
+        && (!('reminder24hDueAt' in data) || (data.reminder24hDueAt is string && data.reminder24hDueAt.size() <= 40))
+        && (!('reminder2hDueAt' in data) || (data.reminder2hDueAt is string && data.reminder2hDueAt.size() <= 40))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
+    // Assumed Data Model — Collection: /bookingPasses/{passKey}
+    // Modern passes require expiresAt (timestamp); legacy passes (Dec 14-16) omit expiresAt
     function isValidBookingPass(data) {
       return data.keys().hasAll([
           'bookingId', 'referenceCode', 'chairId', 'date', 'hour',
           'slotKey', 'slotCount', 'slotKeys', 'estimatedMinutes',
           'startEpochMs', 'serviceName', 'priceLabel', 'customerName',
-          'notes', 'status', 'paymentTerms', 'expiresAt', 'updatedAt'
+          'notes', 'status', 'paymentTerms', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'bookingId', 'referenceCode', 'chairId', 'date', 'hour',
@@ -273,7 +292,7 @@ service cloud.firestore {
         && data.notes is string && data.notes.size() <= 280
         && data.status is string && data.status in ['held', 'confirmed', 'rejected', 'completed', 'cancelled']
         && data.paymentTerms is string && data.paymentTerms == 'pay_at_studio'
-        && data.expiresAt is timestamp
+        && (!('expiresAt' in data) || data.expiresAt is timestamp)
         && data.updatedAt is timestamp;
     }
 
@@ -510,29 +529,46 @@ service cloud.firestore {
 
       allow update: if isValidSlotKey(slotKey)
         && isValidSlotLock(incoming())
-        && ('chairId' in incoming())
         && incoming().updatedAt == request.time
         && incoming().date == existing().date
         && incoming().hour == existing().hour
-        && slotKey == expectedChairSlotKey(incoming().date, incoming().chairId, incoming().hour)
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'bookingId', 'chairId', 'expiresAt', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'bookingId', 'expiresAt', 'updatedAt'])
         && (
           (
-            isAdmin()
+            'chairId' in existing()
+            && 'chairId' in incoming()
+            && incoming().chairId == existing().chairId
+            && slotKey == expectedChairSlotKey(incoming().date, incoming().chairId, incoming().hour)
+            && (
+              (
+                isAdmin()
+                && (
+                  incoming().bookingId == existing().bookingId
+                  || existing().status == 'blocked'
+                  || isHeldSlotExpired(existing())
+                )
+              )
+              || (
+                isHeldSlotExpired(existing())
+                && incoming().bookingId != 'studio_block'
+                && incoming().bookingId != existing().bookingId
+                && slotLockMatchesBookingAfter(slotKey, incoming())
+                && (
+                  (incoming().status == 'held' && isValidExpiresAtHold(incoming().expiresAt))
+                  || isConfirmedGuestRescheduleLock(incoming())
+                )
+              )
+            )
+          )
+          || (
+            !('chairId' in existing())
+            && !('chairId' in incoming())
+            && slotKey == expectedLegacySlotKey(existing().date, existing().hour)
+            && isAdmin()
             && (
               incoming().bookingId == existing().bookingId
               || existing().status == 'blocked'
               || isHeldSlotExpired(existing())
-            )
-          )
-          || (
-            isHeldSlotExpired(existing())
-            && incoming().bookingId != 'studio_block'
-            && incoming().bookingId != existing().bookingId
-            && slotLockMatchesBookingAfter(slotKey, incoming())
-            && (
-              (incoming().status == 'held' && isValidExpiresAtHold(incoming().expiresAt))
-              || isConfirmedGuestRescheduleLock(incoming())
             )
           )
         );
@@ -554,6 +590,11 @@ service cloud.firestore {
 
       allow create: if isValidId(bookingId)
         && isValidBooking(incoming())
+        && !('confirmationChannel' in incoming())
+        && !('reminder24hStatus' in incoming())
+        && !('reminder2hStatus' in incoming())
+        && !('reminder24hDueAt' in incoming())
+        && !('reminder2hDueAt' in incoming())
         && incoming().keys().hasAll([
           'chairId', 'passKey', 'startEpochMs', 'slotCount',
           'slotKeys', 'estimatedMinutes', 'source', 'paymentTerms', 'expiresAt'
@@ -638,6 +679,7 @@ service cloud.firestore {
 
       allow create: if isValidPassKey(passKey)
         && isValidBookingPass(incoming())
+        && ('expiresAt' in incoming() && incoming().expiresAt is timestamp)
         && incoming().updatedAt == request.time
         && (
           isAdmin()
@@ -656,7 +698,10 @@ service cloud.firestore {
         && incoming().referenceCode == existing().referenceCode
         && incoming().chairId == existing().chairId
         && incoming().paymentTerms == existing().paymentTerms
-        && incoming().expiresAt == existing().expiresAt
+        && (
+          ('expiresAt' in existing() && 'expiresAt' in incoming() && incoming().expiresAt == existing().expiresAt)
+          || (!('expiresAt' in existing()) && !('expiresAt' in incoming()))
+        )
         && (
           (
             isAdmin()

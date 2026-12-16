@@ -109,6 +109,7 @@ export const BookingConfirmationPass: React.FC<BookingConfirmationPassProps> = (
     estimatedMinutes: booking.estimatedMinutes,
     notes: booking.notes,
     lang,
+    whatsappNumber: studioSettings.whatsappNumber,
   });
 
   const expiresFormatted = liveExpiresAtMs
@@ -148,6 +149,9 @@ export const BookingConfirmationPass: React.FC<BookingConfirmationPassProps> = (
       slotCount: liveSlotCount,
       priceLabel: booking.priceLabel,
       notes: booking.notes,
+      studioName: studioSettings.studioName,
+      addressLine: studioSettings.addressLine,
+      studioPhone: studioSettings.phonePrimary,
     });
   };
 

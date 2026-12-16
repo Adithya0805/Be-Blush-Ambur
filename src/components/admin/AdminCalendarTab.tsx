@@ -18,7 +18,6 @@ import {
 import type { PortalLanguage } from '../../onboarding/types';
 import {
   BookingRecord,
-  BRIDAL_HOURS,
   buildOwnerDecisionWhatsAppUrl,
   ChairId,
   createEmptyDualChairLocks,
@@ -33,9 +32,9 @@ import {
   getChairLabel,
   isSlotLockExpired,
   PureDualChairLocks,
-  SALON_HOURS,
   subscribeDateSlotLocksByChair,
 } from '../../lib/bookingService';
+import { getChairHoursFromSettings, useStudioSettings } from '../../lib/studioSettings';
 import {
   buildMonthCalendarGrid,
   formatMonthTitle,
@@ -89,6 +88,7 @@ export const AdminCalendarTab: React.FC<AdminCalendarTabProps> = ({
   onOpenWalkInOnDate,
 }) => {
   const t = getAdminCopy(lang);
+  const studioSettings = useStudioSettings();
   const initialParts = parseDateParts(todayStr);
 
   const [viewYear, setViewYear] = useState(initialParts.year);
@@ -638,7 +638,7 @@ export const AdminCalendarTab: React.FC<AdminCalendarTabProps> = ({
           {(['salon', 'bridal'] as ChairId[])
             .filter((ch) => chairFilter === 'all' || chairFilter === ch)
             .map((chairId) => {
-              const hours = chairId === 'bridal' ? BRIDAL_HOURS : SALON_HOURS;
+              const hours = getChairHoursFromSettings(studioSettings, chairId);
               const locks = selectedDayLocks[chairId];
               const blockedCount = Object.values(locks).filter(
                 (l) => l.status === 'blocked'

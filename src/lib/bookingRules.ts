@@ -388,6 +388,9 @@ export interface CalendarIcsInput {
   priceLabel?: string;
   notes?: string;
   nowMs?: number;
+  studioName?: string;
+  addressLine?: string;
+  studioPhone?: string;
 }
 
 /**
@@ -402,11 +405,13 @@ export function buildBookingCalendarIcs(input: CalendarIcsInput): string {
   const endUtcMs = startUtcMs + slotCount * 60 * 60 * 1000;
   const stampUtcMs = input.nowMs ?? Date.now();
 
+  const summaryStudioName = (input.studioName || 'BE BLUSH Studio').trim();
+  const locationStudioName = (input.studioName || 'BE BLUSH Beauty Salon & Academy').trim();
+  const addressLine = (input.addressLine || 'S.K. Road, Krishnapuram, Ambur, Tamil Nadu 635802').trim();
+  const studioPhone = (input.studioPhone || '+91 88254 38080').trim();
   const chairLabel = getChairLabel(input.chairId, 'en');
-  const summary = escapeIcsText(`BE BLUSH Studio — ${input.serviceName}`);
-  const location = escapeIcsText(
-    'BE BLUSH Beauty Salon & Academy, S.K. Road, Krishnapuram, Ambur, Tamil Nadu 635802'
-  );
+  const summary = escapeIcsText(`${summaryStudioName} — ${input.serviceName}`);
+  const location = escapeIcsText(`${locationStudioName}, ${addressLine}`);
   const descLines = [
     `Booking Reference: ${input.referenceCode}`,
     `Guest: ${input.customerName}`,
@@ -415,7 +420,7 @@ export function buildBookingCalendarIcs(input: CalendarIcsInput): string {
     `Slot Window: ${formatSlotRange(input.hour, slotCount)} IST`,
     `Payment: Pay at Studio (Zero Advance Fee)`,
     input.notes ? `Notes: ${input.notes}` : '',
-    `Studio Desk: +91 88254 38080`,
+    `Studio Desk: ${studioPhone}`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -525,9 +530,11 @@ export function buildClientHoldWhatsAppUrl(booking: {
   notes?: string;
   isReschedule?: boolean;
   lang?: 'en' | 'ta';
+  whatsappNumber?: string;
 }): string {
   const text = buildBookingWhatsAppMessage(booking);
-  return `https://wa.me/${SALON_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+  const targetWa = normalizeIndianPhone(booking.whatsappNumber || '') || SALON_WHATSAPP_NUMBER;
+  return `https://wa.me/${targetWa}?text=${encodeURIComponent(text)}`;
 }
 
 export function buildOwnerDecisionWhatsAppUrl(

@@ -304,13 +304,27 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
   const [waitlistOpen, setWaitlistOpen] = useState<boolean>(false);
   const waitlistWindow: WaitlistWindow = 'any';
 
+  const lastPreselectRef = useRef<string | undefined>(undefined);
+  const latestPublishedRef = useRef(publishedServices);
+  latestPublishedRef.current = publishedServices;
+
   useEffect(() => {
-    const resolved = resolveInitialSelection(preselectedServiceId, publishedServices);
+    if (lastPreselectRef.current === preselectedServiceId) return;
+    lastPreselectRef.current = preselectedServiceId;
+    const resolved = resolveInitialSelection(preselectedServiceId, latestPublishedRef.current);
     setBookingModeTab(resolved.mode);
     setActiveChair(resolved.chairId);
     setSelectedStudioIds(resolved.studioIds);
     setSelectedEventId(resolved.eventId);
-  }, [preselectedServiceId, publishedServices]);
+  }, [preselectedServiceId]);
+
+  useEffect(() => {
+    const validIds = new Set(publishedServices.map((s) => s.id));
+    setSelectedStudioIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id) && !hiddenServiceIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [publishedServices, hiddenServiceIds]);
 
   useEffect(() => {
     if (preselectedNotes !== undefined) {
@@ -335,13 +349,19 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     return map;
   }, [publishedServices]);
 
-  // Automatically remove any selected studio service that was hidden in Admin
+  // Prune any bridal option removed/hidden in Admin
   useEffect(() => {
-    setSelectedStudioIds((prev) => {
-      const next = prev.filter((id) => !hiddenServiceIds.has(id));
-      return next.length === prev.length ? prev : next;
-    });
-  }, [hiddenServiceIds]);
+    const validBridalIds = new Set(
+      BRIDAL_OPTIONS.filter((opt) => {
+        const linkedId = BRIDAL_OPTION_LINKS[opt.id];
+        return !hiddenServiceIds.has(opt.id) && (!linkedId || !hiddenServiceIds.has(linkedId));
+      }).map((o) => o.id)
+    );
+    for (const s of publishedServices) {
+      if (s.categoryId === 'makeup' && s.price >= 2500) validBridalIds.add(s.id);
+    }
+    setSelectedEventId((prev) => (prev && !validBridalIds.has(prev) ? null : prev));
+  }, [hiddenServiceIds, publishedServices]);
 
   const bridalOptions = useMemo(() => {
     const mapped = BRIDAL_OPTIONS.filter((opt) => {
@@ -952,7 +972,10 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                       {
                         key: 'events' as const,
                         title: lang === 'ta' ? 'மணப்பெண் & நிகழ்வுகள்' : 'Special Events & Bridal',
-                        sub: lang === 'ta' ? 'முகூர்த்தம் அதிகாலை 4:00 முதல்' : 'Muhurtham from 4:00 AM',
+                        sub:
+                          lang === 'ta'
+                            ? `முகூர்த்தம் ${formatHourLabel(studioSettings.bridalOpenHour)} முதல்`
+                            : `Muhurtham from ${formatHourLabel(studioSettings.bridalOpenHour)}`,
                       },
                     ] as const
                   ).map((mode) => {
@@ -1390,7 +1413,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                             >
                               <div className="min-w-0 flex-1">
                                 <p className="text-sm font-semibold text-[#13221B] leading-snug break-words">
-                                  {item.name}
+                                  {getLocalizedServiceName(item, lang)}
                                 </p>
                                 <p className="text-xs text-[#4E5852] mt-0.5 inline-flex items-center gap-1 tabular-nums">
                                   <Clock className="w-3 h-3 text-[#9E7828] shrink-0" />
@@ -1403,13 +1426,13 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                               </div>
                               <div className="flex items-center gap-2.5 shrink-0">
                                 <span className="font-editorial text-base font-bold text-[#062619] tabular-nums">
-                                  {item.priceDisplay}
+                                  {formatServicePriceLocalized(item.price, Boolean(item.isOnwards), lang)}
                                 </span>
                                 <motion.button
                                   type="button"
                                   whileTap={{ scale: 0.86 }}
                                   onClick={() => handleToggleStudioService(item.id)}
-                                  aria-label={`Remove ${item.name}`}
+                                  aria-label={`Remove ${getLocalizedServiceName(item, lang)}`}
                                   className="w-7 h-7 rounded-sm hover:bg-[#FEF2F2] text-[#635a52] hover:text-[#A62626] flex items-center justify-center transition-colors cursor-pointer"
                                 >
                                   <X className="w-3.5 h-3.5" />

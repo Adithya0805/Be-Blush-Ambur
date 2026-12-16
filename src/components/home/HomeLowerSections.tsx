@@ -744,12 +744,12 @@ export const HomeLowerSections: React.FC<HomeLowerSectionsProps> = ({
               <h2 className="font-editorial text-2xl sm:text-3xl font-medium text-on-surface">
                 Follow:{' '}
                 <a
-                  href="https://www.instagram.com/beblush_ambur/"
+                  href={studioSettings.instagramUrl || 'https://www.instagram.com/beblush_ambur/'}
                   target="_blank"
                   rel="noreferrer"
                   className="italic text-primary hover:text-tertiary underline-offset-4 hover:underline transition-colors"
                 >
-                  {content.instagram.handle}
+                  {studioSettings.instagramHandle || content.instagram.handle}
                 </a>
               </h2>
             </div>

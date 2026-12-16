@@ -16,6 +16,7 @@ import {
 import type { PortalLanguage } from '../../onboarding/types';
 import { HOME_IMAGES } from '../../data/reineHomeData';
 import { ResilientImage } from '../ResilientImage';
+import { toTelHref, useStudioSettings } from '../../lib/studioSettings';
 import {
   EditorialReveal,
   GoldShimmerAura,
@@ -46,6 +47,7 @@ interface AcademyCourseItem {
 
 export const AcademyPage: React.FC<AcademyPageProps> = ({ lang, onBackHome, onOpenBooking }) => {
   const isTa = lang === 'ta';
+  const studioSettings = useStudioSettings();
   const [expandedSyllabusIds, setExpandedSyllabusIds] = useState<string[]>([]);
 
   const toggleSyllabus = (courseId: string) => {
@@ -383,7 +385,7 @@ export const AcademyPage: React.FC<AcademyPageProps> = ({ lang, onBackHome, onOp
                       <motion.a
                         whileHover={{ y: -1 }}
                         whileTap={{ scale: 0.98 }}
-                        href={`https://wa.me/918825438080?text=${encodeURIComponent(
+                        href={`https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(
                           course.whatsappMessage
                         )}`}
                         target="_blank"
@@ -449,16 +451,16 @@ export const AcademyPage: React.FC<AcademyPageProps> = ({ lang, onBackHome, onOp
               <motion.a
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.98 }}
-                href="tel:+918825438080"
+                href={toTelHref(studioSettings.phonePrimary)}
                 className="metallic-gold-btn luxury-gold-cta min-h-[44px] px-5 py-2.5 rounded-sm text-xs font-bold uppercase tracking-[0.14em] inline-flex items-center gap-2"
               >
                 <Phone className="w-4 h-4" />
-                <span>+91 88254 38080</span>
+                <span>{studioSettings.phonePrimary}</span>
               </motion.a>
               <motion.a
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.98 }}
-                href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH%20Academy%2C%20please%20share%20upcoming%20batch%20dates%20and%20course%20brochure."
+                href={`https://wa.me/${studioSettings.whatsappNumber}?text=Hi%20BE%20BLUSH%20Academy%2C%20please%20share%20upcoming%20batch%20dates%20and%20course%20brochure.`}
                 target="_blank"
                 rel="noreferrer"
                 className="min-h-[44px] px-5 py-2.5 rounded-sm border border-[#D4AF37]/60 text-[#E5C158] hover:bg-[#D4AF37]/15 text-xs font-bold uppercase tracking-[0.14em] inline-flex items-center gap-2 transition-colors"

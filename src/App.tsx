@@ -5,7 +5,12 @@ import {
   EnrichedMenuServiceItem,
   formatEstimatedDuration,
 } from './data/serviceMenuData';
-import { CatalogServiceRecord, usePublishedServicesCatalog } from './lib/servicesCatalog';
+import {
+  CatalogServiceRecord,
+  formatServicePriceLocalized,
+  getLocalizedServiceName,
+  usePublishedServicesCatalog,
+} from './lib/servicesCatalog';
 import { Header } from './components/Header';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Footer } from './components/Footer';
@@ -214,6 +219,16 @@ export function App() {
     }
   }, [selectedBagIds]);
 
+  // Automatically remove any bag service hidden/removed in Admin when live public/services syncs
+  useEffect(() => {
+    if (publishedServices.length === 0) return;
+    const validIds = new Set(publishedServices.map((item) => item.id));
+    setSelectedBagIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [publishedServices]);
+
   const handleChangeLang = useCallback((nextLang: PortalLanguage) => {
     setPortalLang(nextLang);
     try {
@@ -328,14 +343,23 @@ export function App() {
   const bagWhatsappMessage = useMemo(() => {
     if (selectedBagItems.length === 0) return '';
     const lines = selectedBagItems.map(
-      (item, index) => `${index + 1}. ${item.name} (${item.priceDisplay})`
+      (item, index) =>
+        `${index + 1}. ${getLocalizedServiceName(item, portalLang)} (${formatServicePriceLocalized(
+          item.price,
+          Boolean(item.isOnwards),
+          portalLang
+        )})`
     );
     return [
-      'Hi BE BLUSH Ambur, I would like to book the following services:',
+      portalLang === 'ta'
+        ? 'வணக்கம் BE BLUSH ஆம்பூர், கீழ்க்காணும் சேவைகளை முன்பதிவு செய்ய விரும்புகிறேன்:'
+        : 'Hi BE BLUSH Ambur, I would like to book the following services:',
       ...lines,
-      `Estimated Total: ${formatInr(bagEstimatedTotal)}${bagHasOnwardsItem ? ' onwards' : ''} (~${formatEstimatedDuration(bagTotalMinutes)})`,
+      `${portalLang === 'ta' ? 'மதிப்பீடு' : 'Estimated Total'}: ${formatInr(bagEstimatedTotal)}${
+        bagHasOnwardsItem ? (portalLang === 'ta' ? ' முதல்' : ' onwards') : ''
+      } (~${formatEstimatedDuration(bagTotalMinutes)})`,
     ].join('\n');
-  }, [selectedBagItems, bagEstimatedTotal, bagHasOnwardsItem, bagTotalMinutes]);
+  }, [selectedBagItems, bagEstimatedTotal, bagHasOnwardsItem, bagTotalMinutes, portalLang]);
 
   const handleOpenLiveBooking = (preselectedService?: string, serviceDisplayName?: string) => {
     const targetVal = preselectedService ?? '';
@@ -584,6 +608,7 @@ export function App() {
           {/* Global Shared Multi-Service Bag — Available Across Menu, Home, and Booking Pages */}
           {isPublicCustomerRoute && (
             <BookingBagSheet
+              lang={portalLang}
               selectedItems={selectedBagItems}
               quickAddOns={bagQuickAddOns}
               estimatedTotal={bagEstimatedTotal}

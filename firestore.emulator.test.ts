@@ -25,6 +25,7 @@ import {
   getDoc,
   getDocs,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -493,6 +494,137 @@ test('public/services and public/site are readable by anyone, writable only by v
       ...buildValidPublicSitePayload(),
       salonOpenHour: 20,
       salonCloseHour: 19,
+    })
+  );
+});
+
+test('Verified owner can confirm legacy pre-Dec-16 bookings, slotLocks, and bookingPasses without weakening create', async () => {
+  const legacySlotKey = '2026-12-02_10-00';
+  const legacyBookingId = 'bk_20261202_10_legacy01';
+  const dec14SlotKey = '2026-12-15_salon_11-00';
+  const dec14BookingId = 'bk_20261215_11_dec14pass';
+  const dec14PassKey = 'BB-261215-PASS_919876543210';
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'slotLocks', legacySlotKey), {
+      date: '2026-12-02',
+      hour: 10,
+      status: 'held',
+      bookingId: legacyBookingId,
+      updatedAt: serverTimestamp(),
+    });
+    await setDoc(doc(db, 'bookings', legacyBookingId), {
+      referenceCode: 'BB-261202-SUPR',
+      slotKey: legacySlotKey,
+      date: '2026-12-02',
+      hour: 10,
+      serviceId: 'cleanup',
+      serviceName: 'Fruit Clean Up',
+      priceLabel: '₹499',
+      customerName: 'Supritha',
+      customerPhone: '919876543210',
+      notes: '',
+      status: 'held',
+      confirmationChannel: 'none',
+      reminder24hStatus: 'pending',
+      reminder2hStatus: 'pending',
+      reminder24hDueAt: '2026-12-01T10:00:00',
+      reminder2hDueAt: '2026-12-02T08:00:00',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    await setDoc(doc(db, 'slotLocks', dec14SlotKey), {
+      date: '2026-12-15',
+      chairId: 'salon',
+      hour: 11,
+      status: 'held',
+      bookingId: dec14BookingId,
+      updatedAt: serverTimestamp(),
+    });
+    await setDoc(doc(db, 'bookings', dec14BookingId), {
+      referenceCode: 'BB-261215-PASS',
+      passKey: dec14PassKey,
+      chairId: 'salon',
+      slotKey: dec14SlotKey,
+      slotCount: 1,
+      slotKeys: [dec14SlotKey],
+      estimatedMinutes: 60,
+      date: '2026-12-15',
+      hour: 11,
+      serviceId: 'cleanup',
+      serviceName: 'Fruit Clean Up',
+      priceLabel: '₹499',
+      customerName: 'Asha',
+      customerPhone: '919876543210',
+      notes: '',
+      status: 'held',
+      source: 'online',
+      paymentTerms: 'pay_at_studio',
+      confirmationChannel: 'none',
+      reminder24hStatus: 'pending',
+      reminder2hStatus: 'pending',
+      reminder24hDueAt: '2026-12-14T11:00:00',
+      reminder2hDueAt: '2026-12-15T09:00:00',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await setDoc(doc(db, 'bookingPasses', dec14PassKey), {
+      bookingId: dec14BookingId,
+      referenceCode: 'BB-261215-PASS',
+      chairId: 'salon',
+      date: '2026-12-15',
+      hour: 11,
+      slotKey: dec14SlotKey,
+      slotCount: 1,
+      slotKeys: [dec14SlotKey],
+      estimatedMinutes: 60,
+      startEpochMs: 1797312600000,
+      serviceName: 'Fruit Clean Up',
+      priceLabel: '₹499',
+      customerName: 'Asha',
+      notes: '',
+      status: 'held',
+      paymentTerms: 'pay_at_studio',
+      updatedAt: serverTimestamp(),
+    });
+  });
+
+  const ownerDb = testEnv
+    .authenticatedContext('owner_uid', {
+      email: OWNER_EMAIL,
+      email_verified: true,
+    })
+    .firestore();
+
+  await assertSucceeds(
+    runTransaction(ownerDb, async (tx) => {
+      tx.update(doc(ownerDb, 'slotLocks', legacySlotKey), {
+        status: 'confirmed',
+        updatedAt: serverTimestamp(),
+      });
+      tx.update(doc(ownerDb, 'bookings', legacyBookingId), {
+        status: 'confirmed',
+        updatedAt: serverTimestamp(),
+      });
+    })
+  );
+
+  await assertSucceeds(
+    runTransaction(ownerDb, async (tx) => {
+      tx.update(doc(ownerDb, 'slotLocks', dec14SlotKey), {
+        status: 'confirmed',
+        updatedAt: serverTimestamp(),
+      });
+      tx.update(doc(ownerDb, 'bookings', dec14BookingId), {
+        status: 'confirmed',
+        updatedAt: serverTimestamp(),
+      });
+      tx.update(doc(ownerDb, 'bookingPasses', dec14PassKey), {
+        status: 'confirmed',
+        updatedAt: serverTimestamp(),
+      });
     })
   );
 });

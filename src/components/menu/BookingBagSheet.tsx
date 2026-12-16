@@ -16,11 +16,18 @@ import {
   EnrichedMenuServiceItem,
   formatEstimatedDuration,
 } from '../../data/serviceMenuData';
+import {
+  formatServicePriceLocalized,
+  getLocalizedCategoryLabel,
+  getLocalizedServiceName,
+} from '../../lib/servicesCatalog';
 import { calculateRequiredSlots } from '../../lib/bookingService';
 import { useStudioSettings } from '../../lib/studioSettings';
+import type { PortalLanguage } from '../../onboarding/types';
 import { GoldShimmerAura, LUXURY_EASE } from '../EditorialMotion';
 
 interface BookingBagSheetProps {
+  lang?: PortalLanguage;
   selectedItems: EnrichedMenuServiceItem[];
   quickAddOns: EnrichedMenuServiceItem[];
   estimatedTotal: number;
@@ -40,6 +47,7 @@ function formatInr(amount: number): string {
 }
 
 export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
+  lang = 'en',
   selectedItems,
   quickAddOns,
   estimatedTotal,
@@ -344,13 +352,13 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
                         >
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-semibold text-[#13221B] leading-snug">
-                              {item.name}
+                              {getLocalizedServiceName(item, lang)}
                             </p>
                             <p className="text-xs text-[#4E5852] mt-0.5 tabular-nums">
                               {[
                                 item.qualifier,
-                                item.categoryLabel,
-                                `Est. ${item.estimatedMinutes} min`,
+                                getLocalizedCategoryLabel(item.categoryId, item.categoryLabel, lang),
+                                lang === 'ta' ? `சுமார் ${item.estimatedMinutes} நிமி.` : `Est. ${item.estimatedMinutes} min`,
                               ]
                                 .filter(Boolean)
                                 .join(' · ')}
@@ -359,13 +367,13 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
 
                           <div className="flex items-center gap-3 shrink-0">
                             <span className="font-editorial text-lg font-bold text-[#062619] tabular-nums">
-                              {item.priceDisplay}
+                              {formatServicePriceLocalized(item.price, Boolean(item.isOnwards), lang)}
                             </span>
                             <motion.button
                               type="button"
                               whileTap={{ scale: 0.85 }}
                               onClick={() => onToggleItem(item.id)}
-                              aria-label={`Remove ${item.name}`}
+                              aria-label={`Remove ${getLocalizedServiceName(item, lang)}`}
                               className="w-9 h-9 rounded-sm hover:bg-[#FEF2F2] text-[#4E5852] hover:text-[#A62626] flex items-center justify-center transition-colors cursor-pointer"
                             >
                               <X className="w-4 h-4" />
@@ -398,10 +406,10 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
                         >
                           <div className="min-w-0">
                             <p className="text-xs font-semibold text-[#13221B] truncate">
-                              {addon.name}
+                              {getLocalizedServiceName(addon, lang)}
                             </p>
                             <p className="text-[11px] text-[#4E5852] tabular-nums mt-0.5">
-                              {addon.priceDisplay} · ~{addon.estimatedMinutes}m
+                              {formatServicePriceLocalized(addon.price, Boolean(addon.isOnwards), lang)} · ~{addon.estimatedMinutes}m
                             </p>
                           </div>
                           <span className="w-7 h-7 rounded-sm bg-[#FAF8F4] border border-[#E2D7C5] text-[#062619] flex items-center justify-center shrink-0">

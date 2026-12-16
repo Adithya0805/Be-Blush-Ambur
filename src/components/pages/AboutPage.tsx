@@ -6,6 +6,12 @@ import { SITE_COPY } from '../../data/siteI18n';
 import { HOME_IMAGES } from '../../data/reineHomeData';
 import { ResilientImage } from '../ResilientImage';
 import {
+  formatChairWindowLabel,
+  toTelHref,
+  useStudioSettings,
+} from '../../lib/studioSettings';
+import { formatHourLabel } from '../../lib/bookingService';
+import {
   EditorialImageReveal,
   EditorialReveal,
   EditorialSubPageHero,
@@ -31,6 +37,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
   onOpenContact,
 }) => {
   const copy = SITE_COPY[lang];
+  const studioSettings = useStudioSettings();
 
   const trustAccordion =
     lang === 'ta'
@@ -71,19 +78,28 @@ export const AboutPage: React.FC<AboutPageProps> = ({
 
   const [openTrustId, setOpenTrustId] = useState<string>(trustAccordion[0].id);
 
+  const salonHoursStr = formatChairWindowLabel(
+    studioSettings.salonOpenHour,
+    studioSettings.salonCloseHour
+  );
+  const bridalHoursStr =
+    lang === 'ta'
+      ? `${formatHourLabel(studioSettings.bridalOpenHour)} முதல் (முன்பதிவு)`
+      : `From ${formatHourLabel(studioSettings.bridalOpenHour)} (By Booking)`;
+
   const scheduleRows =
     lang === 'ta'
       ? [
-          { day: 'திங்கள் – வெள்ளி', hours: '9:00 AM – 9:00 PM' },
-          { day: 'சனிக்கிழமை', hours: '9:00 AM – 9:00 PM' },
-          { day: 'ஞாயிற்றுக்கிழமை', hours: '9:00 AM – 9:00 PM' },
-          { day: 'முகூர்த்த மணப்பெண்', hours: 'காலை 4:00 AM முதல் (முன்பதிவு)' },
+          { day: 'திங்கள் – வெள்ளி', hours: salonHoursStr },
+          { day: 'சனிக்கிழமை', hours: salonHoursStr },
+          { day: 'ஞாயிற்றுக்கிழமை', hours: salonHoursStr },
+          { day: 'முகூர்த்த மணப்பெண்', hours: bridalHoursStr },
         ]
       : [
-          { day: 'Mon – Fri', hours: '9:00 AM – 9:00 PM' },
-          { day: 'Saturday', hours: '9:00 AM – 9:00 PM' },
-          { day: 'Sunday', hours: '9:00 AM – 9:00 PM' },
-          { day: 'Bridal Muhurtham', hours: 'From 4:00 AM (By Booking)' },
+          { day: 'Mon – Fri', hours: salonHoursStr },
+          { day: 'Saturday', hours: salonHoursStr },
+          { day: 'Sunday', hours: salonHoursStr },
+          { day: 'Bridal Muhurtham', hours: bridalHoursStr },
         ];
 
   return (
@@ -284,7 +300,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
               {lang === 'ta' ? 'எங்களை சந்திக்கவும்' : 'Visit Our Studio'}
             </p>
             <h2 className="font-editorial text-3xl sm:text-4xl font-medium text-on-surface mb-3">
-              S.K. Road, Krishnapuram, Ambur
+              {studioSettings.addressLine}
             </h2>
             <p className="text-sm sm:text-[15px] text-on-surface-variant leading-relaxed mb-6">
               {lang === 'ta'
@@ -293,14 +309,14 @@ export const AboutPage: React.FC<AboutPageProps> = ({
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <a
-                href="tel:+918825438080"
+                href={toTelHref(studioSettings.phonePrimary)}
                 className="editorial-btn-solid min-h-[46px] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-2 tabular-nums whitespace-nowrap"
               >
                 <PhoneCall className="w-3.5 h-3.5 text-[#e6c770]" />
-                <span>+91 88254 38080</span>
+                <span>{studioSettings.phonePrimary}</span>
               </a>
               <a
-                href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH,%20I%20would%20like%20to%20visit%20your%20Ambur%20studio."
+                href={`https://wa.me/${studioSettings.whatsappNumber}?text=Hi%20BE%20BLUSH,%20I%20would%20like%20to%20visit%20your%20Ambur%20studio.`}
                 target="_blank"
                 rel="noreferrer"
                 className="editorial-btn-outline min-h-[46px] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-2 whitespace-nowrap"

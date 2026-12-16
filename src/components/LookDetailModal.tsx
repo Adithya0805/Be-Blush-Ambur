@@ -15,6 +15,7 @@ import { GalleryLook } from '../data/blushData';
 import { ResilientImage } from './ResilientImage';
 import { EyeArtistryVisual } from './EyeArtistryVisual';
 import { LUXURY_EASE } from './EditorialMotion';
+import { useStudioSettings } from '../lib/studioSettings';
 
 interface LookDetailModalProps {
   look: GalleryLook | null;
@@ -31,6 +32,7 @@ export const LookDetailModal: React.FC<LookDetailModalProps> = ({
   onClose,
   onBookLook,
 }) => {
+  const studioSettings = useStudioSettings();
   useEffect(() => {
     if (!look) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -163,7 +165,7 @@ export const LookDetailModal: React.FC<LookDetailModalProps> = ({
 
                   <div className="flex items-center gap-2.5">
                     <a
-                      href={`https://wa.me/918825438080?text=${encodeURIComponent(
+                      href={`https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(
                         look.whatsappText
                       )}`}
                       target="_blank"

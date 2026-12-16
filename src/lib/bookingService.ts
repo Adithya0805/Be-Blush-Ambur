@@ -424,6 +424,7 @@ export function buildPreBookingWhatsAppUrl(params: {
   slotCount: number;
   estimatedMinutes: number;
   customerName?: string;
+  whatsappNumber?: string;
 }): string {
   const chairText = getChairLabel(params.chairId === 'bridal' ? 'bridal' : 'salon');
   const windowText =
@@ -441,7 +442,8 @@ export function buildPreBookingWhatsAppUrl(params: {
     )})\n` +
     `Preferred Slot: ${windowText}\n\n` +
     `Please let me know if we can confirm this slot.`;
-  return `https://wa.me/${SALON_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+  const targetWa = normalizeIndianPhone(params.whatsappNumber || '') || SALON_WHATSAPP_NUMBER;
+  return `https://wa.me/${targetWa}?text=${encodeURIComponent(text)}`;
 }
 
 export function formatWaitlistWindowLabel(window: WaitlistWindow, lang: 'en' | 'ta' = 'en'): string {
@@ -455,16 +457,19 @@ export function formatWaitlistWindowLabel(window: WaitlistWindow, lang: 'en' | '
   return labels[window]?.[lang] || labels.any[lang];
 }
 
-export function buildWaitlistStudioWhatsAppUrl(req: {
-  customerName: string;
-  customerPhone: string;
-  chairId: ChairId;
-  date: string;
-  preferredWindow: WaitlistWindow;
-  serviceName: string;
-  priceLabel: string;
-  notes?: string;
-}): string {
+export function buildWaitlistStudioWhatsAppUrl(
+  req: {
+    customerName: string;
+    customerPhone: string;
+    chairId: ChairId;
+    date: string;
+    preferredWindow: WaitlistWindow;
+    serviceName: string;
+    priceLabel: string;
+    notes?: string;
+  },
+  whatsappNumber?: string
+): string {
   const text =
     `Hello BE BLUSH Ambur, I joined the Priority Waitlist!\n\n` +
     `Guest: ${req.customerName}\n` +
@@ -476,7 +481,8 @@ export function buildWaitlistStudioWhatsAppUrl(req: {
     )}` +
     `${req.notes ? `\nNotes: ${req.notes}` : ''}\n\n` +
     `Please notify me if a slot opens up.`;
-  return `https://wa.me/${SALON_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+  const targetWa = normalizeIndianPhone(whatsappNumber || '') || SALON_WHATSAPP_NUMBER;
+  return `https://wa.me/${targetWa}?text=${encodeURIComponent(text)}`;
 }
 
 export function buildOwnerWaitlistReplyUrl(req: WaitlistRequestRecord): string {
@@ -1458,7 +1464,7 @@ export async function cancelGuestBooking(pass: BookingPassRecord): Promise<Booki
     const msg = error instanceof Error ? error.message : String(error);
     if (msg.toLowerCase().includes('permission')) {
       throw new Error(
-        'Unable to cancel online (you may be within 2 hours of your appointment). Please contact +91 88254 38080.'
+        'Unable to cancel online (you may be within 2 hours of your appointment). Please call or WhatsApp our studio desk.'
       );
     }
     throw error;
@@ -1557,7 +1563,11 @@ export async function confirmBookingSlot(booking: BookingRecord): Promise<void> 
 
   try {
     await runTransaction(db, async (tx) => {
-      const bookingSnap = await tx.get(bookingRef);
+      const [bookingSnap, lockSnaps, passSnap] = await Promise.all([
+        tx.get(bookingRef),
+        Promise.all(slotRefs.map((ref) => tx.get(ref))),
+        passRef ? tx.get(passRef) : Promise.resolve(null),
+      ]);
       if (!bookingSnap.exists()) {
         throw new Error('Booking record no longer exists.');
       }
@@ -1566,7 +1576,6 @@ export async function confirmBookingSlot(booking: BookingRecord): Promise<void> 
         throw new Error(`Booking cannot be confirmed because its status is "${currentStatus}".`);
       }
 
-      const lockSnaps = await Promise.all(slotRefs.map((ref) => tx.get(ref)));
       for (const lockSnap of lockSnaps) {
         if (!lockSnap.exists()) {
           throw new Error(
@@ -1596,7 +1605,7 @@ export async function confirmBookingSlot(booking: BookingRecord): Promise<void> 
         updatedAt: serverTimestamp(),
       });
 
-      if (passRef) {
+      if (passRef && passSnap?.exists()) {
         tx.update(passRef, {
           status: 'confirmed',
           updatedAt: serverTimestamp(),
@@ -1614,8 +1623,9 @@ export async function confirmBookingSlot(booking: BookingRecord): Promise<void> 
     }
     const msg = error instanceof Error ? error.message : String(error);
     if (msg.toLowerCase().includes('permission')) {
+      console.error('confirmBookingSlot permission denied:', error);
       throw new Error(
-        'Cannot confirm: this slot lock is no longer owned by this request (likely taken by a newer booking).'
+        'Cannot confirm: permission denied updating this booking or slot lock. Please verify owner sign-in or deploy the latest Firestore security rules.'
       );
     }
     handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
@@ -1635,14 +1645,17 @@ async function releaseBookingWithStatus(
 
   try {
     await runTransaction(db, async (tx) => {
-      const lockSnaps = await Promise.all(slotRefs.map((ref) => tx.get(ref)));
+      const [lockSnaps, passSnap] = await Promise.all([
+        Promise.all(slotRefs.map((ref) => tx.get(ref))),
+        passRef ? tx.get(passRef) : Promise.resolve(null),
+      ]);
 
       tx.update(bookingRef, {
         status: nextStatus,
         updatedAt: serverTimestamp(),
       });
 
-      if (passRef) {
+      if (passRef && passSnap?.exists()) {
         tx.update(passRef, {
           status: nextStatus,
           updatedAt: serverTimestamp(),
@@ -1679,11 +1692,12 @@ export async function completeBooking(booking: BookingRecord): Promise<void> {
 
   try {
     await runTransaction(db, async (tx) => {
+      const passSnap = passRef ? await tx.get(passRef) : null;
       tx.update(bookingRef, {
         status: 'completed',
         updatedAt: serverTimestamp(),
       });
-      if (passRef) {
+      if (passRef && passSnap?.exists()) {
         tx.update(passRef, {
           status: 'completed',
           updatedAt: serverTimestamp(),

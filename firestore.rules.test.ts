@@ -235,8 +235,12 @@ test('firestore.rules enforces Spark-only structure, global default-deny, and ze
   assert.match(rulesText, /match \/admins\/\{uid\}[\s\S]*?allow list, create, update, delete: if false;/);
   assert.match(rulesText, /hasAtomicConfirmedLocks\(bookingId/);
 
-  // Must NOT contain server-era reminder or rate-limit artifacts
-  assert.doesNotMatch(rulesText, /reminder24hStatus|reminder2hStatus|reminder24hDueAt|reminder2hDueAt|confirmationChannel|rateLimits/);
+  // Must NOT contain rate-limit artifacts, and /bookings allow create must explicitly forbid legacy reminder keys
+  assert.doesNotMatch(rulesText, /rateLimits/);
+  assert.match(
+    rulesText,
+    /match \/bookings\/\{bookingId\}[\s\S]*allow create:[\s\S]*!\('confirmationChannel' in incoming\(\)\)[\s\S]*!\('reminder24hStatus' in incoming\(\)\)[\s\S]*!\('reminder2hStatus' in incoming\(\)\)[\s\S]*!\('reminder24hDueAt' in incoming\(\)\)[\s\S]*!\('reminder2hDueAt' in incoming\(\)\)/
+  );
 });
 
 test('firestore.rules rejects all 13 Dirty Dozen attack payloads at policy boundary', () => {
@@ -454,5 +458,24 @@ test('firestore.rules allows anyone to read public/services and public/site, and
   assert.match(
     rulesText,
     /match \/public\/\{docId\}[\s\S]*allow delete:\s*if docId in \['services', 'site'\] && isAdmin\(\);/
+  );
+});
+
+test('firestore.rules supports legacy pre-Dec-16 updates without relaxing modern create rules', () => {
+  assert.match(
+    rulesText,
+    /match \/slotLocks\/\{slotKey\}[\s\S]*allow create:[\s\S]*\('chairId' in incoming\(\)\)[\s\S]*slotKey == expectedChairSlotKey/
+  );
+  assert.match(
+    rulesText,
+    /match \/slotLocks\/\{slotKey\}[\s\S]*allow update:[\s\S]*!\('chairId' in existing\(\)\)[\s\S]*!\('chairId' in incoming\(\)\)[\s\S]*expectedLegacySlotKey/
+  );
+  assert.match(
+    rulesText,
+    /match \/bookingPasses\/\{passKey\}[\s\S]*allow create:[\s\S]*\('expiresAt' in incoming\(\) && incoming\(\)\.expiresAt is timestamp\)/
+  );
+  assert.match(
+    rulesText,
+    /match \/bookingPasses\/\{passKey\}[\s\S]*allow update:[\s\S]*!\('expiresAt' in existing\(\)\) && !\('expiresAt' in incoming\(\)\)/
   );
 });

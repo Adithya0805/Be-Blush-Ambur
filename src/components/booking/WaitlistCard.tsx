@@ -21,6 +21,7 @@ import {
 } from '../../lib/bookingService';
 import { LUXURY_EASE } from '../EditorialMotion';
 import type { PortalLanguage } from '../../onboarding/types';
+import { useStudioSettings } from '../../lib/studioSettings';
 import { QuotaFallbackNotice } from './QuotaFallbackNotice';
 
 interface WaitlistCardProps {
@@ -52,6 +53,7 @@ export const WaitlistCard: React.FC<WaitlistCardProps> = ({
   initialPhone = '',
   onClose,
 }) => {
+  const studioSettings = useStudioSettings();
   const [preferredWindow, setPreferredWindow] = useState<WaitlistWindow>(initialWindow);
   const [name, setName] = useState(initialName);
   const [phone, setPhone] = useState(initialPhone);
@@ -146,7 +148,7 @@ export const WaitlistCard: React.FC<WaitlistCardProps> = ({
 
           <div className="flex flex-col sm:flex-row gap-2.5">
             <a
-              href={buildWaitlistStudioWhatsAppUrl(created)}
+              href={buildWaitlistStudioWhatsAppUrl(created, studioSettings.whatsappNumber)}
               target="_blank"
               rel="noreferrer"
               className="flex-1 min-h-[46px] px-5 py-2.5 bg-[#d6ad45] hover:bg-[#c59b34] text-[#002823] text-xs uppercase tracking-[0.14em] font-semibold inline-flex items-center justify-center gap-2"

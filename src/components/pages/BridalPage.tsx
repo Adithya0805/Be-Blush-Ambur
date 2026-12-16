@@ -15,6 +15,14 @@ import { HOME_IMAGES } from '../../data/reineHomeData';
 import sareeDrapeImg from '../../assets/images/saree_temple_jewellery_styling_1797324811710.webp';
 import { ResilientImage } from '../ResilientImage';
 import { GoldShimmerAura, LUXURY_EASE, LUXURY_SPRING } from '../EditorialMotion';
+import {
+  formatServicePriceLocalized,
+  getLocalizedServiceName,
+  useHiddenServiceIds,
+  usePublishedServicesCatalog,
+} from '../../lib/servicesCatalog';
+import { useStudioSettings } from '../../lib/studioSettings';
+import { formatHourLabel } from '../../lib/bookingService';
 
 interface BridalPageProps {
   lang: PortalLanguage;
@@ -102,18 +110,72 @@ export const BridalPage: React.FC<BridalPageProps> = ({
   onOpenServices,
 }) => {
   const isTa = lang === 'ta';
+  const studioSettings = useStudioSettings();
+  const publishedServices = usePublishedServicesCatalog();
+  const hiddenServiceIds = useHiddenServiceIds();
   const [activeTabId, setActiveTabId] = useState<BridalTabId>('hd-bridal');
   const [showAllTiers, setShowAllTiers] = useState(false);
 
-  const featuredPackages: FeaturedBridalPackage[] = useMemo(
-    () => [
+  const serviceById = useMemo(
+    () => new Map(publishedServices.map((item) => [item.id, item])),
+    [publishedServices]
+  );
+
+  const visibleBridalTiers = useMemo(() => {
+    return ALL_SIX_BRIDAL_TIERS.filter((tier) => !hiddenServiceIds.has(tier.id)).map((tier) => {
+      const liveSvc = serviceById.get(tier.id);
+      if (!liveSvc) return tier;
+      return {
+        ...tier,
+        name: getLocalizedServiceName(liveSvc, lang),
+        priceDisplay: formatServicePriceLocalized(liveSvc.price, Boolean(liveSvc.isOnwards), lang),
+      };
+    });
+  }, [hiddenServiceIds, lang, serviceById]);
+
+  const bridalTierRange = useMemo(() => {
+    const prices = ALL_SIX_BRIDAL_TIERS.filter((tier) => !hiddenServiceIds.has(tier.id))
+      .map((tier) => serviceById.get(tier.id)?.price)
+      .filter((p): p is number => typeof p === 'number' && Number.isFinite(p));
+    if (prices.length === 0) return '₹5,000 – ₹30,000';
+    const min = Math.min(...prices).toLocaleString('en-IN');
+    const max = Math.max(...prices).toLocaleString('en-IN');
+    return min === max ? `₹${min}` : `₹${min} – ₹${max}`;
+  }, [hiddenServiceIds, serviceById]);
+
+  const featuredPackages: FeaturedBridalPackage[] = useMemo(() => {
+    const hdSvc = serviceById.get('mk-hd');
+    const airSvc = serviceById.get('mk-airbrush');
+    const preBridalSvc = serviceById.get('sk-bridal-facial');
+    const sareeSvc = serviceById.get('sr-prepleating');
+
+    const hdPrice = hdSvc
+      ? formatServicePriceLocalized(hdSvc.price, Boolean(hdSvc.isOnwards), lang)
+      : '₹10,000';
+    const airPrice = airSvc
+      ? formatServicePriceLocalized(airSvc.price, Boolean(airSvc.isOnwards), lang)
+      : '₹30,000';
+    const preBridalPrice = preBridalSvc
+      ? formatServicePriceLocalized(preBridalSvc.price, true, lang)
+      : isTa
+        ? '₹1,750 முதல்'
+        : 'From ₹1,750';
+    const sareePrice = sareeSvc
+      ? formatServicePriceLocalized(sareeSvc.price, Boolean(sareeSvc.isOnwards), lang)
+      : '₹500 – ₹600';
+
+    return [
       {
         id: 'hd-bridal',
         tabLabel: isTa ? 'HD மணப்பெண்' : 'HD Bridal',
-        tabPrice: '₹10,000',
+        tabPrice: hdPrice,
         kicker: isTa ? 'ஆம்பூரின் மிகவும் விரும்பப்படும் தொகுப்பு' : 'MOST REQUESTED IN AMBUR',
-        title: isTa ? 'HD முகூர்த்த மணப்பெண் அலங்காரம்' : 'HD Muhurtham Bridal Makeup',
-        priceDisplay: '₹10,000',
+        title: hdSvc
+          ? getLocalizedServiceName(hdSvc, lang)
+          : isTa
+            ? 'HD முகூர்த்த மணப்பெண் அலங்காரம்'
+            : 'HD Muhurtham Bridal Makeup',
+        priceDisplay: hdPrice,
         duration: isTa ? '3 – 3.5 மணி நேரம்' : '3 – 3.5 Hours',
         image: HOME_IMAGES.heroBackdrop,
         imageAlt:
@@ -135,17 +197,20 @@ export const BridalPage: React.FC<BridalPageProps> = ({
               'Traditional floral jadai or reception hair styling',
             ],
         bookingId: 'mk-hd',
-        bookingName: 'HD Bridal Makeup',
-        whatsappText:
-          'Hi BE BLUSH Ambur, I would like to enquire about HD Bridal Makeup (₹10,000) and check Muhurtham date availability.',
+        bookingName: hdSvc?.name || 'HD Bridal Makeup',
+        whatsappText: `Hi BE BLUSH Ambur, I would like to enquire about ${hdSvc?.name || 'HD Bridal Makeup'} (${hdPrice}) and check Muhurtham date availability.`,
       },
       {
         id: 'airbrush-luxe',
         tabLabel: isTa ? 'ஏர்பிரஷ் லக்ஸ்' : 'Airbrush Luxe',
-        tabPrice: '₹30,000',
+        tabPrice: airPrice,
         kicker: isTa ? '14 மணி நேர நீடித்த பிரீமியம் அலங்காரம்' : '14-HOUR WATERPROOF COUTURE',
-        title: isTa ? 'ஏர்பிரஷ் லக்ஸ் மணப்பெண் அலங்காரம்' : 'Airbrush Luxe Bridal Couture',
-        priceDisplay: '₹30,000',
+        title: airSvc
+          ? getLocalizedServiceName(airSvc, lang)
+          : isTa
+            ? 'ஏர்பிரஷ் லக்ஸ் மணப்பெண் அலங்காரம்'
+            : 'Airbrush Luxe Bridal Couture',
+        priceDisplay: airPrice,
         duration: isTa ? '3.5 – 4 மணி நேரம்' : '3.5 – 4 Hours',
         image: HOME_IMAGES.pastelBridal,
         imageAlt: 'Luxury Airbrush Bridal Makeup for South Indian Reception and Muhurtham',
@@ -166,17 +231,20 @@ export const BridalPage: React.FC<BridalPageProps> = ({
               'Complete Kanchipuram box-pleating, temple jewellery & floral jadai',
             ],
         bookingId: 'mk-airbrush',
-        bookingName: 'Airbrush Luxe Bridal',
-        whatsappText:
-          'Hi BE BLUSH Ambur, I would like to enquire about Airbrush Luxe Bridal Couture (₹30,000) for my wedding date.',
+        bookingName: airSvc?.name || 'Airbrush Luxe Bridal',
+        whatsappText: `Hi BE BLUSH Ambur, I would like to enquire about ${airSvc?.name || 'Airbrush Luxe Bridal Couture'} (${airPrice}) for my wedding date.`,
       },
       {
         id: 'pre-bridal',
         tabLabel: isTa ? 'ப்ரீ-பிரைடல்' : 'Pre-Bridal Glow',
-        tabPrice: isTa ? '₹1,750 முதல்' : 'From ₹1,750',
+        tabPrice: preBridalPrice,
         kicker: isTa ? 'திருமணத்திற்கு முந்தைய சரும பராமரிப்பு' : 'PRE-WEDDING SKIN & BODY PREP',
-        title: isTa ? 'ப்ரீ-பிரைடல் க்ளோ & கொரியன் ஹைட்ரா' : 'Pre-Bridal Glow & Glass-Skin Prep',
-        priceDisplay: isTa ? '₹1,750 முதல்' : 'From ₹1,750',
+        title: preBridalSvc
+          ? getLocalizedServiceName(preBridalSvc, lang)
+          : isTa
+            ? 'ப்ரீ-பிரைடல் க்ளோ & கொரியன் ஹைட்ரா'
+            : 'Pre-Bridal Glow & Glass-Skin Prep',
+        priceDisplay: preBridalPrice,
         duration: isTa ? '90 நிமிடங்கள் – 2 மணி நேரம்' : '90 Mins – 2 Hours',
         image: HOME_IMAGES.hydraSpa,
         imageAlt: 'Korean Glass Skin and HydraFacial Pre-Bridal ritual at BE BLUSH Ambur',
@@ -197,17 +265,20 @@ export const BridalPage: React.FC<BridalPageProps> = ({
               'Custom bridal skin-prep timeline before Muhurtham',
             ],
         bookingId: 'sk-bridal-facial',
-        bookingName: 'Pre-Bridal Glow Facial',
-        whatsappText:
-          'Hi BE BLUSH Ambur, I would like to book a Pre-Bridal Glow & Skin Prep package (starting from ₹1,750).',
+        bookingName: preBridalSvc?.name || 'Pre-Bridal Glow Facial',
+        whatsappText: `Hi BE BLUSH Ambur, I would like to book ${preBridalSvc?.name || 'Pre-Bridal Glow & Skin Prep'} (${preBridalPrice}).`,
       },
       {
         id: 'saree-prepleat',
         tabLabel: isTa ? 'புடவை ப்ரீ-ப்ளீட்' : 'Saree Pre-Pleating',
-        tabPrice: '₹500–₹600',
+        tabPrice: sareePrice,
         kicker: isTa ? 'காஞ்சிபுரம் பட்டுப் புடவை நிபுணத்துவம்' : 'KANCHIPURAM DRAPING STUDIO',
-        title: isTa ? 'பட்டுப் புடவை ப்ரீ-ப்ளீட்டிங் & டிராப்பிங்' : 'Saree Pre-Pleating & Box-Folding',
-        priceDisplay: '₹500 – ₹600',
+        title: sareeSvc
+          ? getLocalizedServiceName(sareeSvc, lang)
+          : isTa
+            ? 'பட்டுப் புடவை ப்ரீ-ப்ளீட்டிங் & டிராப்பிங்'
+            : 'Saree Pre-Pleating & Box-Folding',
+        priceDisplay: sareePrice,
         duration: isTa ? '30 – 45 நிமிடங்கள்' : '30 – 45 Mins',
         image: sareeDrapeImg,
         imageAlt: 'Crisp South Indian Kanchipuram saree pre-pleating and temple jewellery styling',
@@ -216,25 +287,23 @@ export const BridalPage: React.FC<BridalPageProps> = ({
           : 'Crisp steam-ironed box-folding and slim waist pleating for heavy Kanchipuram silks so you drape effortlessly in under 5 minutes.',
         inclusions: isTa
           ? [
-              'புடவை டிராப்பிங் — ₹500 | முழு ப்ரீ-ப்ளீட்டிங் & அயர்னிங் — ₹600',
-              'பட்டுப் புடவை ஃப்ளஃபி ப்ளீட்ஸ் — ₹800',
+              'புடவை டிராப்பிங் | முழு ப்ரீ-ப்ளீட்டிங் & அயர்னிங்',
+              'பட்டுப் புடவை ஃப்ளஃபி ப்ளீட்ஸ் & மடிப்பு',
               'மணப்பெண் மற்றும் குடும்ப உறுப்பினர்களுக்கான மொத்த ஆர்டர்கள்',
               'பாதுகாப்பான பட்டுப் பாதுகாப்பு & துல்லியமான மடிப்பு',
             ]
           : [
-              'Studio Saree Draping — ₹500 | Full Pre-Pleating & Ironing — ₹600',
-              'Fluffy Bridal Saree Pleats — ₹800',
+              'Studio Saree Draping & Full Pre-Pleating & Ironing',
+              'Fluffy Bridal Saree Pleats & compact travel fold',
               'Ideal for brides, mothers, sisters & bridesmaid groups',
               'Silk-safe steam pressing for crisp, photo-ready pallu pleats',
             ],
         bookingId: 'sr-prepleating',
-        bookingName: 'Saree Pre-Pleating',
-        whatsappText:
-          'Hi BE BLUSH Ambur, I would like to book Saree Pre-Pleating & Draping (₹500–₹600).',
+        bookingName: sareeSvc?.name || 'Saree Pre-Pleating',
+        whatsappText: `Hi BE BLUSH Ambur, I would like to book ${sareeSvc?.name || 'Saree Pre-Pleating & Draping'} (${sareePrice}).`,
       },
-    ],
-    [isTa]
-  );
+    ];
+  }, [isTa, lang, serviceById]);
 
   const activePackage =
     featuredPackages.find((pkg) => pkg.id === activeTabId) ?? featuredPackages[0];
@@ -285,8 +354,8 @@ export const BridalPage: React.FC<BridalPageProps> = ({
             <Sparkles className="w-3.5 h-3.5 text-[#E5C158] shrink-0" />
             <span>
               {isTa
-                ? 'அதிகாலை 4:00 மணி முதல் முகூர்த்த ஸ்லாட்கள் • வியர்வை கலையாத HD & Airbrush அலங்காரம்'
-                : 'Early Morning Muhurtham Slots From 4:00 AM • Sweat-Resistant HD & Airbrush'}
+                ? `${formatHourLabel(studioSettings.bridalOpenHour)} முதல் முகூர்த்த ஸ்லாட்கள் • வியர்வை கலையாத HD & Airbrush அலங்காரம்`
+                : `Early Morning Muhurtham Slots From ${formatHourLabel(studioSettings.bridalOpenHour)} • Sweat-Resistant HD & Airbrush`}
             </span>
           </motion.div>
         </div>
@@ -410,7 +479,7 @@ export const BridalPage: React.FC<BridalPageProps> = ({
                 <motion.a
                   whileHover={{ y: -2 }}
                   whileTap={{ scale: 0.98 }}
-                  href={`https://wa.me/918825438080?text=${encodeURIComponent(
+                  href={`https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(
                     activePackage.whatsappText
                   )}`}
                   target="_blank"
@@ -439,8 +508,8 @@ export const BridalPage: React.FC<BridalPageProps> = ({
               </p>
               <p className="font-editorial text-xl font-semibold text-[#13221B] mt-0.5">
                 {isTa
-                  ? 'அனைத்து 6 மணப்பெண் அலங்கார நிலைகளையும் பார்க்கவும் (₹5,000 – ₹30,000)'
-                  : 'View All 6 Bridal Makeup Tiers (₹5,000 – ₹30,000)'}
+                  ? `அனைத்து ${visibleBridalTiers.length} மணப்பெண் அலங்கார நிலைகளையும் பார்க்கவும் (${bridalTierRange})`
+                  : `View All ${visibleBridalTiers.length} Bridal Makeup Tiers (${bridalTierRange})`}
               </p>
             </div>
             <motion.span
@@ -462,7 +531,7 @@ export const BridalPage: React.FC<BridalPageProps> = ({
                 className="overflow-hidden border-t border-[#E2D7C5]"
               >
                 <div className="divide-y divide-[#EFE8DC]">
-                  {ALL_SIX_BRIDAL_TIERS.map((tier) => (
+                  {visibleBridalTiers.map((tier) => (
                     <div
                       key={tier.id}
                       className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FAF8F4]/70 transition-colors"
@@ -498,7 +567,7 @@ export const BridalPage: React.FC<BridalPageProps> = ({
         <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-3 px-5 py-4 bg-[#F4EFE6] border border-[#E2D7C5] rounded-sm">
           <p className="text-xs sm:text-sm text-[#4E5852] text-center sm:text-left">
             {isTa
-              ? 'குடும்ப உறுப்பினர்களுக்கான பார்ட்டி மேக்கப், ஹேர் ஸ்டைலிங் & 115+ சலூன் சேவைகளைப் பார்க்கவா?'
+              ? `குடும்ப உறுப்பினர்களுக்கான பார்ட்டி மேக்கப், ஹேர் ஸ்டைலிங் & ${publishedServices.length}+ சலூன் சேவைகளைப் பார்க்கவா?`
               : 'Need party makeup, guest saree draping, or pre-wedding salon grooming?'}
           </p>
           <button
@@ -506,7 +575,11 @@ export const BridalPage: React.FC<BridalPageProps> = ({
             onClick={onOpenServices}
             className="text-xs font-bold uppercase tracking-[0.14em] text-[#062619] hover:text-[#9E7828] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
-            <span>{isTa ? '115+ சேவைகளைப் பார்க்க' : 'Explore 115+ Services'}</span>
+            <span>
+              {isTa
+                ? `${publishedServices.length}+ சேவைகளைப் பார்க்க`
+                : `Explore ${publishedServices.length}+ Services`}
+            </span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>

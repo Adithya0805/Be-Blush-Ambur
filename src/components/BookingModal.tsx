@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, Calendar, CheckCircle2, MessageCircle } from 'lucide-react';
 import { INQUIRY_OPTIONS } from '../data/blushData';
+import { useStudioSettings } from '../lib/studioSettings';
 
 interface BookingModalProps {
   isOpen: boolean;
@@ -19,6 +20,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   preselectedService = 'hd-bridal',
   onClose,
 }) => {
+  const studioSettings = useStudioSettings();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [service, setService] = useState(preselectedService || 'hd-bridal');
@@ -101,7 +103,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               <div>
                 <h4 className="font-semibold text-sm mb-1">Request Received</h4>
                 <p className="text-sm text-on-secondary-container leading-relaxed">
-                  Thank you, {name}. Our senior coordinator at S.K. Road, Krishnapuram will confirm
+                  Thank you, {name}. Our senior coordinator at {studioSettings.cityShort} will confirm
                   your slot for <span className="font-semibold">{selectedLabel}</span> shortly.
                 </p>
               </div>
@@ -130,7 +132,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
             <div className="flex flex-col sm:flex-row gap-2.5">
               <a
-                href={`https://wa.me/918825438080?text=${encodeURIComponent(whatsappSummary)}`}
+                href={`https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(whatsappSummary)}`}
                 target="_blank"
                 rel="noreferrer"
                 className="flex-1 py-2.5 px-4 rounded-full bg-secondary text-on-secondary text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-on-secondary-fixed-variant transition-colors"

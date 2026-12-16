@@ -27,6 +27,11 @@ import {
   WaitlistWindow,
 } from '../../lib/bookingService';
 import { LUXURY_EASE, LUXURY_SPRING } from '../EditorialMotion';
+import {
+  formatChairWindowLabel,
+  getChairHoursFromSettings,
+  useStudioSettings,
+} from '../../lib/studioSettings';
 import type { PortalLanguage } from '../../onboarding/types';
 import { SITE_COPY } from '../../data/siteI18n';
 
@@ -115,12 +120,27 @@ export const SlotTimeGrid: React.FC<SlotTimeGridProps> = ({
   onOpenWaitlist,
 }) => {
   const copy = SITE_COPY[lang];
+  const studioSettings = useStudioSettings();
   const [activeBand, setActiveBand] = useState<DaylightBand>('all');
 
-  const bands = useMemo<BandDef[]>(
-    () => (chairId === 'bridal' ? [MUHURTHAM_BAND, ...STANDARD_BANDS] : STANDARD_BANDS),
-    [chairId]
+  const liveChairHoursSet = useMemo(
+    () => new Set(getChairHoursFromSettings(studioSettings, chairId)),
+    [studioSettings, chairId]
   );
+  const liveOpenHour =
+    chairId === 'bridal' ? studioSettings.bridalOpenHour : studioSettings.salonOpenHour;
+  const liveCloseHour =
+    chairId === 'bridal' ? studioSettings.bridalCloseHour : studioSettings.salonCloseHour;
+
+  const bands = useMemo<BandDef[]>(() => {
+    const rawBands = chairId === 'bridal' ? [MUHURTHAM_BAND, ...STANDARD_BANDS] : STANDARD_BANDS;
+    return rawBands
+      .map((band) => ({
+        ...band,
+        hours: band.hours.filter((hr) => liveChairHoursSet.has(hr)),
+      }))
+      .filter((band) => band.hours.length > 0);
+  }, [chairId, liveChairHoursSet]);
 
   // Reset muhurtham tab if switching back to Salon Chair
   useEffect(() => {
@@ -147,10 +167,14 @@ export const SlotTimeGrid: React.FC<SlotTimeGridProps> = ({
     for (const band of bands) {
       let open = 0;
       for (const hr of band.hours) {
-        if (
-          evaluateConsecutiveStartHour(selectedDate, hr, requiredSlots, slotLocks, chairId)
-            .available
-        ) {
+        const res = evaluateConsecutiveStartHour(
+          selectedDate,
+          hr,
+          requiredSlots,
+          slotLocks,
+          chairId
+        );
+        if (res.available && hr + requiredSlots <= liveCloseHour) {
           open += 1;
         }
       }
@@ -158,7 +182,7 @@ export const SlotTimeGrid: React.FC<SlotTimeGridProps> = ({
       counts.all += open;
     }
     return counts;
-  }, [bands, selectedDate, requiredSlots, slotLocks, chairId]);
+  }, [bands, selectedDate, requiredSlots, slotLocks, chairId, liveCloseHour]);
 
   const visibleBands = useMemo(
     () => (activeBand === 'all' ? bands : bands.filter((band) => band.id === activeBand)),
@@ -195,7 +219,8 @@ export const SlotTimeGrid: React.FC<SlotTimeGridProps> = ({
       slotLocks,
       chairId
     );
-    const canStartHere = evalRes.available;
+    const fitsLiveClose = hour + requiredSlots <= liveCloseHour;
+    const canStartHere = evalRes.available && fitsLiveClose;
 
     const isStartSelected = selectedHour === hour;
     const selectedOffset = selectedHours.indexOf(hour);
@@ -228,8 +253,11 @@ export const SlotTimeGrid: React.FC<SlotTimeGridProps> = ({
     } else if (lock?.status === 'blocked') {
       statusText = copy.booking.studioClosed;
       statusClass = 'text-on-surface-variant font-medium';
-    } else if (!evalRes.available && evalRes.reason === 'exceeds_closing') {
-      statusText = copy.booking.closesAtNineLabel;
+    } else if ((!evalRes.available && evalRes.reason === 'exceeds_closing') || !fitsLiveClose) {
+      statusText =
+        lang === 'ta'
+          ? `${formatHourLabel(liveCloseHour)} வரை`
+          : `Closes ${formatHourLabel(liveCloseHour)}`;
       statusClass = 'text-on-surface-variant font-medium';
     } else if (!evalRes.available && evalRes.reason === 'blocked_ahead') {
       statusText = `Needs ${requiredSlots} hrs`;
@@ -378,8 +406,7 @@ export const SlotTimeGrid: React.FC<SlotTimeGridProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-outline-variant/40">
         <div>
           <span className="block text-[11px] uppercase tracking-[0.2em] text-[#8c6b1c] font-semibold mb-1">
-            03 · {chairLabel} ·{' '}
-            {chairId === 'bridal' ? '4:00 AM – 9:00 PM' : '9:00 AM – 9:00 PM'}
+            03 · {chairLabel} · {formatChairWindowLabel(liveOpenHour, liveCloseHour)}
           </span>
           <h2 className="font-editorial text-2xl sm:text-[1.85rem] font-medium text-on-surface leading-tight">
             {copy.booking.selectSlotPrompt}
@@ -387,11 +414,11 @@ export const SlotTimeGrid: React.FC<SlotTimeGridProps> = ({
           <p className="text-xs text-on-surface-variant mt-1">
             {chairId === 'bridal'
               ? lang === 'ta'
-                ? 'மணப்பெண் முகூர்த்தத்திற்காக அதிகாலை 4 AM – 8 AM நேரங்கள் திறக்கப்பட்டுள்ளன.'
-                : 'Early 4:00 AM – 8:00 AM Bridal Muhurtham slots unlocked exclusively in the Bridal Suite.'
+                ? `மணப்பெண் முகூர்த்தத்திற்காக ${formatHourLabel(liveOpenHour)} – ${formatHourLabel(liveCloseHour)} நேரங்கள் திறக்கப்பட்டுள்ளன.`
+                : `Bridal Suite hours ${formatChairWindowLabel(liveOpenHour, liveCloseHour)} (Muhurtham early slots included).`
               : requiredSlots > 1
-              ? `Tap any open start hour to auto-link ${requiredSlots} back-to-back hours · 9:00 AM – 9:00 PM`
-              : '9:00 AM – 9:00 PM · Instant live Salon Chair availability'}
+              ? `Tap any open start hour to auto-link ${requiredSlots} back-to-back hours · ${formatChairWindowLabel(liveOpenHour, liveCloseHour)}`
+              : `${formatChairWindowLabel(liveOpenHour, liveCloseHour)} · Instant live Salon Chair availability`}
           </p>
         </div>
 

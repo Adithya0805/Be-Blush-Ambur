@@ -211,6 +211,7 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
           notes: updated.notes,
           isReschedule: true,
           lang,
+          whatsappNumber: studioSettings.whatsappNumber,
         }),
       });
     } catch (err) {
@@ -242,7 +243,9 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
       });
     } catch (err) {
       setActionError(
-        err instanceof Error ? err.message : 'Unable to cancel online. Please call +91 88254 38080.'
+        err instanceof Error
+          ? err.message
+          : `Unable to cancel online. Please call ${studioSettings.phonePrimary}.`
       );
     } finally {
       setActionBusy(false);
@@ -543,6 +546,7 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
                           estimatedMinutes: pass.estimatedMinutes,
                           notes: pass.notes,
                           lang,
+                          whatsappNumber: studioSettings.whatsappNumber,
                         })}
                         target="_blank"
                         rel="noreferrer"
@@ -566,6 +570,9 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
                             slotCount: pass.slotCount,
                             priceLabel: pass.priceLabel,
                             notes: pass.notes,
+                            studioName: studioSettings.studioName,
+                            addressLine: studioSettings.addressLine,
+                            studioPhone: studioSettings.phonePrimary,
                           })
                         }
                         className="min-h-[44px] px-4 py-2 rounded-sm border border-[#062619] text-[#062619] hover:bg-[#062619] hover:text-[#FDFBF7] text-[11px] uppercase tracking-[0.12em] font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer text-center"
