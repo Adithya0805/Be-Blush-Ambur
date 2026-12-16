@@ -535,6 +535,7 @@ export function App() {
             <MobileBottomNav
               lang={portalLang}
               currentRoute={currentRoute}
+              hasBagItems={selectedBagIds.length > 0}
               onNavigate={handleNavigate}
               onOpenBooking={() => handleOpenLiveBooking()}
             />

@@ -17,7 +17,6 @@ import {
   formatEstimatedDuration,
 } from '../../data/serviceMenuData';
 import { calculateRequiredSlots } from '../../lib/bookingService';
-import { useScrollChromeVisibility } from '../../hooks/useScrollChromeVisibility';
 import { GoldShimmerAura, LUXURY_EASE } from '../EditorialMotion';
 
 interface BookingBagSheetProps {
@@ -54,7 +53,6 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
   onProceedBooking,
 }) => {
   const requiredSlots = calculateRequiredSlots(totalMinutes);
-  const { chromeVisible } = useScrollChromeVisibility();
 
   useEffect(() => {
     if (!bagOpen) return;
@@ -72,13 +70,7 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
 
   if (typeof document === 'undefined') return null;
 
-  const dockBottomClass = isOnBookingPage
-    ? chromeVisible
-      ? 'bottom-[110px] md:bottom-5'
-      : 'bottom-3 md:bottom-5'
-    : chromeVisible
-      ? 'bottom-[70px] md:bottom-5'
-      : 'bottom-3 md:bottom-5';
+  const dockBottomClass = 'bottom-[max(0.75rem,env(safe-area-inset-bottom))] md:bottom-5';
 
   const primaryActionLabel = isOnBookingPage
     ? 'Confirm in Step 3'
@@ -88,16 +80,16 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
 
   return createPortal(
     <>
-      {/* Animated Floating Booking Bag Dock — Portaled to document.body and smoothly synced with scroll chrome */}
+      {/* Animated Floating Booking Bag Dock — Only shown when bag has items and not on appointment page */}
       <AnimatePresence>
-        {selectedItems.length > 0 && (
+        {selectedItems.length > 0 && !isOnBookingPage && (
           <motion.div
             initial={{ opacity: 0, y: 36, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 32, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 340, damping: 28 }}
             aria-live="polite"
-            className={`fixed left-3 right-3 sm:left-6 sm:right-6 ${dockBottomClass} transition-[bottom] duration-300 ease-out z-[60] max-w-[1160px] mx-auto`}
+            className={`fixed left-3 right-3 sm:left-6 sm:right-6 ${dockBottomClass} z-[60] max-w-[1160px] mx-auto`}
           >
             <div className="bg-[#062619]/98 backdrop-blur-md text-[#FDFBF7] rounded-sm border border-[#D4AF37]/55 shadow-[0_18px_42px_rgba(4,24,16,0.56)] px-3.5 sm:px-5 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
               {/* Left: Animated Count Badge + Live Total, Duration & Auto Slot Count */}
