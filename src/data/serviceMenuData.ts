@@ -17,6 +17,7 @@ export type WaxingVariantId = 'hot' | 'flavour' | 'rollon';
 export interface MenuServiceItem {
   id: string;
   name: string;
+  nameTa?: string;
   price: number;
   priceDisplay: string;
   qualifier?: string;
@@ -377,6 +378,7 @@ export interface EnrichedMenuServiceItem extends MenuServiceItem {
   isRegularEssential: boolean;
   isEffectivePick: boolean;
   benefitHint?: string;
+  benefitHintTa?: string;
 }
 
 export interface QuickComboRoutine {

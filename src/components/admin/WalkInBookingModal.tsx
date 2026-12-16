@@ -20,16 +20,24 @@ import {
   formatHourLabel,
   formatSlotRange,
   getChairLabel,
-  getHoursForChair,
   getTodayDateString,
   isBridalServiceSelection,
   subscribeDateSlotLocksByChair,
   WaitlistRequestRecord,
 } from '../../lib/bookingService';
 
+import type { PortalLanguage } from '../../onboarding/types';
+import { usePublishedServicesCatalog } from '../../lib/servicesCatalog';
+import { getChairHoursFromSettings, useStudioSettings } from '../../lib/studioSettings';
+
 interface WalkInBookingModalProps {
   isOpen: boolean;
+  lang?: PortalLanguage;
   initialDate?: string;
+  initialChairId?: ChairId;
+  initialHour?: number | null;
+  initialCustomerName?: string;
+  initialCustomerPhone?: string;
   initialWaitlist?: WaitlistRequestRecord | null;
   onClose: () => void;
   onCreated: (booking: BookingRecord) => void;
@@ -51,12 +59,36 @@ const DESK_SERVICE_OPTIONS = [
 
 export const WalkInBookingModal: React.FC<WalkInBookingModalProps> = ({
   isOpen,
+  lang = 'en',
   initialDate,
+  initialChairId,
+  initialHour,
+  initialCustomerName,
+  initialCustomerPhone,
   initialWaitlist,
   onClose,
   onCreated,
 }) => {
+  const isTa = lang === 'ta';
   const todayStr = getTodayDateString();
+  const studioSettings = useStudioSettings();
+  const catalogServices = usePublishedServicesCatalog();
+  const deskServiceOptions = useMemo(() => {
+    const quickIds = new Set(DESK_SERVICE_OPTIONS.map((o) => o.id));
+    const catalogExtras = catalogServices
+      .filter((s) => !quickIds.has(s.id))
+      .map((s) => ({
+        id: s.id,
+        name: `${s.name}${s.qualifier ? ` (${s.qualifier})` : ''}`,
+        priceLabel: s.priceDisplay,
+        minutes: s.estimatedMinutes,
+      }));
+    return [
+      ...DESK_SERVICE_OPTIONS.slice(0, -1),
+      ...catalogExtras,
+      DESK_SERVICE_OPTIONS[DESK_SERVICE_OPTIONS.length - 1],
+    ];
+  }, [catalogServices]);
   const [chairId, setChairId] = useState<ChairId>('salon');
   const [date, setDate] = useState<string>(initialDate || todayStr);
   const [serviceId, setServiceId] = useState<string>(DESK_SERVICE_OPTIONS[0].id);
@@ -76,11 +108,10 @@ export const WalkInBookingModal: React.FC<WalkInBookingModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setError('');
-    setSelectedHour(null);
     if (initialWaitlist) {
       setChairId(initialWaitlist.chairId);
       setDate(initialWaitlist.date >= todayStr ? initialWaitlist.date : todayStr);
-      const matched = DESK_SERVICE_OPTIONS.find((o) => o.id === initialWaitlist.serviceId);
+      const matched = deskServiceOptions.find((o) => o.id === initialWaitlist.serviceId);
       setServiceId(matched ? matched.id : 'custom-salon');
       setCustomServiceName(initialWaitlist.serviceName);
       setCustomPrice(initialWaitlist.priceLabel);
@@ -88,23 +119,33 @@ export const WalkInBookingModal: React.FC<WalkInBookingModalProps> = ({
       setCustomerName(initialWaitlist.customerName);
       setCustomerPhone(initialWaitlist.customerPhone);
       setNotes(initialWaitlist.notes || 'Converted from Priority Waitlist');
+      setSelectedHour(null);
     } else {
-      setChairId('salon');
+      setChairId(initialChairId ?? 'salon');
       setDate(initialDate || todayStr);
       setServiceId('custom-salon');
       setCustomServiceName('');
       setCustomPrice('Pay at Studio');
       setEstimatedMinutes(60);
-      setCustomerName('');
-      setCustomerPhone('');
+      setCustomerName(initialCustomerName || '');
+      setCustomerPhone(initialCustomerPhone || '');
       setNotes('');
+      setSelectedHour(typeof initialHour === 'number' ? initialHour : null);
     }
-  }, [isOpen, initialDate, initialWaitlist, todayStr]);
+  }, [
+    isOpen,
+    initialDate,
+    initialChairId,
+    initialHour,
+    initialCustomerName,
+    initialCustomerPhone,
+    initialWaitlist,
+    todayStr,
+  ]);
 
   useEffect(() => {
     if (!isOpen) return;
     setLoadingLocks(true);
-    setSelectedHour(null);
     const unsub = subscribeDateSlotLocksByChair(
       date,
       (locks) => {
@@ -117,19 +158,22 @@ export const WalkInBookingModal: React.FC<WalkInBookingModalProps> = ({
   }, [isOpen, date]);
 
   const selectedOption =
-    DESK_SERVICE_OPTIONS.find((o) => o.id === serviceId) || DESK_SERVICE_OPTIONS[0];
+    deskServiceOptions.find((o) => o.id === serviceId) || deskServiceOptions[0];
   const requiredSlots = useMemo(
     () => calculateRequiredSlots(estimatedMinutes),
     [estimatedMinutes]
   );
-  const chairHours = useMemo(() => getHoursForChair(chairId), [chairId]);
+  const chairHours = useMemo(
+    () => getChairHoursFromSettings(studioSettings, chairId),
+    [studioSettings, chairId]
+  );
   const chairLocks = dualLocks[chairId];
 
   if (!isOpen) return null;
 
   const handleServiceSelect = (nextId: string) => {
     setServiceId(nextId);
-    const opt = DESK_SERVICE_OPTIONS.find((o) => o.id === nextId);
+    const opt = deskServiceOptions.find((o) => o.id === nextId);
     if (opt) {
       setEstimatedMinutes(opt.minutes);
       if (nextId !== 'custom-salon') {
@@ -201,11 +245,21 @@ export const WalkInBookingModal: React.FC<WalkInBookingModalProps> = ({
         <div className="bg-[#002823] text-white px-6 py-4 flex items-center justify-between gap-4 sticky top-0 z-10">
           <div>
             <span className="block text-[10px] uppercase tracking-[0.2em] text-[#e6c770] font-semibold">
-              {initialWaitlist ? 'Convert Priority Waitlist' : '5-Second Studio Desk'}
+              {initialWaitlist
+                ? isTa
+                  ? 'காத்திருப்புப் பட்டியல் மாற்றம்'
+                  : 'Convert Priority Waitlist'
+                : isTa
+                ? '5-வினாடி நேரடி பதிவு'
+                : '5-Second Studio Desk'}
             </span>
             <h2 id="walkin-modal-title" className="font-serif-display text-xl font-semibold">
               {initialWaitlist
-                ? `Book Slot for ${initialWaitlist.customerName}`
+                ? isTa
+                  ? `${initialWaitlist.customerName} — நேரம் ஒதுக்கவும்`
+                  : `Book Slot for ${initialWaitlist.customerName}`
+                : isTa
+                ? 'விரைவு நேரடி / தொலைபேசி பதிவு'
                 : 'Quick Walk-In / Phone Booking'}
             </h2>
           </div>
@@ -235,7 +289,7 @@ export const WalkInBookingModal: React.FC<WalkInBookingModalProps> = ({
                       setChairId(ch);
                       setSelectedHour(null);
                     }}
-                    className={`py-2.5 px-3 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                    className={`min-h-[44px] py-2.5 px-3 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                       chairId === ch
                         ? 'bg-[#002823] text-[#e6c770] border-[#d6ad45]'
                         : 'bg-surface-container-low text-on-surface border-outline-variant/40 hover:border-[#003b35]'
@@ -246,7 +300,7 @@ export const WalkInBookingModal: React.FC<WalkInBookingModalProps> = ({
                     ) : (
                       <Scissors className="w-3.5 h-3.5" />
                     )}
-                    <span>{getChairLabel(ch)}</span>
+                    <span>{getChairLabel(ch, lang)}</span>
                   </button>
                 ))}
               </div>
@@ -287,7 +341,7 @@ export const WalkInBookingModal: React.FC<WalkInBookingModalProps> = ({
                 onChange={(e) => handleServiceSelect(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/45 text-xs font-medium text-on-surface"
               >
-                {DESK_SERVICE_OPTIONS.map((opt) => (
+                {deskServiceOptions.map((opt) => (
                   <option key={opt.id} value={opt.id}>
                     {opt.name} ({opt.priceLabel})
                   </option>
@@ -374,7 +428,7 @@ export const WalkInBookingModal: React.FC<WalkInBookingModalProps> = ({
                       type="button"
                       disabled={!res.available}
                       onClick={() => setSelectedHour(hr)}
-                      className={`py-2 px-2 rounded-lg border text-xs font-semibold transition-colors ${
+                      className={`min-h-[48px] py-2 px-2 rounded-lg border text-xs font-semibold transition-colors ${
                         isPicked
                           ? 'bg-[#002823] text-[#e6c770] border-[#d6ad45] cursor-pointer'
                           : res.available
@@ -386,7 +440,17 @@ export const WalkInBookingModal: React.FC<WalkInBookingModalProps> = ({
                     >
                       <span className="block">{formatHourLabel(hr)}</span>
                       <span className="block text-[10px] font-normal opacity-80">
-                        {!res.available ? 'Taken' : hr < 9 ? 'Muhurtham' : 'Open'}
+                        {!res.available
+                          ? isTa
+                            ? 'நிரம்பியது'
+                            : 'Taken'
+                          : hr < 9
+                          ? isTa
+                            ? 'முகூர்த்தம்'
+                            : 'Muhurtham'
+                          : isTa
+                          ? 'காலி'
+                          : 'Open'}
                       </span>
                     </button>
                   );
@@ -478,17 +542,17 @@ export const WalkInBookingModal: React.FC<WalkInBookingModalProps> = ({
             <button
               type="submit"
               disabled={submitting || selectedHour === null}
-              className="px-6 py-2.5 rounded-full bg-[#002823] hover:bg-[#003b35] text-[#e6c770] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 whitespace-nowrap"
+              className="min-h-[48px] px-6 py-3 rounded-full bg-[#002823] hover:bg-[#003b35] text-[#e6c770] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 whitespace-nowrap"
             >
               {submitting ? (
                 <>
                   <RotateCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Confirming Slot...</span>
+                  <span>{isTa ? 'உறுதிப்படுத்துகிறது...' : 'Confirming Slot...'}</span>
                 </>
               ) : (
                 <>
                   <Plus className="w-4 h-4" />
-                  <span>Confirm Walk-In Slot</span>
+                  <span>{isTa ? 'நேரடி பதிவை உறுதி செய்' : 'Confirm Walk-In Slot'}</span>
                 </>
               )}
             </button>

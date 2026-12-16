@@ -17,6 +17,7 @@ import {
   formatEstimatedDuration,
 } from '../../data/serviceMenuData';
 import { calculateRequiredSlots } from '../../lib/bookingService';
+import { useStudioSettings } from '../../lib/studioSettings';
 import { GoldShimmerAura, LUXURY_EASE } from '../EditorialMotion';
 
 interface BookingBagSheetProps {
@@ -52,6 +53,7 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
   onClearAll,
   onProceedBooking,
 }) => {
+  const studioSettings = useStudioSettings();
   const requiredSlots = calculateRequiredSlots(totalMinutes);
 
   useEffect(() => {
@@ -176,7 +178,7 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
               <div className="flex items-center gap-2">
                 <motion.a
                   whileTap={{ scale: 0.96 }}
-                  href={`https://wa.me/918825438080?text=${encodeURIComponent(whatsappMessage)}`}
+                  href={`https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(whatsappMessage)}`}
                   target="_blank"
                   rel="noreferrer"
                   className="min-h-[44px] px-3.5 py-2 rounded-sm bg-[#167A4B] hover:bg-[#1A8E58] border border-[#4AD991]/55 text-white text-xs font-bold uppercase tracking-[0.11em] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shadow-sm"
@@ -441,7 +443,7 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
                 <div className="flex items-center gap-2.5">
                   <motion.a
                     whileTap={{ scale: 0.96 }}
-                    href={`https://wa.me/918825438080?text=${encodeURIComponent(whatsappMessage)}`}
+                    href={`https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(whatsappMessage)}`}
                     target="_blank"
                     rel="noreferrer"
                     className="min-h-[48px] px-4 py-2.5 rounded-sm bg-[#167A4B] hover:bg-[#1A8E58] text-white text-xs font-bold uppercase tracking-[0.12em] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shadow-sm"

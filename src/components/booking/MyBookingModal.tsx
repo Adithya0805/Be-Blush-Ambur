@@ -31,7 +31,6 @@ import {
   formatSlotRange,
   getChairLabel,
   getCustomerBookingStatusInfo,
-  getHoursForChair,
   getTodayDateString,
   getUpcomingDates,
   isSlotLockExpired,
@@ -42,6 +41,14 @@ import {
   subscribeDateSlotLocksByChair,
 } from '../../lib/bookingService';
 import { GoldShimmerAura, LUXURY_EASE } from '../EditorialMotion';
+import {
+  findHolidayForDate,
+  getChairHoursFromSettings,
+  getLocalizedHolidayLabel,
+  toTelHref,
+  useStudioSettings,
+} from '../../lib/studioSettings';
+import { QuotaFallbackNotice } from './QuotaFallbackNotice';
 import type { PortalLanguage } from '../../onboarding/types';
 
 interface MyBookingModalProps {
@@ -59,6 +66,7 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
   initialPhone = '',
   onClose,
 }) => {
+  const studioSettings = useStudioSettings();
   const [refInput, setRefInput] = useState(initialRef);
   const [phoneInput, setPhoneInput] = useState(initialPhone);
   const [searching, setSearching] = useState(false);
@@ -165,6 +173,16 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
 
   const handleConfirmReschedule = async () => {
     if (!pass || newHour === null) return;
+    if (rescheduleHoliday) {
+      setActionError(
+        `${getLocalizedHolidayLabel(rescheduleHoliday, lang)} — ${
+          lang === 'ta'
+            ? 'இந்த நாளில் முன்பதிவு இல்லை.'
+            : 'Closed for holiday on this date.'
+        }`
+      );
+      return;
+    }
     setActionBusy(true);
     setActionError('');
     try {
@@ -239,7 +257,10 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
       )
     : false;
   const passStatusInfo = pass ? getCustomerBookingStatusInfo(pass.status, lang, passExpiredHold) : null;
-  const chairHours = pass ? getHoursForChair(pass.chairId) : [];
+  const chairHours = pass ? getChairHoursFromSettings(studioSettings, pass.chairId) : [];
+  const rescheduleHoliday = pass
+    ? findHolidayForDate(studioSettings, newDate, pass.chairId)
+    : null;
   const activeChairLocks = pass ? dateLocks[pass.chairId] : {};
 
   if (typeof document === 'undefined') return null;
@@ -360,11 +381,23 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
                       initial={{ opacity: 0, y: -6 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -6 }}
-                      role="alert"
-                      className="p-3 rounded-sm bg-[#FEF2F2] text-[#A62626] text-xs flex items-start gap-2 border border-[#A62626]/25"
+                      className="space-y-2"
                     >
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span>{lookupError}</span>
+                      <div
+                        role="alert"
+                        className="p-3 rounded-sm bg-[#FEF2F2] text-[#A62626] text-xs flex items-start gap-2 border border-[#A62626]/25"
+                      >
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>{lookupError}</span>
+                      </div>
+                      {(lookupError.toLowerCase().includes('quota') ||
+                        lookupError.toLowerCase().includes('resource-exhausted') ||
+                        lookupError.toLowerCase().includes('unable to')) && (
+                        <QuotaFallbackNotice
+                          lang={lang}
+                          whatsappContextText={`Hi BE BLUSH Ambur, please help me check my booking (${refInput} / ${phoneInput}).`}
+                        />
+                      )}
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -547,12 +580,18 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
                     </div>
 
                     {actionError && (
-                      <div
-                        role="alert"
-                        className="p-3 rounded-sm bg-[#FEF2F2] text-[#A62626] text-xs flex items-start gap-2 border border-[#A62626]/25"
-                      >
-                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                        <span>{actionError}</span>
+                      <div className="space-y-2">
+                        <div
+                          role="alert"
+                          className="p-3 rounded-sm bg-[#FEF2F2] text-[#A62626] text-xs flex items-start gap-2 border border-[#A62626]/25"
+                        >
+                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                          <span>{actionError}</span>
+                        </div>
+                        <QuotaFallbackNotice
+                          lang={lang}
+                          whatsappContextText={`Hi BE BLUSH Ambur, please help me reschedule or cancel booking ${pass.referenceCode}.`}
+                        />
                       </div>
                     )}
 
@@ -683,6 +722,13 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
                                   <p className="text-xs text-[#4E5852] py-3 text-center">
                                     Checking open slots on {formatPrettyDate(newDate)}...
                                   </p>
+                                ) : rescheduleHoliday ? (
+                                  <p className="text-xs font-semibold text-[#7D5F1C] bg-[#FFF8EA] border border-[#E7CF9B] rounded-sm p-3 text-center">
+                                    {getLocalizedHolidayLabel(rescheduleHoliday, lang)} —{' '}
+                                    {lang === 'ta'
+                                      ? 'இந்த நாளில் முன்பதிவு இல்லை.'
+                                      : 'Closed for holiday on this date.'}
+                                  </p>
                                 ) : (
                                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 tabular-nums">
                                     {chairHours.map((hr) => {
@@ -765,14 +811,14 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
                         </p>
                         <div className="flex flex-wrap gap-2.5">
                           <a
-                            href="tel:+918825438080"
+                            href={toTelHref(studioSettings.phonePrimary)}
                             className="flex-1 min-h-[44px] px-4 py-2 rounded-sm bg-[#062619] text-[#E5C158] text-xs uppercase tracking-[0.14em] font-semibold inline-flex items-center justify-center gap-2"
                           >
                             <PhoneCall className="w-3.5 h-3.5" />
-                            <span>Call +91 88254 38080</span>
+                            <span>Call {studioSettings.phonePrimary}</span>
                           </a>
                           <a
-                            href={`https://wa.me/918825438080?text=${encodeURIComponent(
+                            href={`https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(
                               `Hi BE BLUSH Ambur, I need urgent assistance with Booking Ref ${pass.referenceCode} (${pass.serviceName}).`
                             )}`}
                             target="_blank"
@@ -805,15 +851,15 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
                     <div className="flex flex-wrap gap-2.5 pt-1">
                       <motion.a
                         whileTap={{ scale: 0.97 }}
-                        href="tel:+918825438080"
+                        href={toTelHref(studioSettings.phonePrimary)}
                         className="flex-1 min-h-[44px] px-4 py-2 rounded-sm bg-[#062619] hover:bg-[#0B3524] text-[#E5C158] text-xs uppercase tracking-[0.14em] font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
                       >
                         <PhoneCall className="w-3.5 h-3.5" />
-                        <span>+91 88254 38080</span>
+                        <span>{studioSettings.phonePrimary}</span>
                       </motion.a>
                       <motion.a
                         whileTap={{ scale: 0.97 }}
-                        href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH%20Ambur,%20please%20help%20me%20check%20my%20appointment."
+                        href={`https://wa.me/${studioSettings.whatsappNumber}?text=Hi%20BE%20BLUSH%20Ambur,%20please%20help%20me%20check%20my%20appointment.`}
                         target="_blank"
                         rel="noreferrer"
                         className="flex-1 min-h-[44px] px-4 py-2 rounded-sm border border-[#062619] text-[#062619] hover:bg-[#062619] hover:text-[#FDFBF7] text-xs uppercase tracking-[0.14em] font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"

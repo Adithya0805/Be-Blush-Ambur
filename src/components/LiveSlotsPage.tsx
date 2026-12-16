@@ -17,7 +17,26 @@ import {
 } from 'lucide-react';
 import type { PortalLanguage } from '../onboarding/types';
 import { SITE_COPY } from '../data/siteI18n';
-import { ALL_MENU_SERVICES, EnrichedMenuServiceItem } from '../data/serviceMenuData';
+import { EnrichedMenuServiceItem } from '../data/serviceMenuData';
+import {
+  DEFAULT_SERVICE_TA_NAMES,
+  formatServicePriceLocalized,
+  getInitialPublicServicesSync,
+  getLocalizedServiceName,
+  useHiddenServiceIds,
+  usePublishedServicesCatalog,
+} from '../lib/servicesCatalog';
+import {
+  findHolidayForDate,
+  formatChairWindowLabel,
+  getActivePrimaryOffer,
+  getChairHoursFromSettings,
+  getLocalizedHolidayLabel,
+  getLocalizedOfferCopy,
+  toTelHref,
+  useStudioSettings,
+} from '../lib/studioSettings';
+import { QuotaFallbackNotice } from './booking/QuotaFallbackNotice';
 import type { SelectedMenuPayload } from './SalonRateCard';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { BeBlushOfficialLogo } from './BeBlushOfficialLogo';
@@ -41,7 +60,6 @@ import {
   formatPrettyDate,
   formatSlotRange,
   getConsecutiveHours,
-  getHoursForChair,
   getTodayDateString,
   getUpcomingDates,
   isBridalServiceSelection,
@@ -114,11 +132,20 @@ const BRIDAL_OPTIONS: BridalServiceOption[] = [
   },
 ];
 
-const ACADEMY_WHATSAPP_URL = `https://wa.me/918825438080?text=${encodeURIComponent(
-  'Hi BE BLUSH Ambur! I would like to enquire about BE BLUSH Beauty Academy courses, syllabus, fees, and upcoming batch dates.'
-)}`;
+const BRIDAL_OPTION_LINKS: Record<string, string> = {
+  'hd-bridal': 'mk-hd',
+  'muhurtham-bridal': 'mk-dewy',
+  'reception-glam': 'mk-goddess',
+  'party-event-look': 'mk-party',
+};
 
-function resolveInitialSelection(preselectedServiceId?: string): {
+const ACADEMY_WHATSAPP_MESSAGE =
+  'Hi BE BLUSH Ambur! I would like to enquire about BE BLUSH Beauty Academy courses, syllabus, fees, and upcoming batch dates.';
+
+function resolveInitialSelection(
+  preselectedServiceId?: string,
+  services: EnrichedMenuServiceItem[] = getInitialPublicServicesSync()
+): {
   mode: BookingModeTab;
   chairId: ChairId;
   studioIds: string[];
@@ -140,7 +167,7 @@ function resolveInitialSelection(preselectedServiceId?: string): {
   }
 
   // 2. Direct catalog ID match
-  const exactMenuItem = ALL_MENU_SERVICES.find((item) => item.id === raw);
+  const exactMenuItem = services.find((item) => item.id === raw);
   if (exactMenuItem) {
     if (exactMenuItem.categoryId === 'makeup' && exactMenuItem.price >= 5000) {
       const mappedEvent =
@@ -155,27 +182,27 @@ function resolveInitialSelection(preselectedServiceId?: string): {
   // 3. Common shorthand aliases & friendly names from ?service= query parameter
   if (lower === 'hydrafacial' || lower.includes('hydra facial') || lower.includes('hydra glow')) {
     const hydra =
-      ALL_MENU_SERVICES.find((i) => i.id === 'sk-hydra-facial') ||
-      ALL_MENU_SERVICES.find((i) => i.name.toLowerCase().includes('hydra'));
+      services.find((i) => i.id === 'sk-hydra-facial') ||
+      services.find((i) => i.name.toLowerCase().includes('hydra'));
     if (hydra) return { mode: 'studio', chairId: 'salon', studioIds: [hydra.id], eventId: null };
   }
   if (lower === 'keratin' || lower.includes('keratin')) {
     const ker =
-      ALL_MENU_SERVICES.find((i) => i.id === 'ht-keratin') ||
-      ALL_MENU_SERVICES.find((i) => i.name.toLowerCase().includes('keratin'));
+      services.find((i) => i.id === 'ht-keratin') ||
+      services.find((i) => i.name.toLowerCase().includes('keratin'));
     if (ker) return { mode: 'studio', chairId: 'salon', studioIds: [ker.id], eventId: null };
   }
   if (lower.includes('pre-bridal') || lower.includes('pre bridal')) {
     const glow =
-      ALL_MENU_SERVICES.find((i) => i.id === 'sk-korean-glass') ||
-      ALL_MENU_SERVICES.find((i) => i.id === 'sk-gold-facial') ||
-      ALL_MENU_SERVICES.find((i) => i.categoryId === 'skincare');
+      services.find((i) => i.id === 'sk-korean-glass') ||
+      services.find((i) => i.id === 'sk-gold-facial') ||
+      services.find((i) => i.categoryId === 'skincare');
     if (glow) return { mode: 'studio', chairId: 'salon', studioIds: [glow.id], eventId: null };
   }
   if (lower.includes('pre-pleat') || lower.includes('saree')) {
     const saree =
-      ALL_MENU_SERVICES.find((i) => i.id === 'sr-prepleating') ||
-      ALL_MENU_SERVICES.find((i) => i.id === 'sr-draping');
+      services.find((i) => i.id === 'sr-prepleating') ||
+      services.find((i) => i.id === 'sr-draping');
     if (saree) return { mode: 'studio', chairId: 'salon', studioIds: [saree.id], eventId: null };
   }
   if (lower.includes('airbrush') || lower.includes('muhurtham')) {
@@ -188,10 +215,10 @@ function resolveInitialSelection(preselectedServiceId?: string): {
     return { mode: 'events', chairId: 'bridal', studioIds: [], eventId: 'hd-bridal' };
   }
 
-  // 4. Case-insensitive name match across all 115+ studio services
+  // 4. Case-insensitive name match across all studio services
   const nameMatch =
-    ALL_MENU_SERVICES.find((item) => item.name.toLowerCase() === lower) ||
-    ALL_MENU_SERVICES.find((item) => item.name.toLowerCase().includes(lower));
+    services.find((item) => item.name.toLowerCase() === lower) ||
+    services.find((item) => item.name.toLowerCase().includes(lower));
   if (nameMatch) {
     return { mode: 'studio', chairId: 'salon', studioIds: [nameMatch.id], eventId: null };
   }
@@ -215,6 +242,11 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
   onOpenServices,
 }) => {
   const copy = SITE_COPY[lang];
+  const studioSettings = useStudioSettings();
+  const publishedServices = usePublishedServicesCatalog();
+  const hiddenServiceIds = useHiddenServiceIds();
+  const activeOffer = getActivePrimaryOffer(studioSettings);
+  const activeOfferCopy = activeOffer ? getLocalizedOfferCopy(activeOffer, lang) : null;
   const { chromeVisible } = useScrollChromeVisibility();
   const todayStr = getTodayDateString();
   const upcomingDays = useMemo(() => getUpcomingDates(7), []);
@@ -231,8 +263,8 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
   const [selectedHour, setSelectedHour] = useState<number | null>(null);
 
   const initialSelection = useMemo(
-    () => resolveInitialSelection(preselectedServiceId),
-    [preselectedServiceId]
+    () => resolveInitialSelection(preselectedServiceId, publishedServices),
+    [preselectedServiceId, publishedServices]
   );
 
   const [selectedStudioIds, setSelectedStudioIds] = useState<string[]>(initialSelection.studioIds);
@@ -273,12 +305,12 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
   const waitlistWindow: WaitlistWindow = 'any';
 
   useEffect(() => {
-    const resolved = resolveInitialSelection(preselectedServiceId);
+    const resolved = resolveInitialSelection(preselectedServiceId, publishedServices);
     setBookingModeTab(resolved.mode);
     setActiveChair(resolved.chairId);
     setSelectedStudioIds(resolved.studioIds);
     setSelectedEventId(resolved.eventId);
-  }, [preselectedServiceId]);
+  }, [preselectedServiceId, publishedServices]);
 
   useEffect(() => {
     if (preselectedNotes !== undefined) {
@@ -297,11 +329,60 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
 
   const menuLookup = useMemo(() => {
     const map = new Map<string, EnrichedMenuServiceItem>();
-    for (const item of ALL_MENU_SERVICES) {
+    for (const item of publishedServices) {
       map.set(item.id, item);
     }
     return map;
-  }, []);
+  }, [publishedServices]);
+
+  // Automatically remove any selected studio service that was hidden in Admin
+  useEffect(() => {
+    setSelectedStudioIds((prev) => {
+      const next = prev.filter((id) => !hiddenServiceIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [hiddenServiceIds]);
+
+  const bridalOptions = useMemo(() => {
+    const mapped = BRIDAL_OPTIONS.filter((opt) => {
+      const linkedId = BRIDAL_OPTION_LINKS[opt.id];
+      return !hiddenServiceIds.has(opt.id) && (!linkedId || !hiddenServiceIds.has(linkedId));
+    }).map((opt) => {
+      const linkedId = BRIDAL_OPTION_LINKS[opt.id];
+      const liveSvc = menuLookup.get(opt.id) || (linkedId ? menuLookup.get(linkedId) : undefined);
+      if (!liveSvc) return opt;
+      return {
+        ...opt,
+        name: liveSvc.name,
+        taName: liveSvc.nameTa || DEFAULT_SERVICE_TA_NAMES[liveSvc.id] || opt.taName,
+        priceLabel: formatServicePriceLocalized(liveSvc.price, Boolean(liveSvc.isOnwards), lang),
+        estimatedMinutes: liveSvc.estimatedMinutes,
+      };
+    });
+
+    const coveredIds = new Set([
+      ...BRIDAL_OPTIONS.map((o) => o.id),
+      ...Object.values(BRIDAL_OPTION_LINKS),
+      'mk-kids',
+      'mk-classic',
+      'mk-glassy',
+      'mk-signature',
+      'mk-nomakeup',
+      'mk-celebrity',
+      'mk-airbrush',
+    ]);
+    const customBridal = publishedServices
+      .filter((s) => s.categoryId === 'makeup' && s.price >= 2500 && !coveredIds.has(s.id))
+      .map((s) => ({
+        id: s.id,
+        name: s.name,
+        taName: getLocalizedServiceName(s, 'ta'),
+        chairId: 'bridal' as ChairId,
+        priceLabel: formatServicePriceLocalized(s.price, Boolean(s.isOnwards), lang),
+        estimatedMinutes: s.estimatedMinutes,
+      }));
+    return [...mapped, ...customBridal];
+  }, [hiddenServiceIds, lang, menuLookup, publishedServices]);
 
   const activeBag = useBagMode && preselectedBag ? preselectedBag : null;
   const effectiveStudioIds = bagServiceIds ?? selectedStudioIds;
@@ -313,8 +394,8 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     [effectiveStudioIds, menuLookup]
   );
   const selectedEventOption = useMemo(
-    () => BRIDAL_OPTIONS.find((opt) => opt.id === selectedEventId) ?? null,
-    [selectedEventId]
+    () => bridalOptions.find((opt) => opt.id === selectedEventId) ?? null,
+    [bridalOptions, selectedEventId]
   );
 
   const isBridalFlow =
@@ -341,14 +422,15 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     const totalMins = selectedStudioItems.reduce((sum, item) => sum + item.estimatedMinutes, 0);
     const hasOnwards = selectedStudioItems.some((item) => item.isOnwards);
     const first = selectedStudioItems[0];
+    const firstName = getLocalizedServiceName(first, lang);
     const name =
       selectedStudioItems.length === 1
-        ? first.name
-        : `${first.name} + ${selectedStudioItems.length - 1} more`;
+        ? firstName
+        : `${firstName} + ${selectedStudioItems.length - 1} ${lang === 'ta' ? 'மேலும்' : 'more'}`;
     return {
       serviceId: selectedStudioItems.length === 1 ? first.id : 'studio-combo',
       name: name.slice(0, 80),
-      priceLabel: `₹${totalPrice.toLocaleString('en-IN')}${hasOnwards ? '+' : ''}`,
+      priceLabel: `${`₹${totalPrice.toLocaleString('en-IN')}`}${hasOnwards ? (lang === 'ta' ? ' முதல்' : '+') : ''}`,
       estimatedMinutes: Math.min(480, Math.max(15, totalMins)),
       itemsNote:
         selectedStudioItems.length > 1
@@ -415,10 +497,23 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
   }, [selectedDate]);
 
   const activeChairLocks = dualLocks[activeChair];
-  const activeChairHours = useMemo(() => getHoursForChair(activeChair), [activeChair]);
+  const activeHoliday = useMemo(
+    () => findHolidayForDate(studioSettings, selectedDate, activeChair),
+    [studioSettings, selectedDate, activeChair]
+  );
+  const activeChairCloseHour =
+    activeChair === 'bridal' ? studioSettings.bridalCloseHour : studioSettings.salonCloseHour;
+  const activeChairHours = useMemo(
+    () => getChairHoursFromSettings(studioSettings, activeChair),
+    [studioSettings, activeChair]
+  );
 
   useEffect(() => {
     if (selectedHour === null) return;
+    if (activeHoliday) {
+      setSelectedHour(null);
+      return;
+    }
     const evaluation = evaluateConsecutiveStartHour(
       selectedDate,
       selectedHour,
@@ -431,9 +526,13 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
       if (evaluation.reason === 'locked' || evaluation.reason === 'blocked_ahead') {
         setFormError(requiredSlots > 1 ? copy.booking.errBlockTaken : copy.booking.errSlotTaken);
       }
+    } else if (selectedHour + requiredSlots > activeChairCloseHour) {
+      setSelectedHour(null);
     }
   }, [
+    activeHoliday,
     activeChairLocks,
+    activeChairCloseHour,
     selectedHour,
     selectedDate,
     requiredSlots,
@@ -444,6 +543,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
 
   // ONE unified non-duplicate time grid, automatically hiding passed slots for today
   const visibleSlots = useMemo(() => {
+    if (activeHoliday) return [];
     return activeChairHours
       .filter((hr) => !isSlotInPast(selectedDate, hr))
       .map((hr) => {
@@ -454,14 +554,23 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
           activeChairLocks,
           activeChair
         );
+        const fitsClosingHour = hr + requiredSlots <= activeChairCloseHour;
         return {
           hour: hr,
           label: formatHourLabel(hr),
-          available: evalRes.available,
-          reason: evalRes.available ? null : evalRes.reason,
+          available: evalRes.available && fitsClosingHour,
+          reason: evalRes.available ? (fitsClosingHour ? null : 'exceeds_closing') : evalRes.reason,
         };
       });
-  }, [activeChairHours, selectedDate, requiredSlots, activeChairLocks, activeChair]);
+  }, [
+    activeHoliday,
+    activeChairHours,
+    activeChairCloseHour,
+    selectedDate,
+    requiredSlots,
+    activeChairLocks,
+    activeChair,
+  ]);
 
   const openSlotCount = useMemo(
     () => visibleSlots.filter((s) => s.available).length,
@@ -551,6 +660,22 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
       return;
     }
 
+    if (activeHoliday) {
+      setFormError(
+        lang === 'ta'
+          ? `${formatPrettyDate(selectedDate, lang)} விடுமுறை (${getLocalizedHolidayLabel(
+              activeHoliday,
+              lang
+            )}). வேறு தேதியைத் தேர்ந்தெடுக்கவும்.`
+          : `Closed on ${formatPrettyDate(selectedDate, lang)} (${getLocalizedHolidayLabel(
+              activeHoliday,
+              lang
+            )}). Please choose another date.`
+      );
+      scrollToCard(slotCardRef);
+      return;
+    }
+
     if (selectedHour === null) {
       setFormError(copy.booking.errSelectSlot);
       scrollToCard(slotCardRef);
@@ -564,18 +689,28 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
       activeChairLocks,
       activeChair
     );
+    const fitsClosingHour = selectedHour + requiredSlots <= activeChairCloseHour;
     if (!evaluation.available) {
       if (evaluation.reason === 'past') {
         setFormError(copy.booking.errPastSlot);
       } else if (evaluation.reason === 'exceeds_closing') {
         setFormError(
           lang === 'ta'
-            ? 'இந்தச் சேவை இரவு 9:00 மணிக்கு மேல் நீளும். முந்தைய நேரத்தைத் தேர்ந்தெடுக்கவும்.'
-            : 'This service extends past 9:00 PM. Please select an earlier start time.'
+            ? `இந்தச் சேவை ${formatHourLabel(activeChairCloseHour)}-க்கு மேல் நீளும். முந்தைய நேரத்தைத் தேர்ந்தெடுக்கவும்.`
+            : `This service extends past ${formatHourLabel(activeChairCloseHour)}. Please select an earlier start time.`
         );
       } else {
         setFormError(requiredSlots > 1 ? copy.booking.errBlockTaken : copy.booking.errSlotTaken);
       }
+      scrollToCard(slotCardRef);
+      return;
+    }
+    if (!fitsClosingHour) {
+      setFormError(
+        lang === 'ta'
+          ? `இந்தச் சேவை ${formatHourLabel(activeChairCloseHour)}-க்கு மேல் நீளும். முந்தைய நேரத்தைத் தேர்ந்தெடுக்கவும்.`
+          : `This service extends past ${formatHourLabel(activeChairCloseHour)}. Please select an earlier start time.`
+      );
       scrollToCard(slotCardRef);
       return;
     }
@@ -714,10 +849,27 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
       <main className="flex-1 w-full max-w-[1080px] mx-auto px-4 sm:px-6 pt-8 sm:pt-11 pb-36 md:pb-16">
         {/* Clean Editorial Page Header */}
         <div className="text-center max-w-xl mx-auto mb-8 sm:mb-10">
+          {activeOffer && activeOfferCopy && (
+            <div className="mb-4 inline-flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 rounded-full bg-[#062619] text-[#E5C158] border border-[#D4AF37]/45 text-[11px] font-semibold">
+              <span>{activeOfferCopy.title}</span>
+              {activeOfferCopy.highlight && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-white">{activeOfferCopy.highlight}</span>
+                </>
+              )}
+            </div>
+          )}
           <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#9e7828] mb-2.5">
             {lang === 'ta'
-              ? 'நேரடி ஸ்டுடியோ அட்டவணை • காலை 9:00 – இரவு 9:00'
-              : 'LIVE STUDIO SCHEDULE • 9:00 AM – 9:00 PM'}
+              ? `நேரடி ஸ்டுடியோ அட்டவணை • ${formatChairWindowLabel(
+                  studioSettings.salonOpenHour,
+                  studioSettings.salonCloseHour
+                )}`
+              : `LIVE STUDIO SCHEDULE • ${formatChairWindowLabel(
+                  studioSettings.salonOpenHour,
+                  studioSettings.salonCloseHour
+                )}`}
           </p>
           <h1 className="font-editorial text-[clamp(2.15rem,5vw,3.25rem)] leading-[1.08] font-medium text-[#1e1a17] text-balance">
             {lang === 'ta' ? 'உங்கள் நேரத்தை முன்பதிவு செய்க' : 'Book Your Appointment'}
@@ -877,7 +1029,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                 ) : (
                   <div className="space-y-4">
                     <div className="rounded-sm border border-[#e2d7c5] bg-[#faf7f2] divide-y divide-[#e2d7c5]/75">
-                      {BRIDAL_OPTIONS.map((opt) => {
+                      {bridalOptions.map((opt) => {
                         const isSelected = selectedEventId === opt.id;
                         return (
                           <button
@@ -978,7 +1130,9 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                 {/* Subtle 1-Line Academy WhatsApp Enquiry Link */}
                 <div className="mt-4 pt-3.5 border-t border-[#e2d7c5]/80">
                   <a
-                    href={ACADEMY_WHATSAPP_URL}
+                    href={`https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(
+                      ACADEMY_WHATSAPP_MESSAGE
+                    )}`}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex flex-wrap items-center gap-1.5 text-xs text-[#635a52] hover:text-[#0f2b22] transition-colors"
@@ -1034,15 +1188,42 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                   </div>
 
                   {streamError ? (
-                    <div className="rounded-sm bg-[#fdeaea] border border-[#e7bcbc] p-4 text-xs text-[#8f2424] flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0" />
-                      <span>{streamError}</span>
-                    </div>
+                    <QuotaFallbackNotice
+                      lang={lang}
+                      errorMessage={streamError}
+                      whatsappContextText={`Hi BE BLUSH Ambur, I want to book ${activeServiceName} on ${formattedDateShort}.`}
+                    />
                   ) : loadingSlots ? (
                     <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                       {Array.from({ length: 8 }).map((_, idx) => (
                         <div key={idx} className="h-11 rounded-sm bg-[#f2ebe1] animate-pulse" />
                       ))}
+                    </div>
+                  ) : activeHoliday ? (
+                    <div className="rounded-sm bg-[#fff8ea] border border-[#e7cf9b] p-5 text-center space-y-3">
+                      <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#9e7828]">
+                        {lang === 'ta' ? 'ஸ்டுடியோ விடுமுறை' : 'STUDIO HOLIDAY'}
+                      </p>
+                      <p className="text-sm font-semibold text-[#1e1a17]">
+                        {getLocalizedHolidayLabel(activeHoliday, lang)}
+                      </p>
+                      <p className="text-xs text-[#635a52]">
+                        {lang === 'ta'
+                          ? 'இந்த நாளில் முன்பதிவு இல்லை. மற்றொரு நாளைத் தேர்ந்தெடுக்கவும்.'
+                          : 'Bookings are closed on this date. Please pick another date.'}
+                      </p>
+                      {selectedDate !== tomorrowStr && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDate(tomorrowStr)}
+                          className="min-h-[42px] px-5 py-2 rounded-sm bg-[#0f2b22] text-[#faf7f2] text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>
+                            {lang === 'ta' ? 'நாளைய நேரங்கள்' : 'View Tomorrow’s Slots'}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   ) : visibleSlots.length === 0 ? (
                     <div className="rounded-sm bg-[#faf7f2] border border-[#e2d7c5] p-5 text-center space-y-3">
@@ -1391,12 +1572,22 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                 </div>
 
                 {formError && (
-                  <div
-                    role="alert"
-                    className="mt-4 rounded-sm bg-[#fdeaea] border border-[#e7bcbc] px-3.5 py-2.5 text-xs font-medium text-[#8f2424] flex items-start gap-2"
-                  >
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{formError}</span>
+                  <div className="mt-4 space-y-2">
+                    <div
+                      role="alert"
+                      className="rounded-sm bg-[#fdeaea] border border-[#e7bcbc] px-3.5 py-2.5 text-xs font-medium text-[#8f2424] flex items-start gap-2"
+                    >
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{formError}</span>
+                    </div>
+                    {(formError.toLowerCase().includes('quota') ||
+                      formError.toLowerCase().includes('resource-exhausted') ||
+                      formError.toLowerCase().includes('unable to confirm')) && (
+                      <QuotaFallbackNotice
+                        lang={lang}
+                        whatsappContextText={`Hi BE BLUSH Ambur, I would like to book ${activeServiceName} on ${formattedDateShort}${selectedHour !== null ? ` at ${formatHourLabel(selectedHour)}` : ''}. Name: ${customerName}, Phone: ${customerPhone}`}
+                      />
+                    )}
                   </div>
                 )}
 
@@ -1427,7 +1618,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
 
                   <motion.a
                     whileTap={{ scale: 0.97 }}
-                    href={`https://wa.me/918825438080?text=${encodeURIComponent(
+                    href={`https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(
                       `Hi BE BLUSH Ambur, I would like to book ${activeServiceName} on ${formattedDateShort}${selectedHour !== null ? ` at ${formatHourLabel(selectedHour)}` : ''}.`
                     )}`}
                     target="_blank"
@@ -1437,8 +1628,8 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                     <MessageCircle className="w-4 h-4 shrink-0" />
                     <span>
                       {lang === 'ta'
-                        ? 'நேரடி வாட்ஸ்அப் உதவி • +91 88254 38080'
-                        : 'DIRECT WHATSAPP CHAT • +91 88254 38080'}
+                        ? `நேரடி வாட்ஸ்அப் உதவி • ${studioSettings.phonePrimary}`
+                        : `DIRECT WHATSAPP CHAT • ${studioSettings.phonePrimary}`}
                     </span>
                   </motion.a>
                 </div>
@@ -1534,7 +1725,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
 
                   <motion.a
                     whileTap={{ scale: 0.98 }}
-                    href={`https://wa.me/918825438080?text=${encodeURIComponent(
+                    href={`https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(
                       `Hi BE BLUSH Ambur, I would like help booking ${activeServiceName} on ${formattedDateShort}${selectedHour !== null ? ` at ${formatHourLabel(selectedHour)}` : ''}.`
                     )}`}
                     target="_blank"
@@ -1612,7 +1803,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
               <div className="flex items-center gap-2">
                 <motion.a
                   whileTap={{ scale: 0.95 }}
-                  href={`https://wa.me/918825438080?text=${encodeURIComponent(
+                  href={`https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(
                     `Hi BE BLUSH Ambur, I want to book ${activeServiceName} on ${formattedDateShort}${selectedHour !== null ? ` at ${formatHourLabel(selectedHour)}` : ''}.`
                   )}`}
                   target="_blank"
@@ -1657,13 +1848,13 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
        * ===================================================================== */}
       <footer className="w-full border-t border-[#e2d7c5] bg-[#faf7f2] py-5 pb-24 md:pb-6">
         <div className="max-w-[1080px] mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[#635a52] text-center tabular-nums">
-          <span>S.K. Road, Krishnapuram, Ambur</span>
+          <span>{studioSettings.cityShort}</span>
           <span aria-hidden="true">·</span>
           <a
-            href="tel:+918825438080"
+            href={toTelHref(studioSettings.phonePrimary)}
             className="font-semibold text-[#0f2b22] hover:text-[#9e7828] transition-colors"
           >
-            +91 88254 38080
+            {studioSettings.phonePrimary}
           </a>
           <span aria-hidden="true">·</span>
           <span>© 2026 BE BLUSH</span>

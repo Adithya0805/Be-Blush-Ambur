@@ -29,6 +29,7 @@ import {
   subscribeBookingPass,
 } from '../../lib/bookingService';
 import { LUXURY_EASE } from '../EditorialMotion';
+import { toTelHref, useStudioSettings } from '../../lib/studioSettings';
 import type { PortalLanguage } from '../../onboarding/types';
 import { SITE_COPY } from '../../data/siteI18n';
 
@@ -45,6 +46,7 @@ export const BookingConfirmationPass: React.FC<BookingConfirmationPassProps> = (
   onBookAnother,
   onOpenManageBooking,
 }) => {
+  const studioSettings = useStudioSettings();
   const copy = SITE_COPY[lang];
   const [copied, setCopied] = useState(false);
   const [liveStatus, setLiveStatus] = useState<BookingStatus>(booking.status);
@@ -270,13 +272,13 @@ export const BookingConfirmationPass: React.FC<BookingConfirmationPassProps> = (
                 {lang === 'ta' ? 'ஸ்டுடியோ முகவரி' : 'Studio Location'}
               </span>
               <a
-                href="https://www.google.com/maps/search/?api=1&query=S.K.+Road+Krishnapuram+Ambur+Tamil+Nadu+635802"
+                href={studioSettings.mapsUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 font-medium text-[#003b35] hover:underline"
               >
                 <MapPin className="w-3.5 h-3.5 shrink-0" />
-                <span>S.K. Road, Krishnapuram</span>
+                <span>{studioSettings.cityShort}</span>
               </a>
             </div>
           </div>
@@ -410,11 +412,15 @@ export const BookingConfirmationPass: React.FC<BookingConfirmationPassProps> = (
             )}
 
             <a
-              href="tel:+918825438080"
+              href={toTelHref(studioSettings.phonePrimary)}
               className="w-full min-h-[44px] px-4 py-2.5 bg-white border border-outline-variant/65 hover:border-[#003b35] text-on-surface text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors tabular-nums"
             >
               <PhoneCall className="w-3.5 h-3.5 text-[#003b35]" />
-              <span>{lang === 'ta' ? 'அழைக்க +91 88254 38080' : 'Call Studio +91 88254 38080'}</span>
+              <span>
+                {lang === 'ta'
+                  ? `அழைக்க ${studioSettings.phonePrimary}`
+                  : `Call Studio ${studioSettings.phonePrimary}`}
+              </span>
             </a>
 
             <button

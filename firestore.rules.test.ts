@@ -370,3 +370,89 @@ test('3-hour hold lifecycle: active holds block new guests, expired holds can be
     'Confirmed slot can never be overtaken by public booking regardless of timestamp',
   );
 });
+
+test('firestore.rules enforces published-only public reads and owner-only writes on /services', () => {
+  assert.match(rulesText, /match \/services\/\{serviceId\}/);
+  assert.match(rulesText, /function isValidService\(data\)/);
+  assert.match(rulesText, /resource\.data\.published == true/);
+  assert.match(rulesText, /allow create:[\s\S]*isAdmin\(\)[\s\S]*isValidService\(incoming\(\)\)/);
+  assert.match(rulesText, /allow update:[\s\S]*isAdmin\(\)[\s\S]*isValidService\(incoming\(\)\)/);
+  assert.match(rulesText, /allow delete:\s*if isValidId\(serviceId\) && isAdmin\(\);/);
+});
+
+test('firestore.rules enforces published-only public reads and owner-only writes on /settings', () => {
+  assert.match(rulesText, /match \/settings\/\{settingId\}/);
+  assert.match(rulesText, /function isValidStudioSettings\(data\)/);
+  assert.match(
+    rulesText,
+    /match \/settings\/\{settingId\}[\s\S]*allow get:[\s\S]*isAdmin\(\) \|\| \(resource != null && resource\.data\.published == true\)/
+  );
+  assert.match(
+    rulesText,
+    /match \/settings\/\{settingId\}[\s\S]*allow list:\s*if isAdmin\(\) \|\| resource\.data\.published == true;/
+  );
+  assert.match(
+    rulesText,
+    /match \/settings\/\{settingId\}[\s\S]*allow create:[\s\S]*isAdmin\(\)[\s\S]*isValidStudioSettings\(incoming\(\)\)[\s\S]*incoming\(\)\.id == settingId/
+  );
+  assert.match(
+    rulesText,
+    /match \/settings\/\{settingId\}[\s\S]*allow update:[\s\S]*isAdmin\(\)[\s\S]*isValidStudioSettings\(incoming\(\)\)[\s\S]*incoming\(\)\.createdAt == existing\(\)\.createdAt/
+  );
+  assert.match(
+    rulesText,
+    /match \/settings\/\{settingId\}[\s\S]*allow delete:\s*if isValidId\(settingId\) && isAdmin\(\);/
+  );
+});
+
+test('firestore.rules enforces strict owner-only access and phone-ID schema on /customers', () => {
+  assert.match(rulesText, /match \/customers\/\{customerId\}/);
+  assert.match(rulesText, /function isValidCustomerId\(id\)/);
+  assert.match(rulesText, /function isValidCustomerProfile\(data\)/);
+  assert.match(
+    rulesText,
+    /match \/customers\/\{customerId\}[\s\S]*allow get:\s*if isValidCustomerId\(customerId\) && isAdmin\(\);/
+  );
+  assert.match(
+    rulesText,
+    /match \/customers\/\{customerId\}[\s\S]*allow list:\s*if isAdmin\(\);/
+  );
+  assert.match(
+    rulesText,
+    /match \/customers\/\{customerId\}[\s\S]*allow create:[\s\S]*isAdmin\(\)[\s\S]*isValidCustomerProfile\(incoming\(\)\)[\s\S]*incoming\(\)\.id == customerId/
+  );
+  assert.match(
+    rulesText,
+    /match \/customers\/\{customerId\}[\s\S]*allow update:[\s\S]*isAdmin\(\)[\s\S]*isValidCustomerProfile\(incoming\(\)\)[\s\S]*incoming\(\)\.createdAt == existing\(\)\.createdAt/
+  );
+  assert.match(
+    rulesText,
+    /match \/customers\/\{customerId\}[\s\S]*allow delete:\s*if isValidCustomerId\(customerId\) && isAdmin\(\);/
+  );
+});
+
+test('firestore.rules allows anyone to read public/services and public/site, and only verified owner to write', () => {
+  assert.match(rulesText, /match \/public\/\{docId\}/);
+  assert.match(rulesText, /function isValidPublicServicesDoc\(data\)/);
+  assert.match(rulesText, /function isValidPublicSiteDoc\(data\)/);
+  assert.match(
+    rulesText,
+    /match \/public\/\{docId\}[\s\S]*allow get:\s*if docId in \['services', 'site'\];/
+  );
+  assert.match(
+    rulesText,
+    /match \/public\/\{docId\}[\s\S]*allow list:\s*if true;/
+  );
+  assert.match(
+    rulesText,
+    /match \/public\/\{docId\}[\s\S]*allow create:[\s\S]*docId in \['services', 'site'\][\s\S]*isAdmin\(\)/
+  );
+  assert.match(
+    rulesText,
+    /match \/public\/\{docId\}[\s\S]*allow update:[\s\S]*docId in \['services', 'site'\][\s\S]*isAdmin\(\)[\s\S]*incoming\(\)\.createdAt == existing\(\)\.createdAt/
+  );
+  assert.match(
+    rulesText,
+    /match \/public\/\{docId\}[\s\S]*allow delete:\s*if docId in \['services', 'site'\] && isAdmin\(\);/
+  );
+});

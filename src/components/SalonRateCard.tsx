@@ -2,14 +2,16 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Plus, Search, X } from 'lucide-react';
 import {
-  ALL_MENU_SERVICES,
-  BOOKLET_CHAPTERS,
   EnrichedMenuServiceItem,
   ServiceCategory,
   ServiceCategoryId,
   WaxingVariantId,
   formatEstimatedDuration,
 } from '../data/serviceMenuData';
+import {
+  buildCategoriesFromServices,
+  usePublishedServicesCatalog,
+} from '../lib/servicesCatalog';
 import { LUXURY_EASE, LUXURY_SPRING } from './EditorialMotion';
 import { BookingBagSheet } from './menu/BookingBagSheet';
 import { calculateRequiredSlots } from '../lib/bookingService';
@@ -66,6 +68,7 @@ function formatInr(amount: number): string {
  * and smooth directional motion whenever switching between service types.
  */
 export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServices }) => {
+  const publishedServices = usePublishedServicesCatalog();
   const [activeTab, setActiveTab] = useState<ActiveMenuTab>('threading');
   const [direction, setDirection] = useState<1 | -1>(1);
   const [waxingVariant, setWaxingVariant] = useState<WaxingVariantId>('hot');
@@ -80,30 +83,47 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const isSearching = normalizedQuery.length > 0;
 
+  const bookletChapters = useMemo(() => {
+    const order: ServiceCategoryId[] = [
+      'threading',
+      'skincare',
+      'hair',
+      'spa',
+      'handfoot',
+      'additional',
+      'makeup',
+      'nailart',
+    ];
+    const cats = buildCategoriesFromServices(publishedServices);
+    return order
+      .map((id) => cats.find((c) => c.id === id))
+      .filter((c): c is ServiceCategory => Boolean(c));
+  }, [publishedServices]);
+
   const allTabOrder: ActiveMenuTab[] = useMemo(
-    () => [...BOOKLET_CHAPTERS.map((c) => c.id), 'all'],
-    []
+    () => [...bookletChapters.map((c) => c.id), 'all'],
+    [bookletChapters]
   );
 
   const enrichedById = useMemo(() => {
     const map = new Map<string, EnrichedMenuServiceItem>();
-    for (const item of ALL_MENU_SERVICES) {
+    for (const item of publishedServices) {
       map.set(item.id, item);
     }
     return map;
-  }, []);
+  }, [publishedServices]);
 
   const searchResults = useMemo(() => {
     if (!isSearching) return [];
-    return ALL_MENU_SERVICES.filter((item) => {
-      const haystack = `${item.name} ${item.qualifier ?? ''} ${item.subgroupTitle} ${item.categoryLabel}`.toLowerCase();
+    return publishedServices.filter((item) => {
+      const haystack = `${item.name} ${item.nameTa ?? ''} ${item.qualifier ?? ''} ${item.subgroupTitle} ${item.categoryLabel}`.toLowerCase();
       return haystack.includes(normalizedQuery);
     });
-  }, [isSearching, normalizedQuery]);
+  }, [isSearching, normalizedQuery, publishedServices]);
 
   const selectedItems = useMemo(
-    () => ALL_MENU_SERVICES.filter((item) => selectedIds.includes(item.id)),
-    [selectedIds]
+    () => publishedServices.filter((item) => selectedIds.includes(item.id)),
+    [selectedIds, publishedServices]
   );
 
   const estimatedTotal = useMemo(
@@ -217,7 +237,7 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
   const activeCategory: ServiceCategory | null =
     activeTab === 'all'
       ? null
-      : BOOKLET_CHAPTERS.find((c) => c.id === activeTab) ?? BOOKLET_CHAPTERS[0];
+      : bookletChapters.find((c) => c.id === activeTab) ?? bookletChapters[0] ?? null;
 
   const renderServiceRow = (item: EnrichedMenuServiceItem, idx: number, showCategory?: string) => {
     const isSelected = selectedIds.includes(item.id);
@@ -418,7 +438,7 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
             role="tablist"
             aria-label="Service categories"
           >
-            {BOOKLET_CHAPTERS.map((chapter) => {
+            {bookletChapters.map((chapter) => {
               const active = activeTab === chapter.id;
               const selectedInCat = chapter.subgroups.reduce(
                 (sum, g) => sum + g.items.filter((i) => selectedIds.includes(i.id)).length,
@@ -480,7 +500,7 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                   className="absolute inset-0 bg-[#002823]"
                 />
               )}
-              <span className="relative z-10 tabular-nums">All ({ALL_MENU_SERVICES.length})</span>
+              <span className="relative z-10 tabular-nums">All ({publishedServices.length})</span>
             </button>
           </div>
         </div>
@@ -532,7 +552,7 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
             }`}
           >
             <nav className="p-2 divide-y divide-white/8">
-              {BOOKLET_CHAPTERS.map((chapter) => {
+              {bookletChapters.map((chapter) => {
                 const active = activeTab === chapter.id;
                 const count = chapter.subgroups.reduce((sum, g) => sum + g.items.length, 0);
                 const selectedInCat = chapter.subgroups.reduce(
@@ -592,7 +612,7 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                   All Services
                 </span>
                 <span className="relative z-10 text-xs text-[#b7c7b5] tabular-nums">
-                  {ALL_MENU_SERVICES.length}
+                  {publishedServices.length}
                 </span>
               </button>
             </nav>
@@ -610,7 +630,7 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
                   transition={{ duration: 0.24, ease: LUXURY_EASE }}
                   className="space-y-6"
                 >
-                  {BOOKLET_CHAPTERS.map((chapter) => renderCategoryContent(chapter, true))}
+                  {bookletChapters.map((chapter) => renderCategoryContent(chapter, true))}
                 </motion.div>
               ) : activeCategory ? (
                 <motion.div

@@ -12,6 +12,10 @@ service cloud.firestore {
       return id is string && id.size() >= 3 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidCustomerId(id) {
+      return id is string && id.size() >= 10 && id.size() <= 15 && id.matches('^[0-9]{10,15}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -306,6 +310,176 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // Assumed Data Model — Collection: /services/{serviceId}
+    // Required: id, name, categoryId, categoryLabel, subgroupTitle, price, priceDisplay,
+    //           isOnwards, bookingServiceId, estimatedMinutes, isRegularEssential,
+    //           isEffectivePick, published, sortOrder, createdAt, updatedAt
+    // Optional: qualifier, waxingVariant, benefitHint
+    function isValidService(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'categoryId', 'categoryLabel', 'subgroupTitle',
+          'price', 'priceDisplay', 'isOnwards', 'bookingServiceId',
+          'estimatedMinutes', 'isRegularEssential', 'isEffectivePick',
+          'published', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'categoryId', 'categoryLabel', 'subgroupTitle',
+          'price', 'priceDisplay', 'isOnwards', 'qualifier', 'waxingVariant',
+          'bookingServiceId', 'estimatedMinutes', 'isRegularEssential',
+          'isEffectivePick', 'benefitHint', 'published', 'sortOrder',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 2 && data.id.size() <= 64
+        && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.categoryId is string && data.categoryId in ['makeup', 'skincare', 'hair', 'spa', 'threading', 'handfoot', 'nailart', 'additional']
+        && data.categoryLabel is string && data.categoryLabel.size() >= 2 && data.categoryLabel.size() <= 40
+        && data.subgroupTitle is string && data.subgroupTitle.size() >= 2 && data.subgroupTitle.size() <= 60
+        && data.price is int && data.price >= 0 && data.price <= 500000
+        && data.priceDisplay is string && data.priceDisplay.size() >= 1 && data.priceDisplay.size() <= 32
+        && data.isOnwards is bool
+        && (!('qualifier' in data) || (data.qualifier is string && data.qualifier.size() <= 40))
+        && (!('waxingVariant' in data) || (data.waxingVariant is string && data.waxingVariant in ['', 'hot', 'flavour', 'rollon']))
+        && data.bookingServiceId is string && data.bookingServiceId.size() >= 2 && data.bookingServiceId.size() <= 40
+        && data.estimatedMinutes is int && data.estimatedMinutes >= 5 && data.estimatedMinutes <= 480
+        && data.isRegularEssential is bool
+        && data.isEffectivePick is bool
+        && (!('benefitHint' in data) || (data.benefitHint is string && data.benefitHint.size() <= 140))
+        && data.published is bool
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Assumed Data Model — Collection: /settings/{settingId}
+    // Required (and only allowed): id, published, studioName, taglineEn, taglineTa,
+    //           phonePrimary, phoneSecondary, whatsappNumber, addressLine, cityShort,
+    //           instagramHandle, instagramUrl, mapsUrl, salonOpenHour, salonCloseHour,
+    //           bridalOpenHour, bridalCloseHour, holidays, createdAt, updatedAt
+    function isValidStudioSettings(data) {
+      return data.keys().hasAll([
+          'id', 'published', 'studioName', 'taglineEn', 'taglineTa',
+          'phonePrimary', 'phoneSecondary', 'whatsappNumber',
+          'addressLine', 'cityShort', 'instagramHandle', 'instagramUrl', 'mapsUrl',
+          'salonOpenHour', 'salonCloseHour', 'bridalOpenHour', 'bridalCloseHour',
+          'holidays', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'published', 'studioName', 'taglineEn', 'taglineTa',
+          'phonePrimary', 'phoneSecondary', 'whatsappNumber',
+          'addressLine', 'cityShort', 'instagramHandle', 'instagramUrl', 'mapsUrl',
+          'salonOpenHour', 'salonCloseHour', 'bridalOpenHour', 'bridalCloseHour',
+          'holidays', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 3 && data.id.size() <= 64
+        && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.published is bool
+        && data.studioName is string && data.studioName.size() >= 2 && data.studioName.size() <= 100
+        && data.taglineEn is string && data.taglineEn.size() <= 280
+        && data.taglineTa is string && data.taglineTa.size() <= 280
+        && data.phonePrimary is string && data.phonePrimary.size() >= 7 && data.phonePrimary.size() <= 24
+        && data.phoneSecondary is string && data.phoneSecondary.size() <= 24
+        && data.whatsappNumber is string && data.whatsappNumber.size() >= 10 && data.whatsappNumber.size() <= 15
+        && data.whatsappNumber.matches('^[0-9]{10,15}$')
+        && data.addressLine is string && data.addressLine.size() >= 5 && data.addressLine.size() <= 200
+        && data.cityShort is string && data.cityShort.size() >= 2 && data.cityShort.size() <= 80
+        && data.instagramHandle is string && data.instagramHandle.size() <= 64
+        && data.instagramUrl is string && data.instagramUrl.size() <= 200
+        && data.mapsUrl is string && data.mapsUrl.size() <= 300
+        && data.salonOpenHour is int && data.salonOpenHour >= 9 && data.salonOpenHour <= 20
+        && data.salonCloseHour is int && data.salonCloseHour > data.salonOpenHour && data.salonCloseHour <= 21
+        && data.bridalOpenHour is int && data.bridalOpenHour >= 4 && data.bridalOpenHour <= 20
+        && data.bridalCloseHour is int && data.bridalCloseHour > data.bridalOpenHour && data.bridalCloseHour <= 21
+        && data.holidays is list && data.holidays.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Assumed Data Model — Collection: /customers/{customerId}
+    // Required (and only allowed): id, phoneDigits, phoneDisplay, name, vip,
+    //           preferredChair, tags, notes, createdAt, updatedAt
+    function isValidCustomerProfile(data) {
+      return data.keys().hasAll([
+          'id', 'phoneDigits', 'phoneDisplay', 'name', 'vip',
+          'preferredChair', 'tags', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'phoneDigits', 'phoneDisplay', 'name', 'vip',
+          'preferredChair', 'tags', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidCustomerId(data.id)
+        && data.phoneDigits is string && data.phoneDigits == data.id
+        && data.phoneDisplay is string && data.phoneDisplay.size() >= 7 && data.phoneDisplay.size() <= 24
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.vip is bool
+        && data.preferredChair is string && data.preferredChair in ['salon', 'bridal']
+        && data.tags is list && data.tags.size() <= 10
+        && data.notes is string && data.notes.size() <= 400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Assumed Data Model — Document: /public/services
+    // Required (and only allowed): id, items, publishedCount, hiddenCount, createdAt, updatedAt
+    function isValidPublicServicesDoc(data) {
+      return data.keys().hasAll([
+          'id', 'items', 'publishedCount', 'hiddenCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'items', 'publishedCount', 'hiddenCount', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == 'services'
+        && data.items is list && data.items.size() <= 350
+        && data.publishedCount is int && data.publishedCount >= 0 && data.publishedCount <= 350
+        && data.hiddenCount is int && data.hiddenCount >= 0 && data.hiddenCount <= 350
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Assumed Data Model — Document: /public/site
+    // Required (and only allowed): id, published, studioName, taglineEn, taglineTa,
+    //           phonePrimary, phoneSecondary, whatsappNumber, addressLine, cityShort,
+    //           instagramHandle, instagramUrl, mapsUrl, salonOpenHour, salonCloseHour,
+    //           bridalOpenHour, bridalCloseHour, holidays, offers, createdAt, updatedAt
+    function isValidPublicSiteDoc(data) {
+      return data.keys().hasAll([
+          'id', 'published', 'studioName', 'taglineEn', 'taglineTa',
+          'phonePrimary', 'phoneSecondary', 'whatsappNumber',
+          'addressLine', 'cityShort', 'instagramHandle', 'instagramUrl', 'mapsUrl',
+          'salonOpenHour', 'salonCloseHour', 'bridalOpenHour', 'bridalCloseHour',
+          'holidays', 'offers', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'published', 'studioName', 'taglineEn', 'taglineTa',
+          'phonePrimary', 'phoneSecondary', 'whatsappNumber',
+          'addressLine', 'cityShort', 'instagramHandle', 'instagramUrl', 'mapsUrl',
+          'salonOpenHour', 'salonCloseHour', 'bridalOpenHour', 'bridalCloseHour',
+          'holidays', 'offers', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == 'site'
+        && data.published is bool
+        && data.studioName is string && data.studioName.size() >= 2 && data.studioName.size() <= 100
+        && data.taglineEn is string && data.taglineEn.size() <= 280
+        && data.taglineTa is string && data.taglineTa.size() <= 280
+        && data.phonePrimary is string && data.phonePrimary.size() >= 7 && data.phonePrimary.size() <= 24
+        && data.phoneSecondary is string && data.phoneSecondary.size() <= 24
+        && data.whatsappNumber is string && data.whatsappNumber.size() >= 10 && data.whatsappNumber.size() <= 15
+        && data.whatsappNumber.matches('^[0-9]{10,15}$')
+        && data.addressLine is string && data.addressLine.size() >= 5 && data.addressLine.size() <= 200
+        && data.cityShort is string && data.cityShort.size() >= 2 && data.cityShort.size() <= 80
+        && data.instagramHandle is string && data.instagramHandle.size() <= 64
+        && data.instagramUrl is string && data.instagramUrl.size() <= 200
+        && data.mapsUrl is string && data.mapsUrl.size() <= 300
+        && data.salonOpenHour is int && data.salonOpenHour >= 9 && data.salonOpenHour <= 20
+        && data.salonCloseHour is int && data.salonCloseHour > data.salonOpenHour && data.salonCloseHour <= 21
+        && data.bridalOpenHour is int && data.bridalOpenHour >= 4 && data.bridalOpenHour <= 20
+        && data.bridalCloseHour is int && data.bridalCloseHour > data.bridalOpenHour && data.bridalCloseHour <= 21
+        && data.holidays is list && data.holidays.size() <= 100
+        && data.offers is list && data.offers.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Startup connectivity test probe
     match /test/{docId} {
       allow get: if docId == 'connection';
@@ -540,6 +714,100 @@ service cloud.firestore {
     match /admins/{uid} {
       allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isBootstrapAdmin());
       allow list, create, update, delete: if false;
+    }
+
+    // Studio Service Catalog (Public read ONLY for published == true; Admin-only drafts & writes)
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId)
+        && (isAdmin() || (resource != null && resource.data.published == true));
+      allow list: if isAdmin() || resource.data.published == true;
+
+      allow create: if isValidId(serviceId)
+        && isAdmin()
+        && isValidService(incoming())
+        && incoming().id == serviceId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(serviceId)
+        && isAdmin()
+        && isValidService(incoming())
+        && incoming().id == serviceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(serviceId) && isAdmin();
+    }
+
+    // Studio Settings & Holidays (Public read ONLY for published == true; Admin-only drafts & writes)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId)
+        && (isAdmin() || (resource != null && resource.data.published == true));
+      allow list: if isAdmin() || resource.data.published == true;
+
+      allow create: if isValidId(settingId)
+        && isAdmin()
+        && isValidStudioSettings(incoming())
+        && incoming().id == settingId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(settingId)
+        && isAdmin()
+        && isValidStudioSettings(incoming())
+        && incoming().id == settingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    // Owner-Only Customers CRM Notes & VIP Profiles (Strict PII Isolation)
+    match /customers/{customerId} {
+      allow get: if isValidCustomerId(customerId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidCustomerId(customerId)
+        && isAdmin()
+        && isValidCustomerProfile(incoming())
+        && incoming().id == customerId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidCustomerId(customerId)
+        && isAdmin()
+        && isValidCustomerProfile(incoming())
+        && incoming().id == customerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidCustomerId(customerId) && isAdmin();
+    }
+
+    // Spark-plan two-document live-sync architecture (public/services & public/site, Zero PII)
+    match /public/{docId} {
+      allow get: if docId in ['services', 'site'];
+      allow list: if true;
+
+      allow create: if docId in ['services', 'site']
+        && isAdmin()
+        && (
+          (docId == 'services' && isValidPublicServicesDoc(incoming()))
+          || (docId == 'site' && isValidPublicSiteDoc(incoming()))
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if docId in ['services', 'site']
+        && isAdmin()
+        && (
+          (docId == 'services' && isValidPublicServicesDoc(incoming()))
+          || (docId == 'site' && isValidPublicSiteDoc(incoming()))
+        )
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if docId in ['services', 'site'] && isAdmin();
     }
   }
 }

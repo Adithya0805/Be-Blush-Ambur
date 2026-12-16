@@ -2,12 +2,11 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { Plus, Check, Clock, Sparkles, Layers } from 'lucide-react';
 import {
-  ALL_MENU_SERVICES,
   EnrichedMenuServiceItem,
   QUICK_COMBO_ROUTINES,
   formatEstimatedDuration,
-  getServiceById,
 } from '../../data/serviceMenuData';
+import { CatalogServiceRecord, usePublishedServicesCatalog } from '../../lib/servicesCatalog';
 import { LUXURY_EASE } from '../EditorialMotion';
 
 export type DiscoveryMode = 'booklet' | 'all' | 'regulars' | 'under500' | 'effective' | 'combos';
@@ -30,6 +29,11 @@ export const SmartDiscoveryViews: React.FC<SmartDiscoveryViewsProps> = ({
   onToggleCombo,
 }) => {
   const [under500Tier, setUnder500Tier] = useState<'all' | 'under200' | '201to500'>('all');
+  const publishedServices = usePublishedServicesCatalog();
+  const serviceById = React.useMemo(
+    () => new Map(publishedServices.map((s) => [s.id, s])),
+    [publishedServices]
+  );
 
   if (mode === 'combos') {
     return (
@@ -58,8 +62,8 @@ export const SmartDiscoveryViews: React.FC<SmartDiscoveryViewsProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {QUICK_COMBO_ROUTINES.map((combo, idx) => {
             const items = combo.serviceIds
-              .map((id) => getServiceById(id))
-              .filter((x): x is EnrichedMenuServiceItem => Boolean(x));
+              .map((id) => serviceById.get(id))
+              .filter((x): x is CatalogServiceRecord => Boolean(x));
             const totalPrice = items.reduce((sum, item) => sum + item.price, 0);
             const totalMinutes = items.reduce((sum, item) => sum + item.estimatedMinutes, 0);
             const isAllSelected =
@@ -169,7 +173,7 @@ export const SmartDiscoveryViews: React.FC<SmartDiscoveryViewsProps> = ({
     title = 'Regularly Booked Salon Essentials';
     subtitle =
       'Our most frequent, straightforward Ambur services—quick threading, hygienic waxing, neat cuts, blow-dry, and everyday care.';
-    items = ALL_MENU_SERVICES.filter((item) => item.isRegularEssential).sort(
+    items = publishedServices.filter((item) => item.isRegularEssential).sort(
       (a, b) => a.price - b.price
     );
   } else if (mode === 'under500') {
@@ -177,7 +181,7 @@ export const SmartDiscoveryViews: React.FC<SmartDiscoveryViewsProps> = ({
     title = 'Simple & Effective Services Under ₹500';
     subtitle =
       'Transparent, pocket-friendly treatments across threading, de-tan, waxing, hair cuts, spa massages, and nail grooming.';
-    items = ALL_MENU_SERVICES.filter((item) => {
+    items = publishedServices.filter((item) => {
       if (item.price > 500) return false;
       if (under500Tier === 'under200') return item.price <= 200;
       if (under500Tier === '201to500') return item.price > 200;
@@ -188,7 +192,7 @@ export const SmartDiscoveryViews: React.FC<SmartDiscoveryViewsProps> = ({
     title = 'Most Effective Glow & Care Treatments';
     subtitle =
       'Customer-favourite de-tan, clean-ups, nourishing hair spa, hot oil head massage, and glow facials that deliver clear results.';
-    items = ALL_MENU_SERVICES.filter((item) => item.isEffectivePick).sort(
+    items = publishedServices.filter((item) => item.isEffectivePick).sort(
       (a, b) => a.price - b.price
     );
   }

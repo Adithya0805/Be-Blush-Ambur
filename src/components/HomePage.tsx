@@ -19,13 +19,26 @@ import type { PortalLanguage } from '../onboarding/types';
 import {
   ACADEMY_SPOTLIGHT_IMAGE,
   BE_BLUSH_WHATSAPP_ACADEMY,
-  BE_BLUSH_WHATSAPP_BOOK,
   EDITORIAL_BRIDAL_PORTRAIT,
   HERO_BANNER_DESKTOP,
   HERO_BANNER_MOBILE,
   HOMEPAGE_REINE_COPY,
   type PillarIconKey,
 } from '../data/homepageReineData';
+import { formatEstimatedDuration } from '../data/serviceMenuData';
+import { formatHourLabel } from '../lib/bookingRules';
+import {
+  formatServicePriceLocalized,
+  getLocalizedServiceName,
+  useHiddenServiceIds,
+  usePublishedServicesCatalog,
+} from '../lib/servicesCatalog';
+import {
+  formatChairWindowLabel,
+  getActivePrimaryOffer,
+  getLocalizedOfferCopy,
+  useStudioSettings,
+} from '../lib/studioSettings';
 import { ResilientImage } from './ResilientImage';
 import {
   EditorialImageReveal,
@@ -72,6 +85,15 @@ export const HomePage: React.FC<HomePageProps> = ({
 }) => {
   const isTa = lang === 'ta';
   const content = HOMEPAGE_REINE_COPY[lang];
+  const studioSettings = useStudioSettings();
+  const publishedServices = usePublishedServicesCatalog();
+  const hiddenServiceIds = useHiddenServiceIds();
+  const activeOffer = getActivePrimaryOffer(studioSettings);
+  const activeOfferCopy = activeOffer ? getLocalizedOfferCopy(activeOffer, lang) : null;
+  const serviceById = React.useMemo(
+    () => new Map(publishedServices.map((s) => [s.id, s])),
+    [publishedServices]
+  );
   const heroRef = useRef<HTMLElement>(null);
   const { scrollYProgress: heroScrollProgress } = useScroll({
     target: heroRef,
@@ -452,17 +474,27 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </div>
 
                 <dl className="divide-y divide-[#E6DEC8] border-y border-[#E6DEC8] mb-6">
-                  {content.pillars.hoursRows
-                    .filter((row) => !row.value.includes('S.K. Road') && !row.label.includes('முகவரி') && !row.label.includes('Address'))
-                    .map((row) => (
-                      <div
-                        key={row.label}
-                        className="py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-sm tabular-nums"
-                      >
-                        <dt className="font-medium text-[#4E5852]">{row.label}</dt>
-                        <dd className="font-semibold text-[#13221B] sm:text-right">{row.value}</dd>
-                      </div>
-                    ))}
+                  <div className="py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-sm tabular-nums">
+                    <dt className="font-medium text-[#4E5852]">
+                      {isTa ? 'திங்கள் – ஞாயிறு (சலூன்)' : 'Mon – Sun (Salon)'}
+                    </dt>
+                    <dd className="font-semibold text-[#13221B] sm:text-right">
+                      {formatChairWindowLabel(
+                        studioSettings.salonOpenHour,
+                        studioSettings.salonCloseHour
+                      )}
+                    </dd>
+                  </div>
+                  <div className="py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-sm tabular-nums">
+                    <dt className="font-medium text-[#4E5852]">
+                      {isTa ? 'மணப்பெண் முகூர்த்தம்' : 'Bridal Muhurtham'}
+                    </dt>
+                    <dd className="font-semibold text-[#13221B] sm:text-right">
+                      {isTa
+                        ? `${formatHourLabel(studioSettings.bridalOpenHour)} முதல் (முன்பதிவு)`
+                        : `From ${formatHourLabel(studioSettings.bridalOpenHour)} by Reservation`}
+                    </dd>
+                  </div>
                 </dl>
 
                 <motion.button
@@ -500,40 +532,53 @@ export const HomePage: React.FC<HomePageProps> = ({
           </EditorialReveal>
 
           <StaggerGroup staggerDelay={0.05} className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-4">
-            {content.menu.rows.map((item) => {
-              const inBag = selectedBagIds.includes(item.bookingServiceId);
-              return (
-                <StaggerItem key={item.id}>
-                  <motion.div
-                    whileHover={{ y: -2 }}
-                    transition={{ duration: 0.18, ease: LUXURY_EASE }}
-                    className={`bg-white border rounded-sm px-4 sm:px-5 py-4 flex items-center justify-between gap-3 transition-all group ${
-                      inBag
-                        ? 'border-[#D4AF37] ring-1 ring-[#D4AF37]/30 shadow-[0_12px_28px_-20px_rgba(6,38,25,0.25)]'
-                        : 'border-[#E6DEC8] hover:border-[#D4AF37] hover:shadow-[0_12px_28px_-20px_rgba(6,38,25,0.22)]'
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <h3 className="font-editorial text-[1.2rem] sm:text-[1.32rem] font-semibold text-[#13221B] leading-snug">
-                        {item.name}
-                      </h3>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#4E5852] tabular-nums">
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="w-3 h-3 text-[#9E7828]" />
-                          {item.duration}
-                        </span>
-                        <span aria-hidden="true">•</span>
-                        <span className="font-semibold text-[#062619] text-sm">{item.price}</span>
+            {content.menu.rows
+              .filter((row) => !hiddenServiceIds.has(row.bookingServiceId))
+              .map((row) => {
+                const liveSvc = serviceById.get(row.bookingServiceId);
+                const displayName = liveSvc
+                  ? getLocalizedServiceName(liveSvc, lang)
+                  : row.name;
+                const displayDuration = liveSvc
+                  ? formatEstimatedDuration(liveSvc.estimatedMinutes)
+                  : row.duration;
+                const displayPrice = liveSvc
+                  ? formatServicePriceLocalized(liveSvc.price, Boolean(liveSvc.isOnwards), lang)
+                  : row.price;
+                const targetId = liveSvc ? liveSvc.id : row.bookingServiceId;
+                const inBag = selectedBagIds.includes(targetId);
+                return (
+                  <StaggerItem key={row.id}>
+                    <motion.div
+                      whileHover={{ y: -2 }}
+                      transition={{ duration: 0.18, ease: LUXURY_EASE }}
+                      className={`bg-white border rounded-sm px-4 sm:px-5 py-4 flex items-center justify-between gap-3 transition-all group ${
+                        inBag
+                          ? 'border-[#D4AF37] ring-1 ring-[#D4AF37]/30 shadow-[0_12px_28px_-20px_rgba(6,38,25,0.25)]'
+                          : 'border-[#E6DEC8] hover:border-[#D4AF37] hover:shadow-[0_12px_28px_-20px_rgba(6,38,25,0.22)]'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-editorial text-[1.2rem] sm:text-[1.32rem] font-semibold text-[#13221B] leading-snug">
+                          {displayName}
+                        </h3>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#4E5852] tabular-nums">
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3 text-[#9E7828]" />
+                            {displayDuration}
+                          </span>
+                          <span aria-hidden="true">•</span>
+                          <span className="font-semibold text-[#062619] text-sm">{displayPrice}</span>
+                        </div>
                       </div>
-                    </div>
 
-                    {onToggleBagItem ? (
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.92 }}
-                        whileHover={{ scale: 1.02 }}
-                        transition={{ duration: 0.16, ease: LUXURY_EASE }}
-                        onClick={() => onToggleBagItem(item.bookingServiceId)}
+                      {onToggleBagItem ? (
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.92 }}
+                          whileHover={{ scale: 1.02 }}
+                          transition={{ duration: 0.16, ease: LUXURY_EASE }}
+                          onClick={() => onToggleBagItem(targetId)}
                         className={`min-h-[40px] px-3.5 py-2 rounded-sm text-[11px] font-bold uppercase tracking-[0.12em] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                           inBag
                             ? 'bg-[#062619] text-[#E5C158] border border-[#D4AF37]/60'
@@ -579,7 +624,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                       <motion.button
                         type="button"
                         whileTap={{ scale: 0.96 }}
-                        onClick={() => onOpenBooking(item.bookingServiceId, item.name)}
+                        onClick={() => onOpenBooking(targetId, displayName)}
                         className="metallic-gold-btn luxury-gold-cta min-h-[40px] px-4 py-2 rounded-sm text-[11px] font-bold uppercase tracking-[0.12em] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <span>{isTa ? 'முன்பதிவு' : 'Book'}</span>
@@ -705,51 +750,62 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* =====================================================================
-       * SECTION 6: DEEP FOREST EMERALD FESTIVE PROMO BANNER WITH SHIMMER AURA
+       * SECTION 6: DEEP FOREST EMERALD FESTIVE PROMO BANNER (LIVE `public/site` OFFERS)
        * ===================================================================== */}
-      <section className="relative w-full emerald-sparkle-banner text-[#FDFBF7] border-y border-[#D4AF37]/35 py-14 sm:py-20 overflow-hidden">
-        <GoldShimmerAura />
-        <EditorialReveal className="relative z-10 max-w-[960px] mx-auto px-5 sm:px-6">
-          <div className="border border-[#D4AF37]/35 rounded-sm px-6 py-10 sm:px-12 sm:py-14 text-center bg-[#062619]/45 backdrop-blur-[2px]">
-            <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#E5C158] mb-3">
-              {content.promo.kicker}
-            </p>
-            <h2 className="font-editorial text-[clamp(2rem,4.5vw,3.4rem)] leading-[1.08] font-medium text-[#FDFBF7] text-balance mb-4">
-              {content.promo.heading}
-            </h2>
-            <p className="text-sm sm:text-[15px] text-[#FDFBF7]/84 leading-relaxed max-w-2xl mx-auto mb-8">
-              {content.promo.subtext}
-            </p>
+      {activeOffer && activeOfferCopy && (
+        <section className="relative w-full emerald-sparkle-banner text-[#FDFBF7] border-y border-[#D4AF37]/35 py-14 sm:py-20 overflow-hidden">
+          <GoldShimmerAura />
+          <EditorialReveal className="relative z-10 max-w-[960px] mx-auto px-5 sm:px-6">
+            <div className="border border-[#D4AF37]/35 rounded-sm px-6 py-10 sm:px-12 sm:py-14 text-center bg-[#062619]/45 backdrop-blur-[2px]">
+              <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#E5C158] mb-3">
+                {activeOfferCopy.kicker}
+              </p>
+              <h2 className="font-editorial text-[clamp(2rem,4.5vw,3.4rem)] leading-[1.08] font-medium text-[#FDFBF7] text-balance mb-3">
+                {activeOfferCopy.title}
+              </h2>
+              {activeOfferCopy.highlight && (
+                <p className="font-editorial italic text-2xl sm:text-3xl text-[#f7eccd] mb-3">
+                  {activeOfferCopy.highlight}
+                </p>
+              )}
+              <p className="text-sm sm:text-[15px] text-[#FDFBF7]/84 leading-relaxed max-w-2xl mx-auto mb-8">
+                {activeOfferCopy.subtitle}
+              </p>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
-              <motion.button
-                type="button"
-                whileHover={{ y: -2, scale: 1.01 }}
-                whileTap={{ scale: 0.985 }}
-                transition={{ duration: 0.16, ease: LUXURY_EASE }}
-                onClick={() => onOpenBooking('mk-hd', 'HD Bridal Makeup')}
-                className="metallic-gold-btn luxury-gold-cta min-h-[48px] px-8 py-3 rounded-sm text-xs font-bold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer group"
-              >
-                <CalendarCheck className="w-4 h-4 shrink-0" />
-                <span>{content.promo.cta}</span>
-                <ArrowRight className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
-              </motion.button>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
+                <motion.button
+                  type="button"
+                  whileHover={{ y: -2, scale: 1.01 }}
+                  whileTap={{ scale: 0.985 }}
+                  transition={{ duration: 0.16, ease: LUXURY_EASE }}
+                  onClick={() =>
+                    onOpenBooking(activeOffer.bookingServiceId || 'mk-hd', activeOfferCopy.title)
+                  }
+                  className="metallic-gold-btn luxury-gold-cta min-h-[48px] px-8 py-3 rounded-sm text-xs font-bold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer group"
+                >
+                  <CalendarCheck className="w-4 h-4 shrink-0" />
+                  <span>{activeOfferCopy.cta}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
+                </motion.button>
 
-              <motion.a
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.985 }}
-                href={BE_BLUSH_WHATSAPP_BOOK}
-                target="_blank"
-                rel="noreferrer"
-                className="min-h-[48px] px-7 py-3 rounded-sm border border-[#E5C158] bg-[#062619]/75 hover:bg-[#E5C158] text-[#FDFBF7] hover:text-[#062619] text-xs font-bold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
-              >
-                <MessageCircle className="w-4 h-4 shrink-0" />
-                <span>{isTa ? 'வாட்ஸ்அப்பில் கேட்க' : 'WHATSAPP US'}</span>
-              </motion.a>
+                <motion.a
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.985 }}
+                  href={`https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(
+                    `Hi BE BLUSH Ambur, I would like to book the ${activeOffer.titleEn} offer.`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="min-h-[48px] px-7 py-3 rounded-sm border border-[#E5C158] bg-[#062619]/75 hover:bg-[#E5C158] text-[#FDFBF7] hover:text-[#062619] text-xs font-bold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4 shrink-0" />
+                  <span>{isTa ? 'வாட்ஸ்அப்பில் கேட்க' : 'WHATSAPP US'}</span>
+                </motion.a>
+              </div>
             </div>
-          </div>
-        </EditorialReveal>
-      </section>
+          </EditorialReveal>
+        </section>
+      )}
 
       {/* =====================================================================
        * SECTION 7: STAGGERED TESTIMONIALS + CONVERSION CTAs

@@ -3,6 +3,8 @@ import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react';
 import { ArrowDown, ArrowRight, Clock, MapPin, MessageCircle, Minus, Phone, Plus } from 'lucide-react';
 import type { AppRoute } from '../../data/blushData';
 import { HOME_IMAGES, type ReineHomeCopy } from '../../data/reineHomeData';
+import { formatHourLabel } from '../../lib/bookingRules';
+import { formatChairWindowLabel, toTelHref, useStudioSettings } from '../../lib/studioSettings';
 import { ResilientImage } from '../ResilientImage';
 import {
   EditorialImageReveal,
@@ -26,6 +28,7 @@ export const HomeUpperSections: React.FC<HomeUpperSectionsProps> = ({
   onNavigate,
   onOpenBooking,
 }) => {
+  const studioSettings = useStudioSettings();
   const [openAccordionId, setOpenAccordionId] = useState<string>(
     content.accordionSplit.items[0]?.id ?? 'artists'
   );
@@ -191,33 +194,39 @@ export const HomeUpperSections: React.FC<HomeUpperSectionsProps> = ({
         <div className="max-w-[1220px] mx-auto px-5 sm:px-8 lg:px-10 py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 text-xs text-on-surface-variant">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
             <a
-              href="https://www.google.com/maps/search/?api=1&query=S.K.+Road+Krishnapuram+Ambur+Tamil+Nadu+635802"
+              href={studioSettings.mapsUrl}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 text-on-surface hover:text-primary font-medium transition-colors"
             >
               <MapPin className="w-3.5 h-3.5 text-tertiary shrink-0" />
-              <span>S.K. Road, Krishnapuram, Ambur</span>
+              <span>{studioSettings.cityShort}</span>
             </a>
             <span className="inline-flex items-center gap-1.5 tabular-nums">
               <Clock className="w-3.5 h-3.5 text-tertiary shrink-0" />
-              <span>9:00 AM – 9:00 PM · Muhurtham from 4:00 AM</span>
+              <span>
+                {formatChairWindowLabel(
+                  studioSettings.salonOpenHour,
+                  studioSettings.salonCloseHour
+                )}{' '}
+                · Muhurtham from {formatHourLabel(studioSettings.bridalOpenHour)}
+              </span>
             </span>
           </div>
 
           <div className="flex items-center gap-4 tabular-nums">
             <a
-              href="tel:+918825438080"
+              href={toTelHref(studioSettings.phonePrimary)}
               className="inline-flex items-center gap-1.5 font-semibold text-primary hover:text-tertiary transition-colors"
             >
               <Phone className="w-3.5 h-3.5 text-tertiary shrink-0" />
-              <span>+91 88254 38080</span>
+              <span>{studioSettings.phonePrimary}</span>
             </a>
             <span aria-hidden="true" className="text-outline-variant">
               |
             </span>
             <a
-              href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH%20Ambur,%20I%20would%20like%20to%20enquire%20about%20services%20or%20book%20an%20appointment."
+              href={`https://wa.me/${studioSettings.whatsappNumber}?text=Hi%20BE%20BLUSH%20Ambur,%20I%20would%20like%20to%20enquire%20about%20services%20or%20book%20an%20appointment.`}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 font-semibold text-primary hover:text-tertiary transition-colors"

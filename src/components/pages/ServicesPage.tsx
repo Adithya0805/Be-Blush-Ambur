@@ -12,11 +12,16 @@ import {
 } from 'lucide-react';
 import type { PortalLanguage } from '../../onboarding/types';
 import {
-  ALL_MENU_SERVICES,
   EnrichedMenuServiceItem,
   WaxingVariantId,
   formatEstimatedDuration,
 } from '../../data/serviceMenuData';
+import {
+  formatServicePriceLocalized,
+  getLocalizedServiceBenefit,
+  getLocalizedServiceName,
+  usePublishedServicesCatalog,
+} from '../../lib/servicesCatalog';
 import { EditorialReveal, GoldShimmerAura, LUXURY_EASE, LUXURY_SPRING } from '../EditorialMotion';
 
 interface ServicesPageProps {
@@ -111,6 +116,7 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
   onOpenBag,
 }) => {
   const isTa = lang === 'ta';
+  const publishedServices = usePublishedServicesCatalog();
   const [activeTab, setActiveTab] = useState<MobileMenuTab>('all');
   const [waxVariant, setWaxVariant] = useState<'all' | WaxingVariantId>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -141,7 +147,7 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
 
   const filteredServices = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return ALL_MENU_SERVICES.filter((item) => {
+    return publishedServices.filter((item) => {
       const group = resolveItemGroup(item);
       if (!q && activeTab !== 'all' && group !== activeTab) {
         return false;
@@ -166,13 +172,15 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
       if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
+        (item.nameTa && item.nameTa.toLowerCase().includes(q)) ||
         item.subgroupTitle.toLowerCase().includes(q) ||
         item.categoryLabel.toLowerCase().includes(q) ||
         (item.qualifier && item.qualifier.toLowerCase().includes(q)) ||
+        (item.benefitHint && item.benefitHint.toLowerCase().includes(q)) ||
         item.priceDisplay.toLowerCase().includes(q)
       );
     });
-  }, [activeTab, waxVariant, searchQuery]);
+  }, [publishedServices, activeTab, waxVariant, searchQuery]);
 
   // Group filtered services under full, clearly visible Category Headings
   const groupedSections = useMemo(() => {
@@ -223,8 +231,8 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
               </h1>
               <p className="text-sm text-[#D8E2DC] mt-2 max-w-xl leading-relaxed">
                 {isTa
-                  ? '115+ சேவைகள் • உங்கள் விருப்ப சேவைகளை பையில் சேர்த்து ஒரே நேரத்தில் முன்பதிவு செய்யுங்கள்'
-                  : '115+ treatments • Add your chosen treatments to your Bag and confirm together in Booking'}
+                  ? `${publishedServices.length} சேவைகள் • உங்கள் விருப்ப சேவைகளை பையில் சேர்த்து ஒரே நேரத்தில் முன்பதிவு செய்யுங்கள்`
+                  : `${publishedServices.length} treatments • Add your chosen treatments to your Bag and confirm together in Booking`}
               </p>
             </motion.div>
 
@@ -408,7 +416,7 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
               <p className="text-sm text-[#4E5852] mb-5">
                 {isTa
                   ? 'வேறு வார்த்தையை முயற்சிக்கவும் அல்லது முழு பட்டியலைப் பார்க்கவும்.'
-                  : 'Try another search term or browse the complete 115+ service menu.'}
+                  : 'Try another search term or browse the complete service menu.'}
               </p>
               <button
                 type="button"
@@ -465,11 +473,22 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
                         >
                           {/* Row 1: Full Unclipped Service Heading + Exact INR Price */}
                           <div className="flex items-start justify-between gap-3">
-                            <h3 className="text-[15px] sm:text-base font-semibold text-[#13221B] leading-snug break-words flex-1 min-w-0">
-                              {item.name}
-                            </h3>
+                            <div className="flex-1 min-w-0">
+                              <h3 className="text-[15px] sm:text-base font-semibold text-[#13221B] leading-snug break-words">
+                                {getLocalizedServiceName(item, lang)}
+                              </h3>
+                              {getLocalizedServiceBenefit(item, lang) && (
+                                <p className="text-xs text-[#6B7670] mt-0.5 leading-snug">
+                                  {getLocalizedServiceBenefit(item, lang)}
+                                </p>
+                              )}
+                            </div>
                             <span className="font-editorial text-lg sm:text-xl font-bold text-[#062619] tabular-nums whitespace-nowrap shrink-0">
-                              {item.priceDisplay}
+                              {formatServicePriceLocalized(
+                                item.price,
+                                Boolean(item.isOnwards),
+                                lang
+                              )}
                             </span>
                           </div>
 

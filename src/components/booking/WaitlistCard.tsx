@@ -21,6 +21,7 @@ import {
 } from '../../lib/bookingService';
 import { LUXURY_EASE } from '../EditorialMotion';
 import type { PortalLanguage } from '../../onboarding/types';
+import { QuotaFallbackNotice } from './QuotaFallbackNotice';
 
 interface WaitlistCardProps {
   lang: PortalLanguage;
@@ -248,13 +249,14 @@ export const WaitlistCard: React.FC<WaitlistCardProps> = ({
           </div>
 
           {error && (
-            <div
-              role="alert"
-              className="p-3 bg-error-container text-error text-xs flex items-start gap-2 border border-error/25"
-            >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
+            <QuotaFallbackNotice
+              lang={lang}
+              errorMessage={error}
+              whatsappContextText={`Hi BE BLUSH Ambur, please add me to the priority waitlist on ${formatPrettyDate(
+                date,
+                lang
+              )} for ${serviceName} (${priceLabel}). Name: ${name}, Phone: ${phone}`}
+            />
           )}
 
           <button

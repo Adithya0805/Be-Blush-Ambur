@@ -4,6 +4,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { MapPin, Phone, MessageCircle, Camera, Clock, X } from 'lucide-react';
 import type { AppRoute } from '../data/blushData';
 import type { PortalLanguage } from '../onboarding/types';
+import { formatHourLabel } from '../lib/bookingRules';
+import { formatChairWindowLabel, toTelHref, useStudioSettings } from '../lib/studioSettings';
 import { BeBlushOfficialLogo } from './BeBlushOfficialLogo';
 import { LUXURY_EASE } from './EditorialMotion';
 
@@ -47,10 +49,13 @@ export const Footer: React.FC<FooterProps> = ({
     { route: 'contact', label: lang === 'ta' ? 'தொடர்பு' : 'CONTACT', href: '#contact' },
   ];
 
+  const studioSettings = useStudioSettings();
   const tagline =
     lang === 'ta'
-      ? 'ஆம்பூரின் மையத்தில் தென்னிந்திய மணப்பெண் ஒப்பனை, கொரியன் சருமப் பராமரிப்பு, கெராட்டின் கூந்தல் சிகிச்சை மற்றும் அழகுக்கலை கல்வி.'
-      : 'South Indian bridal artistry, Korean glass-skin facials, Keratin hair care, and certified beauty education in the heart of Ambur.';
+      ? studioSettings.taglineTa ||
+        'ஆம்பூரின் மையத்தில் தென்னிந்திய மணப்பெண் ஒப்பனை, கொரியன் சருமப் பராமரிப்பு, கெராட்டின் கூந்தல் சிகிச்சை மற்றும் அழகுக்கலை கல்வி.'
+      : studioSettings.taglineEn ||
+        'South Indian bridal artistry, Korean glass-skin facials, Keratin hair care, and certified beauty education in the heart of Ambur.';
 
   return (
     <footer className="w-full bg-[#062619] text-[#FDFBF7] pt-14 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-12 border-t border-[#D4AF37]/30">
@@ -71,7 +76,9 @@ export const Footer: React.FC<FooterProps> = ({
             </p>
             <div className="flex items-center gap-5">
               <a
-                href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH%20Ambur,%20I%20would%20like%20to%20enquire%20about%20services%20or%20book%20a%20slot."
+                href={`https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(
+                  'Hi BE BLUSH Ambur, I would like to enquire about services or book a slot.'
+                )}`}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#E5C158] hover:text-white transition-colors"
@@ -79,15 +86,17 @@ export const Footer: React.FC<FooterProps> = ({
                 <MessageCircle className="w-4 h-4 shrink-0" />
                 <span>{lang === 'ta' ? 'வாட்ஸ்அப்' : 'WHATSAPP'}</span>
               </a>
-              <a
-                href="https://www.instagram.com/beblush_ambur/"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#FDFBF7]/80 hover:text-[#E5C158] transition-colors"
-              >
-                <Camera className="w-4 h-4 shrink-0" />
-                <span>@beblush_ambur</span>
-              </a>
+              {studioSettings.instagramUrl && studioSettings.instagramHandle && (
+                <a
+                  href={studioSettings.instagramUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#FDFBF7]/80 hover:text-[#E5C158] transition-colors"
+                >
+                  <Camera className="w-4 h-4 shrink-0" />
+                  <span>{studioSettings.instagramHandle}</span>
+                </a>
+              )}
             </div>
           </div>
 
@@ -129,12 +138,12 @@ export const Footer: React.FC<FooterProps> = ({
               <div className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-[#E5C158] shrink-0 mt-0.5" />
                 <a
-                  href="https://www.google.com/maps/search/?api=1&query=S.K.+Road+Krishnapuram+Ambur+Tamil+Nadu+635802"
+                  href={studioSettings.mapsUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="text-[#FDFBF7]/88 hover:text-[#E5C158] transition-colors"
                 >
-                  S.K. Road, Krishnapuram, Ambur 635802
+                  {studioSettings.addressLine}
                 </a>
               </div>
 
@@ -143,13 +152,23 @@ export const Footer: React.FC<FooterProps> = ({
                 <div className="text-[#FDFBF7]/84 tabular-nums leading-relaxed">
                   <div>
                     {lang === 'ta'
-                      ? 'திங்கள் – ஞாயிறு: காலை 9:00 – இரவு 9:00'
-                      : 'Mon – Sun: 9:00 AM – 9:00 PM'}
+                      ? `திங்கள் – ஞாயிறு: ${formatChairWindowLabel(
+                          studioSettings.salonOpenHour,
+                          studioSettings.salonCloseHour
+                        )}`
+                      : `Mon – Sun: ${formatChairWindowLabel(
+                          studioSettings.salonOpenHour,
+                          studioSettings.salonCloseHour
+                        )}`}
                   </div>
                   <div className="text-[#E5C158]/90 text-xs mt-0.5">
                     {lang === 'ta'
-                      ? 'மணப்பெண் முகூர்த்தம்: அதிகாலை 4:00 முதல் (முன்பதிவு)'
-                      : 'Bridal Muhurtham: From 4:00 AM (By Reservation)'}
+                      ? `மணப்பெண் முகூர்த்தம்: ${formatHourLabel(
+                          studioSettings.bridalOpenHour
+                        )} முதல் (முன்பதிவு)`
+                      : `Bridal Muhurtham: From ${formatHourLabel(
+                          studioSettings.bridalOpenHour
+                        )} (By Reservation)`}
                   </div>
                 </div>
               </div>
@@ -158,17 +177,19 @@ export const Footer: React.FC<FooterProps> = ({
                 <Phone className="w-4 h-4 text-[#E5C158] shrink-0 mt-0.5" />
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
                   <a
-                    href="tel:+918825438080"
+                    href={toTelHref(studioSettings.phonePrimary)}
                     className="text-[#FDFBF7]/92 hover:text-[#E5C158] font-medium transition-colors"
                   >
-                    +91 88254 38080
+                    {studioSettings.phonePrimary}
                   </a>
-                  <a
-                    href="tel:+919344348207"
-                    className="text-[#FDFBF7]/92 hover:text-[#E5C158] font-medium transition-colors"
-                  >
-                    +91 93443 48207
-                  </a>
+                  {studioSettings.phoneSecondary && (
+                    <a
+                      href={toTelHref(studioSettings.phoneSecondary)}
+                      className="text-[#FDFBF7]/92 hover:text-[#E5C158] font-medium transition-colors"
+                    >
+                      {studioSettings.phoneSecondary}
+                    </a>
+                  )}
                 </div>
               </div>
             </div>

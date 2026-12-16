@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
@@ -11,8 +12,17 @@ import {
   setDoc,
   Timestamp,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  getCachedBookingsRange,
+  getCachedSlotLocksRange,
+  invalidateAdminBookingCache,
+  invalidateAdminSlotLocksCache,
+  setCachedBookingsRange,
+  setCachedSlotLocksRange,
+} from './adminCache';
 import {
   BookingSource,
   BookingStatus,
@@ -620,6 +630,84 @@ export function subscribeBookingPass(
   );
 }
 
+function parseBookingDoc(id: string, d: Record<string, unknown>): BookingRecord {
+  const dateStr = String(d.date || '');
+  const startHour = Number(d.hour ?? 9);
+  const chairId: ChairId =
+    d.chairId === 'bridal' || String(d.slotKey || '').includes('_bridal_')
+      ? 'bridal'
+      : 'salon';
+  const slotKey = String(d.slotKey || buildSlotKey(dateStr, startHour, chairId));
+  const slotCount =
+    typeof d.slotCount === 'number' && d.slotCount >= 1
+      ? Math.min(MAX_CONSECUTIVE_SLOTS, Math.floor(d.slotCount))
+      : Array.isArray(d.slotKeys) && d.slotKeys.length >= 1
+      ? Math.min(MAX_CONSECUTIVE_SLOTS, d.slotKeys.length)
+      : 1;
+  const slotKeys =
+    Array.isArray(d.slotKeys) && d.slotKeys.length >= 1
+      ? d.slotKeys.map((k: unknown) => String(k))
+      : slotCount > 1
+      ? getConsecutiveSlotKeys(dateStr, startHour, slotCount, chairId)
+      : [slotKey];
+  const estimatedMinutes =
+    typeof d.estimatedMinutes === 'number' && d.estimatedMinutes > 0
+      ? Math.floor(d.estimatedMinutes)
+      : slotCount * 60;
+  const startEpochMs =
+    typeof d.startEpochMs === 'number' && d.startEpochMs > 0
+      ? d.startEpochMs
+      : computeSlotStartEpochMs(dateStr, startHour);
+  const createdAtMs = readTimestampMs(d.createdAt) ?? startEpochMs;
+
+  return {
+    id,
+    referenceCode: String(d.referenceCode || ''),
+    passKey: typeof d.passKey === 'string' ? d.passKey : undefined,
+    chairId,
+    slotKey,
+    slotCount,
+    slotKeys,
+    estimatedMinutes,
+    date: dateStr,
+    hour: startHour,
+    startEpochMs,
+    serviceId: String(d.serviceId || ''),
+    serviceName: String(d.serviceName || ''),
+    priceLabel: String(d.priceLabel || ''),
+    customerName: String(d.customerName || ''),
+    customerPhone: String(d.customerPhone || ''),
+    notes: String(d.notes || ''),
+    status: (d.status as BookingStatus) || 'held',
+    source: (d.source as BookingSource) || 'online',
+    paymentTerms: 'pay_at_studio',
+    expiresAtMs: readTimestampMs(d.expiresAt),
+    createdAtMs,
+    createdAt: (d.createdAt as Timestamp) || null,
+    updatedAt: (d.updatedAt as Timestamp) || null,
+  };
+}
+
+function parseWaitlistDoc(id: string, d: Record<string, unknown>): WaitlistRequestRecord {
+  return {
+    id,
+    date: String(d.date || ''),
+    chairId: d.chairId === 'bridal' ? 'bridal' : 'salon',
+    preferredWindow: (d.preferredWindow as WaitlistWindow) || 'any',
+    serviceId: String(d.serviceId || ''),
+    serviceName: String(d.serviceName || ''),
+    priceLabel: String(d.priceLabel || ''),
+    estimatedMinutes: Number(d.estimatedMinutes || 60),
+    slotCount: Number(d.slotCount || 1),
+    customerName: String(d.customerName || ''),
+    customerPhone: String(d.customerPhone || ''),
+    notes: String(d.notes || ''),
+    status: (d.status as WaitlistStatus) || 'waiting',
+    createdAt: (d.createdAt as Timestamp) || null,
+    updatedAt: (d.updatedAt as Timestamp) || null,
+  };
+}
+
 export function subscribeAdminBookings(
   onData: (bookings: BookingRecord[]) => void,
   onError: (err: Error) => void
@@ -630,68 +718,174 @@ export function subscribeAdminBookings(
     (snapshot) => {
       const items: BookingRecord[] = [];
       snapshot.forEach((docSnap) => {
-        const d = docSnap.data();
-        const dateStr = String(d.date || '');
-        const startHour = Number(d.hour ?? 9);
-        const chairId: ChairId =
-          d.chairId === 'bridal' || String(d.slotKey || '').includes('_bridal_')
-            ? 'bridal'
-            : 'salon';
-        const slotKey = String(d.slotKey || buildSlotKey(dateStr, startHour, chairId));
-        const slotCount =
-          typeof d.slotCount === 'number' && d.slotCount >= 1
-            ? Math.min(MAX_CONSECUTIVE_SLOTS, Math.floor(d.slotCount))
-            : Array.isArray(d.slotKeys) && d.slotKeys.length >= 1
-            ? Math.min(MAX_CONSECUTIVE_SLOTS, d.slotKeys.length)
-            : 1;
-        const slotKeys =
-          Array.isArray(d.slotKeys) && d.slotKeys.length >= 1
-            ? d.slotKeys.map((k: unknown) => String(k))
-            : slotCount > 1
-            ? getConsecutiveSlotKeys(dateStr, startHour, slotCount, chairId)
-            : [slotKey];
-        const estimatedMinutes =
-          typeof d.estimatedMinutes === 'number' && d.estimatedMinutes > 0
-            ? Math.floor(d.estimatedMinutes)
-            : slotCount * 60;
-        const startEpochMs =
-          typeof d.startEpochMs === 'number' && d.startEpochMs > 0
-            ? d.startEpochMs
-            : computeSlotStartEpochMs(dateStr, startHour);
-        const createdAtMs = readTimestampMs(d.createdAt) ?? startEpochMs;
-
-        items.push({
-          id: docSnap.id,
-          referenceCode: String(d.referenceCode || ''),
-          passKey: typeof d.passKey === 'string' ? d.passKey : undefined,
-          chairId,
-          slotKey,
-          slotCount,
-          slotKeys,
-          estimatedMinutes,
-          date: dateStr,
-          hour: startHour,
-          startEpochMs,
-          serviceId: String(d.serviceId || ''),
-          serviceName: String(d.serviceName || ''),
-          priceLabel: String(d.priceLabel || ''),
-          customerName: String(d.customerName || ''),
-          customerPhone: String(d.customerPhone || ''),
-          notes: String(d.notes || ''),
-          status: (d.status as BookingStatus) || 'held',
-          source: (d.source as BookingSource) || 'online',
-          paymentTerms: 'pay_at_studio',
-          expiresAtMs: readTimestampMs(d.expiresAt),
-          createdAtMs,
-          createdAt: (d.createdAt as Timestamp) || null,
-          updatedAt: (d.updatedAt as Timestamp) || null,
-        });
+        items.push(parseBookingDoc(docSnap.id, docSnap.data() as Record<string, unknown>));
       });
       onData(items);
     },
     (error) => {
       onError(error);
     }
+  );
+}
+
+/**
+ * Low-read Today Desk subscription:
+ * Subscribes only to today's bookings (date == todayStr) plus active pending holds (status == 'held')
+ * so historical appointments are never re-read on mount, while seeding immediately from local cache.
+ */
+export function subscribeAdminTodayBookings(
+  todayStr: string,
+  onData: (bookings: BookingRecord[], meta: { fromCache: boolean; syncedAt: number }) => void,
+  onError: (err: Error) => void
+): () => void {
+  const cachedToday = getCachedBookingsRange(todayStr, todayStr);
+  if (cachedToday) {
+    onData(cachedToday.bookings, { fromCache: true, syncedAt: cachedToday.fetchedAt });
+  }
+
+  let todayMap = new Map<string, BookingRecord>();
+  let heldMap = new Map<string, BookingRecord>();
+  let gotToday = false;
+  let gotHeld = false;
+
+  const emitMerged = () => {
+    const merged = new Map<string, BookingRecord>();
+    for (const [id, item] of todayMap) merged.set(id, item);
+    for (const [id, item] of heldMap) merged.set(id, item);
+    const list = Array.from(merged.values());
+    if (gotToday) {
+      setCachedBookingsRange(todayStr, todayStr, Array.from(todayMap.values()), false);
+    }
+    onData(list, { fromCache: !(gotToday || gotHeld), syncedAt: Date.now() });
+  };
+
+  const unsubToday = onSnapshot(
+    query(collection(db, 'bookings'), where('date', '==', todayStr)),
+    (snapshot) => {
+      const next = new Map<string, BookingRecord>();
+      snapshot.forEach((docSnap) => {
+        next.set(docSnap.id, parseBookingDoc(docSnap.id, docSnap.data() as Record<string, unknown>));
+      });
+      todayMap = next;
+      gotToday = true;
+      emitMerged();
+    },
+    (error) => onError(error)
+  );
+
+  const unsubHeld = onSnapshot(
+    query(collection(db, 'bookings'), where('status', '==', 'held')),
+    (snapshot) => {
+      const next = new Map<string, BookingRecord>();
+      snapshot.forEach((docSnap) => {
+        next.set(docSnap.id, parseBookingDoc(docSnap.id, docSnap.data() as Record<string, unknown>));
+      });
+      heldMap = next;
+      gotHeld = true;
+      emitMerged();
+    },
+    (error) => onError(error)
+  );
+
+  return () => {
+    unsubToday();
+    unsubHeld();
+  };
+}
+
+/**
+ * Cache-first date-range query for Calendar, Customers & Reports to keep Spark reads minimal.
+ */
+export async function fetchAdminBookingsByDateRange(
+  startDate: string,
+  endDate: string,
+  options?: { forceRefresh?: boolean; ttlMs?: number }
+): Promise<{ bookings: BookingRecord[]; fromCache: boolean; fetchedAt: number }> {
+  if (!options?.forceRefresh) {
+    const cached = getCachedBookingsRange(startDate, endDate, options?.ttlMs);
+    if (cached) {
+      return { bookings: cached.bookings, fromCache: true, fetchedAt: cached.fetchedAt };
+    }
+  }
+
+  try {
+    const q = query(
+      collection(db, 'bookings'),
+      where('date', '>=', startDate),
+      where('date', '<=', endDate)
+    );
+    const snapshot = await getDocs(q);
+    const items: BookingRecord[] = [];
+    snapshot.forEach((docSnap) => {
+      items.push(parseBookingDoc(docSnap.id, docSnap.data() as Record<string, unknown>));
+    });
+    const entry = setCachedBookingsRange(startDate, endDate, items, true);
+    return { bookings: entry.bookings, fromCache: false, fetchedAt: entry.fetchedAt };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, `bookings/${startDate}..${endDate}`);
+  }
+}
+
+/**
+ * Cache-first date-range query on slotLocks for month Calendar indicators.
+ */
+export async function fetchAdminSlotLocksByDateRange(
+  startDate: string,
+  endDate: string,
+  options?: { forceRefresh?: boolean; ttlMs?: number }
+): Promise<{ locksByDate: Record<string, PureDualChairLocks>; fromCache: boolean; fetchedAt: number }> {
+  if (!options?.forceRefresh) {
+    const cached = getCachedSlotLocksRange(startDate, endDate, options?.ttlMs);
+    if (cached) {
+      return { locksByDate: cached.locksByDate, fromCache: true, fetchedAt: cached.fetchedAt };
+    }
+  }
+
+  try {
+    const q = query(
+      collection(db, 'slotLocks'),
+      where('date', '>=', startDate),
+      where('date', '<=', endDate)
+    );
+    const snapshot = await getDocs(q);
+    const byDate: Record<string, PureDualChairLocks> = {};
+    snapshot.forEach((docSnap) => {
+      const parsed = parseSlotLockDoc(docSnap.id, docSnap.data() as Record<string, unknown>);
+      if (!parsed || !parsed.date) return;
+      if (!byDate[parsed.date]) {
+        byDate[parsed.date] = createEmptyDualChairLocks();
+      }
+      byDate[parsed.date][parsed.chairId][parsed.hour] = parsed;
+    });
+    const entry = setCachedSlotLocksRange(startDate, endDate, byDate);
+    return { locksByDate: entry.locksByDate, fromCache: false, fetchedAt: entry.fetchedAt };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, `slotLocks/${startDate}..${endDate}`);
+  }
+}
+
+export function subscribeAdminActiveWaitlist(
+  minDateStr: string,
+  onData: (requests: WaitlistRequestRecord[]) => void,
+  onError: (err: Error) => void
+): () => void {
+  const q = query(collection(db, 'waitlistRequests'), where('date', '>=', minDateStr));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: WaitlistRequestRecord[] = [];
+      snapshot.forEach((docSnap) => {
+        items.push(parseWaitlistDoc(docSnap.id, docSnap.data() as Record<string, unknown>));
+      });
+      items.sort((a, b) => {
+        const aScore = a.status === 'waiting' ? 0 : a.status === 'contacted' ? 1 : 2;
+        const bScore = b.status === 'waiting' ? 0 : b.status === 'contacted' ? 1 : 2;
+        if (aScore !== bScore) return aScore - bScore;
+        return a.date.localeCompare(b.date);
+      });
+      onData(items);
+    },
+    (error) => onError(error)
   );
 }
 
@@ -705,24 +899,7 @@ export function subscribeAdminWaitlist(
     (snapshot) => {
       const items: WaitlistRequestRecord[] = [];
       snapshot.forEach((docSnap) => {
-        const d = docSnap.data();
-        items.push({
-          id: docSnap.id,
-          date: String(d.date || ''),
-          chairId: d.chairId === 'bridal' ? 'bridal' : 'salon',
-          preferredWindow: (d.preferredWindow as WaitlistWindow) || 'any',
-          serviceId: String(d.serviceId || ''),
-          serviceName: String(d.serviceName || ''),
-          priceLabel: String(d.priceLabel || ''),
-          estimatedMinutes: Number(d.estimatedMinutes || 60),
-          slotCount: Number(d.slotCount || 1),
-          customerName: String(d.customerName || ''),
-          customerPhone: String(d.customerPhone || ''),
-          notes: String(d.notes || ''),
-          status: (d.status as WaitlistStatus) || 'waiting',
-          createdAt: (d.createdAt as Timestamp) || null,
-          updatedAt: (d.updatedAt as Timestamp) || null,
-        });
+        items.push(parseWaitlistDoc(docSnap.id, docSnap.data() as Record<string, unknown>));
       });
       onData(items);
     },
@@ -885,6 +1062,9 @@ export async function createSlotHold(input: CreateSlotHoldInput): Promise<Bookin
     }
     handleFirestoreError(error, OperationType.WRITE, `bookings/${bookingId}`);
   }
+
+  invalidateAdminBookingCache(input.date);
+  invalidateAdminSlotLocksCache(input.date);
 
   return {
     id: bookingId,
@@ -1051,6 +1231,9 @@ export async function createAdminWalkInBooking(
     }
     handleFirestoreError(error, OperationType.WRITE, `bookings/${bookingId}`);
   }
+
+  invalidateAdminBookingCache(input.date);
+  invalidateAdminSlotLocksCache(input.date);
 
   return {
     id: bookingId,
@@ -1437,6 +1620,8 @@ export async function confirmBookingSlot(booking: BookingRecord): Promise<void> 
     }
     handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
   }
+  invalidateAdminBookingCache(booking.date);
+  invalidateAdminSlotLocksCache(booking.date);
 }
 
 async function releaseBookingWithStatus(
@@ -1476,6 +1661,8 @@ async function releaseBookingWithStatus(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
   }
+  invalidateAdminBookingCache(booking.date);
+  invalidateAdminSlotLocksCache(booking.date);
 }
 
 export async function rejectBookingSlot(booking: BookingRecord): Promise<void> {
@@ -1506,6 +1693,7 @@ export async function completeBooking(booking: BookingRecord): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
   }
+  invalidateAdminBookingCache(booking.date);
 }
 
 export async function toggleStudioHourBlock(
@@ -1533,4 +1721,52 @@ export async function toggleStudioHourBlock(
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `slotLocks/${slotKey}`);
   }
+  invalidateAdminSlotLocksCache(date);
+}
+
+export async function batchToggleDayChairBlocks(
+  date: string,
+  chairId: ChairId,
+  mode: 'block_open' | 'unblock_all',
+  currentLocks: Record<number, SlotLockRecord>
+): Promise<number> {
+  const hours = getHoursForChair(chairId);
+  const batch = writeBatch(db);
+  const nowMs = Date.now();
+  let changed = 0;
+
+  for (const hour of hours) {
+    const existing = currentLocks[hour];
+    if (mode === 'block_open') {
+      const hasActiveGuest = Boolean(
+        existing && existing.status !== 'blocked' && !isSlotLockExpired(existing, nowMs)
+      );
+      if (hasActiveGuest || existing?.status === 'blocked') continue;
+      const slotKey = existing?.slotKey || buildSlotKey(date, hour, chairId);
+      batch.set(doc(db, 'slotLocks', slotKey), {
+        date,
+        chairId,
+        hour,
+        status: 'blocked',
+        bookingId: 'studio_block',
+        updatedAt: serverTimestamp(),
+      });
+      changed += 1;
+    } else {
+      if (existing?.status !== 'blocked') continue;
+      const slotKey = existing.slotKey || buildSlotKey(date, hour, chairId);
+      batch.delete(doc(db, 'slotLocks', slotKey));
+      changed += 1;
+    }
+  }
+
+  if (changed === 0) return 0;
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `slotLocks/${date}/${chairId}`);
+  }
+  invalidateAdminSlotLocksCache(date);
+  return changed;
 }

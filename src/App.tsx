@@ -2,10 +2,10 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { AppRoute, GalleryLook } from './data/blushData';
 import {
-  ALL_MENU_SERVICES,
   EnrichedMenuServiceItem,
   formatEstimatedDuration,
 } from './data/serviceMenuData';
+import { CatalogServiceRecord, usePublishedServicesCatalog } from './lib/servicesCatalog';
 import { Header } from './components/Header';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Footer } from './components/Footer';
@@ -144,6 +144,7 @@ export function App() {
       return [];
     }
   });
+  const publishedServices = usePublishedServicesCatalog();
   const [selectedLook, setSelectedLook] = useState<GalleryLook | null>(null);
   const [bookingServiceId, setBookingServiceId] = useState<string>(
     () => parseLocationRoute().serviceParam
@@ -296,11 +297,11 @@ export function App() {
   }, []);
 
   const selectedBagItems = useMemo(() => {
-    const byId = new Map(ALL_MENU_SERVICES.map((item) => [item.id, item]));
+    const byId = new Map(publishedServices.map((item) => [item.id, item]));
     return selectedBagIds
       .map((id) => byId.get(id))
-      .filter((item): item is EnrichedMenuServiceItem => Boolean(item));
-  }, [selectedBagIds]);
+      .filter((item): item is CatalogServiceRecord => Boolean(item));
+  }, [selectedBagIds, publishedServices]);
 
   const bagEstimatedTotal = useMemo(
     () => selectedBagItems.reduce((sum, item) => sum + item.price, 0),
@@ -319,10 +320,10 @@ export function App() {
 
   const bagQuickAddOns = useMemo(() => {
     return QUICK_ADDON_PRIORITY_IDS.filter((id) => !selectedBagIds.includes(id))
-      .map((id) => ALL_MENU_SERVICES.find((item) => item.id === id))
-      .filter((item): item is EnrichedMenuServiceItem => Boolean(item))
+      .map((id) => publishedServices.find((item) => item.id === id))
+      .filter((item): item is CatalogServiceRecord => Boolean(item))
       .slice(0, 3);
-  }, [selectedBagIds]);
+  }, [selectedBagIds, publishedServices]);
 
   const bagWhatsappMessage = useMemo(() => {
     if (selectedBagItems.length === 0) return '';
@@ -342,7 +343,7 @@ export function App() {
 
     // If a specific catalog service was passed, ensure it is in the shared bag too
     if (targetVal) {
-      const exactCatalogItem = ALL_MENU_SERVICES.find((item) => item.id === targetVal);
+      const exactCatalogItem = publishedServices.find((item) => item.id === targetVal);
       if (exactCatalogItem) {
         setSelectedBagIds((prev) =>
           prev.includes(exactCatalogItem.id) ? prev : [...prev, exactCatalogItem.id]
@@ -438,7 +439,7 @@ export function App() {
     );
   }
 
-  const hasDedicatedChrome = currentRoute === 'slots';
+  const hasDedicatedChrome = currentRoute === 'slots' || currentRoute === 'admin';
   const isPublicCustomerRoute = currentRoute !== 'admin';
 
   return (
@@ -463,7 +464,7 @@ export function App() {
             />
           )}
 
-          <main className={`flex-1 w-full ${currentRoute === 'admin' ? 'pt-16 md:pt-20' : ''}`}>
+          <main className="flex-1 w-full">
             <AnimatePresence mode="wait">
               <PageTransition routeKey={currentRoute}>
                 {currentRoute === 'home' && (
@@ -551,7 +552,11 @@ export function App() {
                       </div>
                     }
                   >
-                    <AdminDashboard />
+                    <AdminDashboard
+                      lang={portalLang}
+                      onChangeLang={handleChangeLang}
+                      onBackHome={() => handleNavigate('home')}
+                    />
                   </Suspense>
                 )}
               </PageTransition>

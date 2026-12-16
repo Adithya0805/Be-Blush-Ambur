@@ -16,6 +16,7 @@ import {
   type HomeJournalArticle,
   type ReineHomeCopy,
 } from '../../data/reineHomeData';
+import { getActivePrimaryOffer, useStudioSettings } from '../../lib/studioSettings';
 import { ResilientImage } from '../ResilientImage';
 import {
   EditorialImageReveal,
@@ -38,6 +39,8 @@ export const HomeLowerSections: React.FC<HomeLowerSectionsProps> = ({
   onNavigate,
   onOpenBooking,
 }) => {
+  const studioSettings = useStudioSettings();
+  const activeOffer = getActivePrimaryOffer(studioSettings);
   const [reviewPage, setReviewPage] = useState<number>(0);
   const [activeArticle, setActiveArticle] = useState<HomeJournalArticle | null>(null);
   const [vipInput, setVipInput] = useState<string>('');
@@ -315,26 +318,26 @@ export const HomeLowerSections: React.FC<HomeLowerSectionsProps> = ({
         <div className="relative z-10 max-w-[920px] mx-auto px-5 sm:px-8 text-center">
           <EditorialReveal>
             <p className="text-[11px] sm:text-xs uppercase tracking-[0.24em] text-[#e6c770] font-semibold mb-4">
-              {content.offerBanner.kicker}
+              {activeOffer ? activeOffer.kickerEn || content.offerBanner.kicker : content.offerBanner.kicker}
             </p>
             <h2 className="font-editorial text-[clamp(2.3rem,5.4vw,4.15rem)] leading-[1.06] font-medium text-white text-balance mb-3">
-              {content.offerBanner.title}
+              {activeOffer ? activeOffer.titleEn || content.offerBanner.title : content.offerBanner.title}
             </h2>
             <p className="font-editorial italic text-2xl sm:text-3xl text-[#f7eccd] mb-5">
-              {content.offerBanner.highlight}
+              {activeOffer ? activeOffer.highlightEn || content.offerBanner.highlight : content.offerBanner.highlight}
             </p>
             <p className="text-sm sm:text-base text-[#f8f5ec]/85 leading-relaxed max-w-xl mx-auto mb-9">
-              {content.offerBanner.subtitle}
+              {activeOffer ? activeOffer.subtitleEn || content.offerBanner.subtitle : content.offerBanner.subtitle}
             </p>
             <motion.button
               type="button"
               whileHover={{ y: -2 }}
               whileTap={{ scale: 0.98 }}
               transition={{ duration: 0.18, ease: LUXURY_EASE }}
-              onClick={() => onOpenBooking('hd-bridal')}
+              onClick={() => onOpenBooking(activeOffer?.bookingServiceId || 'hd-bridal')}
               className="editorial-btn-outline-light min-h-[50px] px-10 py-3.5 text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2.5 whitespace-nowrap cursor-pointer"
             >
-              <span>{content.offerBanner.cta}</span>
+              <span>{activeOffer ? activeOffer.ctaEn || content.offerBanner.cta : content.offerBanner.cta}</span>
               <ArrowRight className="w-4 h-4" />
             </motion.button>
           </EditorialReveal>
@@ -678,7 +681,7 @@ export const HomeLowerSections: React.FC<HomeLowerSectionsProps> = ({
                       {content.vipBanner.successBody}
                     </p>
                     <a
-                      href={`https://wa.me/918825438080?text=${encodeURIComponent(
+                      href={`https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(
                         `Hi BE BLUSH Ambur, please add me (${vipInput.trim()}) to seasonal glow & bridal offers.`
                       )}`}
                       target="_blank"

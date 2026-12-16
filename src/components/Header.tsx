@@ -8,6 +8,7 @@ import { BeBlushOfficialLogo } from './BeBlushOfficialLogo';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { LUXURY_EASE, LUXURY_SPRING, ScrollProgressBar } from './EditorialMotion';
 import { useScrollChromeVisibility } from '../hooks/useScrollChromeVisibility';
+import { toTelHref, useStudioSettings } from '../lib/studioSettings';
 
 interface HeaderProps {
   currentRoute: AppRoute;
@@ -33,6 +34,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { isScrolled } = useScrollChromeVisibility();
+  const studioSettings = useStudioSettings();
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -259,20 +261,22 @@ export const Header: React.FC<HeaderProps> = ({
                     <div className="grid grid-cols-2 gap-2.5 tabular-nums">
                       <motion.a
                         whileTap={{ scale: 0.97 }}
-                        href="tel:+918825438080"
+                        href={toTelHref(studioSettings.phonePrimary)}
                         className="min-h-[44px] px-3 py-2 rounded-sm border border-[#D4AF37]/35 bg-[#062619] text-[#FDFBF7] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                       >
                         <Phone className="w-3.5 h-3.5 text-[#E5C158] shrink-0" />
-                        <span>+91 88254 38080</span>
+                        <span>{studioSettings.phonePrimary}</span>
                       </motion.a>
-                      <motion.a
-                        whileTap={{ scale: 0.97 }}
-                        href="tel:+919344348207"
-                        className="min-h-[44px] px-3 py-2 rounded-sm border border-[#D4AF37]/35 bg-[#062619] text-[#FDFBF7] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-                      >
-                        <Phone className="w-3.5 h-3.5 text-[#E5C158] shrink-0" />
-                        <span>+91 93443 48207</span>
-                      </motion.a>
+                      {studioSettings.phoneSecondary && (
+                        <motion.a
+                          whileTap={{ scale: 0.97 }}
+                          href={toTelHref(studioSettings.phoneSecondary)}
+                          className="min-h-[44px] px-3 py-2 rounded-sm border border-[#D4AF37]/35 bg-[#062619] text-[#FDFBF7] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                        >
+                          <Phone className="w-3.5 h-3.5 text-[#E5C158] shrink-0" />
+                          <span>{studioSettings.phoneSecondary}</span>
+                        </motion.a>
+                      )}
                     </div>
                   </div>
 

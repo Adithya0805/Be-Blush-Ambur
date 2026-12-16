@@ -4,6 +4,7 @@ import { CalendarCheck, MessageCircle } from 'lucide-react';
 import type { AppRoute } from '../data/blushData';
 import type { PortalLanguage } from '../onboarding/types';
 import { useScrollChromeVisibility } from '../hooks/useScrollChromeVisibility';
+import { useStudioSettings } from '../lib/studioSettings';
 import { LUXURY_EASE } from './EditorialMotion';
 
 interface MobileBottomNavProps {
@@ -38,6 +39,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   hasBagItems = false,
   onOpenBooking,
 }) => {
+  const studioSettings = useStudioSettings();
   const { chromeVisible } = useScrollChromeVisibility();
 
   const isExcludedRoute =
@@ -54,7 +56,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   const whatsappText =
     WHATSAPP_BY_ROUTE[currentRoute] ??
     'Hi BE BLUSH Ambur, I would like to book an appointment or enquire about services.';
-  const whatsappHref = `https://wa.me/918825438080?text=${encodeURIComponent(whatsappText)}`;
+  const whatsappHref = `https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(whatsappText)}`;
 
   return (
     <AnimatePresence>
@@ -91,7 +93,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               href={whatsappHref}
               target="_blank"
               rel="noreferrer"
-              aria-label="WhatsApp BE BLUSH at +91 88254 38080"
+              aria-label={`WhatsApp BE BLUSH at ${studioSettings.phonePrimary}`}
               className="min-h-[44px] px-3 py-2 rounded-sm bg-[#167A4B] active:bg-[#12643D] border border-[#4AD991]/50 text-white text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
               <MessageCircle className="w-3.5 h-3.5 text-white shrink-0" />

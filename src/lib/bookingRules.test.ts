@@ -176,4 +176,22 @@ test('WhatsApp builders create valid wa.me URLs with zero automatic reminder pro
   );
   assert.match(rejectUrl, /^https:\/\/wa\.me\/919876543210\?text=/);
   assert.match(rejectUrl, /unable to confirm/i);
+
+  const taConfirmUrl = decodeURIComponent(
+    buildOwnerDecisionWhatsAppUrl(
+      'confirmed',
+      {
+        referenceCode: 'BB-261220-AB12',
+        customerName: 'திவ்யா',
+        customerPhone: '919876543210',
+        chairId: 'bridal',
+        serviceName: 'HD Bridal Makeup',
+        date: '2026-12-20',
+        hour: 6,
+      },
+      'ta'
+    )
+  );
+  assert.match(taConfirmUrl, /உறுதி செய்யப்பட்டது/);
+  assert.match(taConfirmUrl, /மணப்பெண் அறை/);
 });

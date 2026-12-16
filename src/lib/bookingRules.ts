@@ -164,11 +164,11 @@ export function formatDurationCompact(minutes: number): string {
   return `${hrs}h ${rem}m`;
 }
 
-export function formatPrettyDate(dateStr: string): string {
+export function formatPrettyDate(dateStr: string, lang: 'en' | 'ta' = 'en'): string {
   const [y, m, d] = dateStr.split('-').map(Number);
   if (!y || !m || !d) return dateStr;
   const dt = new Date(y, m - 1, d);
-  return dt.toLocaleDateString('en-IN', {
+  return dt.toLocaleDateString(lang === 'ta' ? 'ta-IN' : 'en-IN', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -541,17 +541,22 @@ export function buildOwnerDecisionWhatsAppUrl(
     date: string;
     hour: number;
     slotCount?: number;
-  }
+  },
+  lang: 'en' | 'ta' = 'en'
 ): string {
   const slotCount = booking.slotCount && booking.slotCount > 1 ? booking.slotCount : 1;
-  const chairText = getChairLabel(booking.chairId, 'en');
-  const slotDisplay = `${formatPrettyDate(booking.date)}, ${formatSlotRange(
+  const chairText = getChairLabel(booking.chairId, lang);
+  const slotDisplay = `${formatPrettyDate(booking.date, lang)}, ${formatSlotRange(
     booking.hour,
     slotCount
   )}${slotCount > 1 ? ` (${slotCount} slots)` : ''}`;
 
   const text =
-    decision === 'confirmed'
+    lang === 'ta'
+      ? decision === 'confirmed'
+        ? `வணக்கம் ${booking.customerName}, BE BLUSH அழகு நிலையம் (S.K. Road, கிருஷ்ணாபுரம், ஆம்பூர்)-இல் உங்கள் நேரம் உறுதி செய்யப்பட்டது!\n\nஇருக்கை: ${chairText}\nசேவை: ${booking.serviceName}\nநேரம்: ${slotDisplay}\nபதிவு எண்: ${booking.referenceCode}\nகட்டணம்: ஸ்டுடியோவில் செலுத்தவும் (முன்பணம் இல்லை)\n\nநேரத்திற்கு 10 நிமிடங்களுக்கு முன் வரவும்.`
+        : `வணக்கம் ${booking.customerName}, உங்கள் முன்பதிவு கோரிக்கை (${booking.referenceCode} — ${booking.serviceName}, ${slotDisplay}) தற்போது உறுதிப்படுத்த முடியவில்லை. வேறு நேரத்தைத் தேர்வு செய்ய எங்கள் இணையதளத்தைப் பார்க்கவும் அல்லது இங்கே பதில் அனுப்பவும்.`
+      : decision === 'confirmed'
       ? `Hello ${booking.customerName}, your appointment at BE BLUSH Beauty Salon & Academy (S.K. Road, Krishnapuram, Ambur) is CONFIRMED!\n\nChair: ${chairText}\nService: ${booking.serviceName}\nSlot: ${slotDisplay}\nBooking Ref: ${booking.referenceCode}\nPayment: Pay at Studio (Zero Advance)\n\nPlease arrive 10 minutes before your slot. Reply here if you need any help.`
       : `Hello ${booking.customerName}, regarding your booking request (${booking.referenceCode}) for ${booking.serviceName} on ${slotDisplay} at BE BLUSH Ambur — we are unable to confirm that exact time window right now. Please message us here or check live open slots on our website to pick another time.`;
 

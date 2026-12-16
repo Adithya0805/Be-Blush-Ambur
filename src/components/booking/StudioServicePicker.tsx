@@ -1,7 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Clock, ExternalLink, Plus, ShoppingBag, Sparkles, X } from 'lucide-react';
-import { ALL_MENU_SERVICES, EnrichedMenuServiceItem } from '../../data/serviceMenuData';
+import { EnrichedMenuServiceItem } from '../../data/serviceMenuData';
+import {
+  formatServicePriceLocalized,
+  getLocalizedServiceName,
+  usePublishedServicesCatalog,
+} from '../../lib/servicesCatalog';
 import type { PortalLanguage } from '../../onboarding/types';
 import { LUXURY_EASE, LUXURY_SPRING } from '../EditorialMotion';
 
@@ -72,9 +77,12 @@ const BOOKING_CATEGORY_TABS: CategoryTabDef[] = [
   },
 ];
 
-function detectCategoryForIds(ids: string[]): TabCategoryId | null {
+function detectCategoryForIds(
+  ids: string[],
+  services: EnrichedMenuServiceItem[]
+): TabCategoryId | null {
   if (ids.length > 0) {
-    const first = ALL_MENU_SERVICES.find((item) => item.id === ids[0]);
+    const first = services.find((item) => item.id === ids[0]);
     if (first) {
       const matched = BOOKING_CATEGORY_TABS.find((tab) => tab.match(first));
       if (matched) return matched.id;
@@ -97,27 +105,28 @@ export const StudioServicePicker: React.FC<StudioServicePickerProps> = ({
   onOpenFullMenuPage,
   onOpenBag,
 }) => {
+  const publishedServices = usePublishedServicesCatalog();
   const [activeTab, setActiveTab] = useState<TabCategoryId | null>(() =>
-    detectCategoryForIds(selectedIds)
+    detectCategoryForIds(selectedIds, publishedServices)
   );
 
   // If user comes back with newly bagged items and no tab is open yet, gently reveal their category
   useEffect(() => {
     if (activeTab === null && selectedIds.length > 0) {
-      const detected = detectCategoryForIds(selectedIds);
+      const detected = detectCategoryForIds(selectedIds, publishedServices);
       if (detected) setActiveTab(detected);
     }
-  }, [selectedIds, activeTab]);
+  }, [selectedIds, activeTab, publishedServices]);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
   const enrichedById = useMemo(() => {
     const map = new Map<string, EnrichedMenuServiceItem>();
-    for (const item of ALL_MENU_SERVICES) {
+    for (const item of publishedServices) {
       map.set(item.id, item);
     }
     return map;
-  }, []);
+  }, [publishedServices]);
 
   const selectedItems = useMemo(
     () =>
@@ -135,9 +144,9 @@ export const StudioServicePicker: React.FC<StudioServicePickerProps> = ({
   const visibleItems = useMemo(
     () =>
       activeCategoryDef
-        ? ALL_MENU_SERVICES.filter((item) => activeCategoryDef.match(item))
+        ? publishedServices.filter((item) => activeCategoryDef.match(item))
         : [],
-    [activeCategoryDef]
+    [activeCategoryDef, publishedServices]
   );
 
   const countByTab = useMemo(() => {
@@ -172,7 +181,11 @@ export const StudioServicePicker: React.FC<StudioServicePickerProps> = ({
             onClick={onOpenFullMenuPage}
             className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#062619] hover:text-[#9E7828] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
-            <span>{lang === 'ta' ? 'முழு மெனு (115+)' : 'Browse Full Menu'}</span>
+            <span>
+              {lang === 'ta'
+                ? `முழு மெனு (${publishedServices.length})`
+                : `Browse Full Menu (${publishedServices.length})`}
+            </span>
             <ExternalLink className="w-3.5 h-3.5" />
           </button>
         )}
@@ -286,7 +299,7 @@ export const StudioServicePicker: React.FC<StudioServicePickerProps> = ({
                           isSelected ? 'text-[#062619]' : 'text-[#13221B]'
                         }`}
                       >
-                        {item.name}
+                        {getLocalizedServiceName(item, lang)}
                       </p>
                       <p className="text-xs text-[#4E5852] mt-0.5 tabular-nums inline-flex items-center gap-1.5 flex-wrap">
                         <span className="inline-flex items-center gap-1">
@@ -299,7 +312,7 @@ export const StudioServicePicker: React.FC<StudioServicePickerProps> = ({
 
                     <div className="flex items-center gap-2.5 shrink-0">
                       <span className="text-sm font-bold text-[#062619] tabular-nums">
-                        {item.priceDisplay}
+                        {formatServicePriceLocalized(item.price, Boolean(item.isOnwards), lang)}
                       </span>
 
                       <span
@@ -356,7 +369,9 @@ export const StudioServicePicker: React.FC<StudioServicePickerProps> = ({
                     onClick={() => onToggleService(item.id)}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-[#062619] border border-[#D4AF37]/60 text-xs font-medium text-[#FDFBF7] hover:bg-[#0B3524] transition-colors cursor-pointer"
                   >
-                    <span className="max-w-[180px] truncate">{item.name}</span>
+                    <span className="max-w-[180px] truncate">
+                      {getLocalizedServiceName(item, lang)}
+                    </span>
                     <X className="w-3 h-3 text-[#E5C158] shrink-0" />
                   </motion.button>
                 ))}

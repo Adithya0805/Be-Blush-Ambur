@@ -1,9 +1,10 @@
 import React from 'react';
 import { MapPin, ExternalLink, Navigation } from 'lucide-react';
+import { useStudioSettings } from '../lib/studioSettings';
 
 export const StudioMapCard: React.FC = () => {
-  const mapsUrl =
-    'https://www.google.com/maps/search/?api=1&query=S.K.+Road+Krishnapuram+Ambur+Tamil+Nadu+635802';
+  const studioSettings = useStudioSettings();
+  const mapsUrl = studioSettings.mapsUrl;
 
   return (
     <div className="w-full h-52 sm:h-56 rounded-sm overflow-hidden relative bg-[#F3EFE3] border border-[#E2D7C5] group">
@@ -74,7 +75,7 @@ export const StudioMapCard: React.FC = () => {
         <div className="min-w-0 bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-sm shadow-sm flex items-center gap-1.5 border border-[#E2D7C5]">
           <Navigation className="w-3.5 h-3.5 text-[#9E7828] shrink-0" />
           <span className="text-[11px] sm:text-xs font-semibold text-[#13221B] truncate">
-            Ambur Studio · S.K. Road
+            {`BE BLUSH · ${studioSettings.cityShort}`}
           </span>
         </div>
 

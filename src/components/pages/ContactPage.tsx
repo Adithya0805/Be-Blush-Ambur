@@ -14,6 +14,13 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import type { PortalLanguage } from '../../onboarding/types';
+import { formatHourLabel, formatPrettyDate, getTodayDateString } from '../../lib/bookingRules';
+import {
+  formatChairWindowLabel,
+  getLocalizedHolidayLabel,
+  toTelHref,
+  useStudioSettings,
+} from '../../lib/studioSettings';
 import { StudioMapCard } from '../StudioMapCard';
 import {
   EditorialReveal,
@@ -34,6 +41,12 @@ const GOOGLE_MAPS_URL =
 
 export const ContactPage: React.FC<ContactPageProps> = ({ lang, onBackHome, onOpenBooking }) => {
   const isTa = lang === 'ta';
+  const studioSettings = useStudioSettings();
+  const todayStr = getTodayDateString();
+  const upcomingHolidays = useMemo(
+    () => studioSettings.holidays.filter((h) => h.date >= todayStr).slice(0, 3),
+    [studioSettings.holidays, todayStr]
+  );
 
   const serviceOptions = useMemo(
     () => [
@@ -113,7 +126,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ lang, onBackHome, onOp
       name: cleanedName,
       phone: cleanedPhone,
       interest,
-      whatsappUrl: `https://wa.me/918825438080?text=${encodeURIComponent(message)}`,
+      whatsappUrl: `https://wa.me/${studioSettings.whatsappNumber}?text=${encodeURIComponent(message)}`,
     });
   };
 
@@ -177,11 +190,11 @@ export const ContactPage: React.FC<ContactPageProps> = ({ lang, onBackHome, onOp
                   {isTa ? 'ஸ்டுடியோ முகவரி' : 'STUDIO ADDRESS'}
                 </p>
                 <h2 className="font-editorial text-2xl font-semibold text-[#13221B]">
-                  BE BLUSH Beauty Salon &amp; Academy
+                  {studioSettings.studioName}
                 </h2>
                 <p className="text-sm text-[#4E5852] mt-1 flex items-start gap-1.5">
                   <MapPin className="w-4 h-4 text-[#9E7828] shrink-0 mt-0.5" />
-                  <span>S.K. Road, Krishnapuram, Ambur, Tamil Nadu 635802</span>
+                  <span>{studioSettings.addressLine}</span>
                 </p>
               </div>
 
@@ -190,7 +203,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ lang, onBackHome, onOp
               <motion.a
                 whileHover={{ y: -1 }}
                 whileTap={{ scale: 0.98 }}
-                href={GOOGLE_MAPS_URL}
+                href={studioSettings.mapsUrl || GOOGLE_MAPS_URL}
                 target="_blank"
                 rel="noreferrer"
                 className="min-h-[44px] w-full px-4 py-2.5 rounded-sm border border-[#062619] text-[#062619] hover:bg-[#062619] hover:text-[#E5C158] text-xs font-bold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 transition-colors"
@@ -210,28 +223,30 @@ export const ContactPage: React.FC<ContactPageProps> = ({ lang, onBackHome, onOp
                 <motion.a
                   whileHover={{ y: -1 }}
                   whileTap={{ scale: 0.98 }}
-                  href="tel:+918825438080"
+                  href={toTelHref(studioSettings.phonePrimary)}
                   className="min-h-[48px] px-4 py-2.5 rounded-sm bg-[#FAF8F4] border border-[#E2D7C5] hover:border-[#D4AF37] flex items-center gap-2.5 text-sm font-semibold text-[#13221B] transition-colors"
                 >
                   <Phone className="w-4 h-4 text-[#9E7828] shrink-0" />
-                  <span className="tabular-nums">+91 88254 38080</span>
+                  <span className="tabular-nums">{studioSettings.phonePrimary}</span>
                 </motion.a>
-                <motion.a
-                  whileHover={{ y: -1 }}
-                  whileTap={{ scale: 0.98 }}
-                  href="tel:+919344348207"
-                  className="min-h-[48px] px-4 py-2.5 rounded-sm bg-[#FAF8F4] border border-[#E2D7C5] hover:border-[#D4AF37] flex items-center gap-2.5 text-sm font-semibold text-[#13221B] transition-colors"
-                >
-                  <Phone className="w-4 h-4 text-[#9E7828] shrink-0" />
-                  <span className="tabular-nums">+91 93443 48207</span>
-                </motion.a>
+                {studioSettings.phoneSecondary && (
+                  <motion.a
+                    whileHover={{ y: -1 }}
+                    whileTap={{ scale: 0.98 }}
+                    href={toTelHref(studioSettings.phoneSecondary)}
+                    className="min-h-[48px] px-4 py-2.5 rounded-sm bg-[#FAF8F4] border border-[#E2D7C5] hover:border-[#D4AF37] flex items-center gap-2.5 text-sm font-semibold text-[#13221B] transition-colors"
+                  >
+                    <Phone className="w-4 h-4 text-[#9E7828] shrink-0" />
+                    <span className="tabular-nums">{studioSettings.phoneSecondary}</span>
+                  </motion.a>
+                )}
               </div>
 
               <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <motion.a
                   whileHover={{ y: -1 }}
                   whileTap={{ scale: 0.98 }}
-                  href="https://wa.me/918825438080?text=Hi%20BE%20BLUSH%20Ambur%2C%20I%20would%20like%20to%20enquire%20about%20an%20appointment."
+                  href={`https://wa.me/${studioSettings.whatsappNumber}?text=Hi%20BE%20BLUSH%20Ambur%2C%20I%20would%20like%20to%20enquire%20about%20an%20appointment.`}
                   target="_blank"
                   rel="noreferrer"
                   className="metallic-gold-btn luxury-gold-cta min-h-[44px] px-4 py-2 rounded-sm text-xs font-bold uppercase tracking-[0.13em] inline-flex items-center justify-center gap-2"
@@ -239,17 +254,19 @@ export const ContactPage: React.FC<ContactPageProps> = ({ lang, onBackHome, onOp
                   <MessageCircle className="w-4 h-4" />
                   <span>{isTa ? 'வாட்ஸ்அப்' : 'WhatsApp Now'}</span>
                 </motion.a>
-                <motion.a
-                  whileHover={{ y: -1 }}
-                  whileTap={{ scale: 0.98 }}
-                  href="https://www.instagram.com/beblush_ambur"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="min-h-[44px] px-4 py-2 rounded-sm border border-[#E2D7C5] hover:border-[#062619] text-xs font-semibold text-[#13221B] inline-flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Instagram className="w-4 h-4 text-[#9E7828]" />
-                  <span>@beblush_ambur</span>
-                </motion.a>
+                {studioSettings.instagramUrl && studioSettings.instagramHandle && (
+                  <motion.a
+                    whileHover={{ y: -1 }}
+                    whileTap={{ scale: 0.98 }}
+                    href={studioSettings.instagramUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="min-h-[44px] px-4 py-2 rounded-sm border border-[#E2D7C5] hover:border-[#062619] text-xs font-semibold text-[#13221B] inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Instagram className="w-4 h-4 text-[#9E7828]" />
+                    <span>{studioSettings.instagramHandle}</span>
+                  </motion.a>
+                )}
               </div>
             </div>
           </StaggerItem>
@@ -266,7 +283,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({ lang, onBackHome, onOp
                     {isTa ? 'திங்கள் – ஞாயிறு (சலூன்)' : 'Monday – Sunday (Salon)'}
                   </span>
                   <span className="font-semibold text-[#13221B] tabular-nums">
-                    9:00 AM – 9:00 PM
+                    {formatChairWindowLabel(
+                      studioSettings.salonOpenHour,
+                      studioSettings.salonCloseHour
+                    )}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -274,9 +294,31 @@ export const ContactPage: React.FC<ContactPageProps> = ({ lang, onBackHome, onOp
                     {isTa ? 'மணப்பெண் முகூர்த்த ஸ்லாட்கள்' : 'Bridal Muhurtham Bookings'}
                   </span>
                   <span className="font-semibold text-[#062619] tabular-nums">
-                    {isTa ? 'அதிகாலை 4:00 மணி முதல்' : 'From 4:00 AM'}
+                    {isTa
+                      ? `${formatHourLabel(studioSettings.bridalOpenHour)} முதல்`
+                      : `From ${formatHourLabel(studioSettings.bridalOpenHour)}`}
                   </span>
                 </div>
+                {upcomingHolidays.length > 0 && (
+                  <div className="mt-3 pt-3 border-t border-[#EFE8DC] space-y-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9E7828]">
+                      {isTa ? 'வரவிருக்கும் விடுமுறை நாட்கள்' : 'UPCOMING HOLIDAY CLOSURES'}
+                    </p>
+                    {upcomingHolidays.map((h) => (
+                      <div
+                        key={`${h.date}_${h.chairScope}`}
+                        className="flex items-center justify-between gap-2 text-xs bg-[#FAF8F4] border border-[#E2D7C5] rounded-sm px-2.5 py-1.5"
+                      >
+                        <span className="font-semibold text-[#13221B]">
+                          {getLocalizedHolidayLabel(h, lang)}
+                        </span>
+                        <span className="text-[#6B7670] tabular-nums">
+                          {formatPrettyDate(h.date, lang)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </StaggerItem>
