@@ -152,6 +152,49 @@ export function App() {
     }
   }, [portalLang]);
 
+  // Ensure canonical link, OpenGraph/Twitter image URLs, and Google JSON-LD logo resolve to full origin
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const origin = window.location.origin;
+    const pageUrl = `${origin}${window.location.pathname}`;
+
+    let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.rel = 'canonical';
+      document.head.appendChild(canonical);
+    }
+    canonical.href = pageUrl;
+
+    const setMetaContent = (selector: string, content: string) => {
+      const el = document.querySelector(selector) as HTMLMetaElement | null;
+      if (el) el.content = content;
+    };
+
+    let ogUrl = document.querySelector('meta[property="og:url"]') as HTMLMetaElement | null;
+    if (!ogUrl) {
+      ogUrl = document.createElement('meta');
+      ogUrl.setAttribute('property', 'og:url');
+      document.head.appendChild(ogUrl);
+    }
+    ogUrl.content = pageUrl;
+    setMetaContent('meta[property="og:image"]', `${origin}/og-image.png`);
+    setMetaContent('meta[name="twitter:image"]', `${origin}/og-image.png`);
+
+    const ldScript = document.getElementById('beblush-ld-json');
+    if (ldScript?.textContent) {
+      try {
+        const parsed = JSON.parse(ldScript.textContent) as Record<string, unknown>;
+        parsed.url = origin;
+        parsed.logo = `${origin}/android-chrome-512x512.png`;
+        parsed.image = `${origin}/og-image.png`;
+        ldScript.textContent = JSON.stringify(parsed);
+      } catch {
+        // Ignore JSON-LD parse error
+      }
+    }
+  }, [currentRoute]);
+
   // Persist global bag across page views within session
   useEffect(() => {
     try {

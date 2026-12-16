@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, Calendar, Heart, Sparkles } from 'lucide-react';
 import type { GalleryLook } from '../data/blushData';
 import type { PortalLanguage } from '../onboarding/types';
@@ -352,27 +352,42 @@ export const GalleryHub: React.FC<GalleryHubProps> = ({
 
       {/* Responsive 2-Column Mobile / 3-Column Desktop Lookbook Grid */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8">
-        {filteredLooks.length === 0 ? (
-          <div className="bg-white border border-[#E2D7C5] rounded-sm p-10 text-center">
-            <p className="font-editorial text-2xl font-semibold text-[#13221B] mb-2">
-              {isTa ? 'சேமித்த தோற்றங்கள் எதுவும் இல்லை' : 'No saved looks yet'}
-            </p>
-            <p className="text-sm text-[#4E5852] mb-5">
-              {isTa
-                ? 'உங்களுக்குப் பிடித்த தோற்றங்களில் இதயக் குறியைத் தட்டி சேமிக்கவும்.'
-                : 'Tap the heart icon on any look to shortlist it for your appointment.'}
-            </p>
-            <button
-              type="button"
-              onClick={() => setActiveTab('all')}
-              className="metallic-gold-btn min-h-[42px] px-5 py-2 rounded-sm text-xs font-bold uppercase tracking-[0.14em] cursor-pointer"
+        <AnimatePresence mode="wait">
+          {filteredLooks.length === 0 ? (
+            <motion.div
+              key="gallery-empty"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.24, ease: LUXURY_EASE }}
+              className="bg-white border border-[#E2D7C5] rounded-sm p-10 text-center"
             >
-              {isTa ? 'அனைத்தையும் பார்க்க' : 'View All Looks'}
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
-            {filteredLooks.map((look, idx) => {
+              <p className="font-editorial text-2xl font-semibold text-[#13221B] mb-2">
+                {isTa ? 'சேமித்த தோற்றங்கள் எதுவும் இல்லை' : 'No saved looks yet'}
+              </p>
+              <p className="text-sm text-[#4E5852] mb-5">
+                {isTa
+                  ? 'உங்களுக்குப் பிடித்த தோற்றங்களில் இதயக் குறியைத் தட்டி சேமிக்கவும்.'
+                  : 'Tap the heart icon on any look to shortlist it for your appointment.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab('all')}
+                className="metallic-gold-btn min-h-[42px] px-5 py-2 rounded-sm text-xs font-bold uppercase tracking-[0.14em] cursor-pointer"
+              >
+                {isTa ? 'அனைத்தையும் பார்க்க' : 'View All Looks'}
+              </button>
+            </motion.div>
+          ) : (
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.24, ease: LUXURY_EASE }}
+              className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5"
+            >
+              {filteredLooks.map((look, idx) => {
               const saved = savedLookIds.includes(look.id);
               return (
                 <motion.article
@@ -458,8 +473,9 @@ export const GalleryHub: React.FC<GalleryHubProps> = ({
                 </motion.article>
               );
             })}
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Concise Studio Authenticity Strip */}
         <div className="mt-8 px-4 py-3.5 bg-white border border-[#E2D7C5] rounded-sm flex items-center gap-2.5 text-xs text-[#4E5852]">

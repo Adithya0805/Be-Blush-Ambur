@@ -1,5 +1,5 @@
-import React from 'react';
-import { motion } from 'motion/react';
+import React, { useRef } from 'react';
+import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react';
 import {
   ArrowRight,
   CalendarCheck,
@@ -72,6 +72,14 @@ export const HomePage: React.FC<HomePageProps> = ({
 }) => {
   const isTa = lang === 'ta';
   const content = HOMEPAGE_REINE_COPY[lang];
+  const heroRef = useRef<HTMLElement>(null);
+  const { scrollYProgress: heroScrollProgress } = useScroll({
+    target: heroRef,
+    offset: ['start start', 'end start'],
+  });
+  const heroImageY = useTransform(heroScrollProgress, [0, 1], ['0%', '14%']);
+  const heroContentY = useTransform(heroScrollProgress, [0, 1], ['0%', '8%']);
+  const heroContentOpacity = useTransform(heroScrollProgress, [0, 0.85], [1, 0.25]);
 
   const getPillarButtonLabel = (icon: PillarIconKey): string => {
     if (isTa) {
@@ -103,28 +111,41 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* =====================================================================
        * SECTION 1: CINEMATIC FULL-BLEED HERO — EDGE-TO-EDGE 100DVH FIT
        * ===================================================================== */}
-      <section className="relative w-full min-h-[100dvh] md:min-h-[92vh] lg:min-h-[100svh] bg-[#062619] text-[#FDFBF7] flex flex-col justify-end md:justify-center overflow-hidden">
-        {/* Subtle Ken Burns Breathing Zoom — Desktop */}
-        <motion.img
-          initial={{ scale: 1.08, opacity: 0.9 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 1.4, ease: LUXURY_EASE }}
-          src={HERO_BANNER_DESKTOP}
-          alt={content.hero.bannerAlt}
-          referrerPolicy="no-referrer"
-          className="hidden md:block absolute inset-0 w-full h-full object-cover object-right select-none pointer-events-none will-change-transform"
-        />
+      <section
+        ref={heroRef}
+        className="relative w-full min-h-[100dvh] md:min-h-[92vh] lg:min-h-[100svh] bg-[#062619] text-[#FDFBF7] flex flex-col justify-end md:justify-center overflow-hidden"
+      >
+        {/* Subtle Ken Burns Breathing Zoom + Scroll Depth — Desktop */}
+        <motion.div
+          style={{ y: heroImageY }}
+          className="hidden md:block absolute inset-0 will-change-transform pointer-events-none"
+        >
+          <motion.img
+            initial={{ scale: 1.08, opacity: 0.9 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ duration: 1.4, ease: LUXURY_EASE }}
+            src={HERO_BANNER_DESKTOP}
+            alt={content.hero.bannerAlt}
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover object-right select-none"
+          />
+        </motion.div>
 
-        {/* Subtle Ken Burns Breathing Zoom — Mobile (portrait anchored cleanly in upper frame) */}
-        <motion.img
-          initial={{ scale: 1.06, opacity: 0.92 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 1.2, ease: LUXURY_EASE }}
-          src={HERO_BANNER_MOBILE}
-          alt={content.hero.bannerAlt}
-          referrerPolicy="no-referrer"
-          className="md:hidden absolute inset-x-0 top-0 w-full h-[66dvh] object-cover object-[center_10%] select-none pointer-events-none will-change-transform"
-        />
+        {/* Subtle Ken Burns Breathing Zoom + Scroll Depth — Mobile */}
+        <motion.div
+          style={{ y: heroImageY }}
+          className="md:hidden absolute inset-x-0 top-0 h-[66dvh] will-change-transform pointer-events-none"
+        >
+          <motion.img
+            initial={{ scale: 1.06, opacity: 0.92 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ duration: 1.2, ease: LUXURY_EASE }}
+            src={HERO_BANNER_MOBILE}
+            alt={content.hero.bannerAlt}
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover object-[center_10%] select-none"
+          />
+        </motion.div>
 
         {/* Ambient Floating Golden Shimmer Orbs */}
         <GoldShimmerAura />
@@ -150,7 +171,10 @@ export const HomePage: React.FC<HomePageProps> = ({
         />
 
         {/* Choreographed Content Block — Perfectly Framed Above Mobile Bottom Bar */}
-        <div className="relative z-10 max-w-[1320px] w-full mx-auto px-5 sm:px-6 lg:px-8 pt-[34dvh] pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:pt-[36dvh] md:pt-28 md:pb-16 lg:py-28">
+        <motion.div
+          style={{ y: heroContentY, opacity: heroContentOpacity }}
+          className="relative z-10 max-w-[1320px] w-full mx-auto px-5 sm:px-6 lg:px-8 pt-[34dvh] pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:pt-[36dvh] md:pt-28 md:pb-16 lg:py-28 will-change-transform"
+        >
           <div className="max-w-[580px] flex flex-col items-start text-left">
             <motion.p
               initial={{ opacity: 0, y: 12 }}
@@ -250,7 +274,25 @@ export const HomePage: React.FC<HomePageProps> = ({
               </span>
             </motion.div>
           </div>
-        </div>
+        </motion.div>
+
+        {/* Minimal Desktop Champagne Gold Scroll Cue */}
+        <motion.div
+          aria-hidden="true"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 0.85 }}
+          transition={{ duration: 0.8, delay: 0.9 }}
+          className="hidden md:flex flex-col items-center gap-2 absolute bottom-6 right-8 z-10 pointer-events-none"
+        >
+          <span className="text-[9px] uppercase tracking-[0.26em] text-[#E5C158]/80 font-medium">
+            {isTa ? 'கீழே' : 'SCROLL'}
+          </span>
+          <motion.span
+            animate={{ y: [0, 8, 0], opacity: [0.45, 1, 0.45] }}
+            transition={{ duration: 2.1, repeat: Infinity, ease: 'easeInOut' }}
+            className="w-px h-7 bg-gradient-to-b from-[#E5C158] to-transparent"
+          />
+        </motion.div>
       </section>
 
       {/* =====================================================================
@@ -488,7 +530,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                     {onToggleBagItem ? (
                       <motion.button
                         type="button"
-                        whileTap={{ scale: 0.94 }}
+                        whileTap={{ scale: 0.92 }}
+                        whileHover={{ scale: 1.02 }}
+                        transition={{ duration: 0.16, ease: LUXURY_EASE }}
                         onClick={() => onToggleBagItem(item.bookingServiceId)}
                         className={`min-h-[40px] px-3.5 py-2 rounded-sm text-[11px] font-bold uppercase tracking-[0.12em] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                           inBag
@@ -496,7 +540,31 @@ export const HomePage: React.FC<HomePageProps> = ({
                             : 'metallic-gold-btn luxury-gold-cta'
                         }`}
                       >
-                        {inBag ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                        <AnimatePresence mode="wait" initial={false}>
+                          {inBag ? (
+                            <motion.span
+                              key="check"
+                              initial={{ scale: 0.5, opacity: 0 }}
+                              animate={{ scale: 1, opacity: 1 }}
+                              exit={{ scale: 0.5, opacity: 0 }}
+                              transition={{ duration: 0.16 }}
+                              className="inline-flex"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </motion.span>
+                          ) : (
+                            <motion.span
+                              key="plus"
+                              initial={{ scale: 0.5, opacity: 0 }}
+                              animate={{ scale: 1, opacity: 1 }}
+                              exit={{ scale: 0.5, opacity: 0 }}
+                              transition={{ duration: 0.16 }}
+                              className="inline-flex"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </motion.span>
+                          )}
+                        </AnimatePresence>
                         <span>
                           {inBag
                             ? isTa

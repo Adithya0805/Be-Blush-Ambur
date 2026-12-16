@@ -6,7 +6,6 @@ import {
   Award,
   Check,
   ChevronDown,
-  ChevronUp,
   Clock,
   GraduationCap,
   MessageCircle,
@@ -225,24 +224,36 @@ export const AcademyPage: React.FC<AcademyPageProps> = ({ lang, onBackHome, onOp
             transition={{ duration: 0.48, delay: 0.14, ease: LUXURY_EASE }}
             className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-2.5 max-w-3xl"
           >
-            <div className="flex items-center gap-2.5 px-3.5 py-2.5 bg-[#0A3122]/90 border border-[#D4AF37]/35 rounded-sm text-xs text-[#F4EFE6]">
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={{ duration: 0.18, ease: LUXURY_EASE }}
+              className="flex items-center gap-2.5 px-3.5 py-2.5 bg-[#0A3122]/90 border border-[#D4AF37]/35 rounded-sm text-xs text-[#F4EFE6]"
+            >
               <Award className="w-4 h-4 text-[#E5C158] shrink-0" />
               <span>
                 {isTa ? '17+ ஆண்டு அனுபவ பயிற்சியாளர்' : '17+ Years Mentor Expertise'}
               </span>
-            </div>
-            <div className="flex items-center gap-2.5 px-3.5 py-2.5 bg-[#0A3122]/90 border border-[#D4AF37]/35 rounded-sm text-xs text-[#F4EFE6]">
+            </motion.div>
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={{ duration: 0.18, ease: LUXURY_EASE }}
+              className="flex items-center gap-2.5 px-3.5 py-2.5 bg-[#0A3122]/90 border border-[#D4AF37]/35 rounded-sm text-xs text-[#F4EFE6]"
+            >
               <Users className="w-4 h-4 text-[#E5C158] shrink-0" />
               <span>
                 {isTa ? '100% நேரடி மாடல் பயிற்சி' : '100% Live Model Practice'}
               </span>
-            </div>
-            <div className="flex items-center gap-2.5 px-3.5 py-2.5 bg-[#0A3122]/90 border border-[#D4AF37]/35 rounded-sm text-xs text-[#F4EFE6]">
+            </motion.div>
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={{ duration: 0.18, ease: LUXURY_EASE }}
+              className="flex items-center gap-2.5 px-3.5 py-2.5 bg-[#0A3122]/90 border border-[#D4AF37]/35 rounded-sm text-xs text-[#F4EFE6]"
+            >
               <GraduationCap className="w-4 h-4 text-[#E5C158] shrink-0" />
               <span>
                 {isTa ? 'ISO சான்றிதழ் + எளிய EMI' : 'ISO Certified + Easy EMI'}
               </span>
-            </div>
+            </motion.div>
           </motion.div>
         </div>
       </section>
@@ -330,11 +341,13 @@ export const AcademyPage: React.FC<AcademyPageProps> = ({ lang, onBackHome, onOp
                               ? '+ பாடத்திட்டத்தைப் பார்க்க'
                               : '+ View Syllabus Modules'}
                           </span>
-                          {isExpanded ? (
-                            <ChevronUp className="w-4 h-4 text-[#9E7828]" />
-                          ) : (
+                          <motion.span
+                            animate={{ rotate: isExpanded ? 180 : 0 }}
+                            transition={{ duration: 0.22, ease: LUXURY_EASE }}
+                            className="inline-flex shrink-0"
+                          >
                             <ChevronDown className="w-4 h-4 text-[#9E7828]" />
-                          )}
+                          </motion.span>
                         </button>
 
                         <AnimatePresence initial={false}>

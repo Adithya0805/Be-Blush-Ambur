@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Check, Clock, ExternalLink, Plus, ShoppingBag, Sparkles, X } from 'lucide-react';
 import { ALL_MENU_SERVICES, EnrichedMenuServiceItem } from '../../data/serviceMenuData';
 import type { PortalLanguage } from '../../onboarding/types';
-import { LUXURY_EASE } from '../EditorialMotion';
+import { LUXURY_EASE, LUXURY_SPRING } from '../EditorialMotion';
 
 interface StudioServicePickerProps {
   lang: PortalLanguage;
@@ -195,16 +195,24 @@ export const StudioServicePicker: React.FC<StudioServicePickerProps> = ({
               aria-selected={isActive}
               whileTap={{ scale: 0.95 }}
               onClick={() => setActiveTab((prev) => (prev === tab.id ? null : tab.id))}
-              className={`min-h-[40px] px-3.5 py-2 rounded-sm text-[11px] font-semibold uppercase tracking-[0.1em] border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+              className={`relative min-h-[40px] px-3.5 py-2 rounded-sm text-[11px] font-semibold uppercase tracking-[0.1em] border transition-colors cursor-pointer inline-flex items-center gap-1.5 overflow-hidden ${
                 isActive
-                  ? 'bg-[#062619] text-[#FDFBF7] border-[#062619] border-b-2 border-b-[#D4AF37]'
+                  ? 'border-[#062619] border-b-2 border-b-[#D4AF37] text-[#FDFBF7]'
                   : 'bg-[#FAF8F4] text-[#4E5852] border-[#E2D7C5] hover:border-[#D4AF37] hover:text-[#13221B]'
               }`}
             >
-              <span>{lang === 'ta' ? tab.ta : tab.en}</span>
+              {isActive && (
+                <motion.span
+                  layoutId="studio-picker-tab-active"
+                  transition={LUXURY_SPRING}
+                  className="absolute inset-0 bg-[#062619]"
+                  aria-hidden="true"
+                />
+              )}
+              <span className="relative z-10">{lang === 'ta' ? tab.ta : tab.en}</span>
               {picked > 0 && (
                 <span
-                  className={`text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-sm ${
+                  className={`relative z-10 text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-sm ${
                     isActive
                       ? 'bg-[#D4AF37] text-[#062619]'
                       : 'bg-[#062619] text-[#E5C158]'
@@ -324,48 +332,64 @@ export const StudioServicePicker: React.FC<StudioServicePickerProps> = ({
       </AnimatePresence>
 
       {/* Selected Bag Chips + Quick Review Bag Button */}
-      {selectedItems.length > 0 && (
-        <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5 flex-1">
-            {selectedItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onToggleService(item.id)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-[#062619] border border-[#D4AF37]/60 text-xs font-medium text-[#FDFBF7] hover:bg-[#0B3524] transition-colors cursor-pointer"
-              >
-                <span className="max-w-[180px] truncate">{item.name}</span>
-                <X className="w-3 h-3 text-[#E5C158] shrink-0" />
-              </button>
-            ))}
-            {selectedItems.length > 1 && (
-              <button
-                type="button"
-                onClick={onClearAll}
-                className="text-[11px] uppercase tracking-[0.12em] font-semibold text-[#A62626] hover:underline px-1.5 py-1 cursor-pointer"
-              >
-                {lang === 'ta' ? 'அனைத்தையும் நீக்கு' : 'Clear Bag'}
-              </button>
-            )}
-          </div>
+      <AnimatePresence>
+        {selectedItems.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.22, ease: LUXURY_EASE }}
+            className="pt-1 flex flex-wrap items-center justify-between gap-2"
+          >
+            <div className="flex flex-wrap items-center gap-1.5 flex-1">
+              <AnimatePresence>
+                {selectedItems.map((item) => (
+                  <motion.button
+                    key={item.id}
+                    type="button"
+                    layout
+                    initial={{ opacity: 0, scale: 0.88 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.82 }}
+                    whileTap={{ scale: 0.94 }}
+                    transition={{ duration: 0.18, ease: LUXURY_EASE }}
+                    onClick={() => onToggleService(item.id)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-[#062619] border border-[#D4AF37]/60 text-xs font-medium text-[#FDFBF7] hover:bg-[#0B3524] transition-colors cursor-pointer"
+                  >
+                    <span className="max-w-[180px] truncate">{item.name}</span>
+                    <X className="w-3 h-3 text-[#E5C158] shrink-0" />
+                  </motion.button>
+                ))}
+              </AnimatePresence>
+              {selectedItems.length > 1 && (
+                <button
+                  type="button"
+                  onClick={onClearAll}
+                  className="text-[11px] uppercase tracking-[0.12em] font-semibold text-[#A62626] hover:underline px-1.5 py-1 cursor-pointer"
+                >
+                  {lang === 'ta' ? 'அனைத்தையும் நீக்கு' : 'Clear Bag'}
+                </button>
+              )}
+            </div>
 
-          {onOpenBag && (
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.95 }}
-              onClick={onOpenBag}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-[#FAF4E4] border border-[#D4AF37]/70 text-[11px] font-bold uppercase tracking-[0.12em] text-[#062619] cursor-pointer shrink-0"
-            >
-              <ShoppingBag className="w-3.5 h-3.5 text-[#9E7828]" />
-              <span>
-                {lang === 'ta'
-                  ? `பையைப் பார் (${selectedItems.length})`
-                  : `Open Bag (${selectedItems.length})`}
-              </span>
-            </motion.button>
-          )}
-        </div>
-      )}
+            {onOpenBag && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.95 }}
+                onClick={onOpenBag}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-[#FAF4E4] border border-[#D4AF37]/70 text-[11px] font-bold uppercase tracking-[0.12em] text-[#062619] cursor-pointer shrink-0"
+              >
+                <ShoppingBag className="w-3.5 h-3.5 text-[#9E7828]" />
+                <span>
+                  {lang === 'ta'
+                    ? `பையைப் பார் (${selectedItems.length})`
+                    : `Open Bag (${selectedItems.length})`}
+                </span>
+              </motion.button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

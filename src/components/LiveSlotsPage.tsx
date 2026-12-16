@@ -20,7 +20,8 @@ import { SITE_COPY } from '../data/siteI18n';
 import { ALL_MENU_SERVICES, EnrichedMenuServiceItem } from '../data/serviceMenuData';
 import type { SelectedMenuPayload } from './SalonRateCard';
 import { LanguageSwitcher } from './LanguageSwitcher';
-import { LUXURY_EASE } from './EditorialMotion';
+import { BeBlushOfficialLogo } from './BeBlushOfficialLogo';
+import { LUXURY_EASE, LUXURY_SPRING } from './EditorialMotion';
 import { useScrollChromeVisibility } from '../hooks/useScrollChromeVisibility';
 import { BookingConfirmationPass } from './booking/BookingConfirmationPass';
 import { MyBookingModal } from './booking/MyBookingModal';
@@ -700,9 +701,10 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
             <button
               type="button"
               onClick={() => onBackHome?.()}
-              className="font-serif-display text-lg sm:text-xl font-semibold tracking-[0.15em] text-[#0f2b22] whitespace-nowrap cursor-pointer"
+              aria-label="BE BLUSH Professional Beauty Salon & Academy Home"
+              className="py-1 inline-flex items-center justify-center cursor-pointer"
             >
-              BE BLUSH
+              <BeBlushOfficialLogo variant="bookingHeader" />
             </button>
           </div>
 
@@ -812,29 +814,38 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                   ).map((mode) => {
                     const isActive = bookingModeTab === mode.key;
                     return (
-                      <button
+                      <motion.button
                         key={mode.key}
                         type="button"
                         role="tab"
                         aria-selected={isActive}
+                        whileTap={{ scale: 0.97 }}
                         onClick={() => handleModeSwitch(mode.key)}
-                        className={`text-left p-3.5 sm:p-4 rounded-sm border transition-colors cursor-pointer ${
+                        className={`relative text-left p-3.5 sm:p-4 rounded-sm border transition-colors cursor-pointer overflow-hidden ${
                           isActive
-                            ? 'bg-[#0f2b22] text-[#faf7f2] border-[#c59a38]'
+                            ? 'border-[#c59a38] text-[#faf7f2]'
                             : 'bg-[#faf7f2] text-[#1e1a17] border-[#e2d7c5] hover:border-[#c59a38]'
                         }`}
                       >
-                        <span className="block text-xs sm:text-sm font-semibold leading-snug">
+                        {isActive && (
+                          <motion.span
+                            layoutId="booking-mode-card-bg"
+                            transition={LUXURY_SPRING}
+                            className="absolute inset-0 bg-[#0f2b22]"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="relative z-10 block text-xs sm:text-sm font-semibold leading-snug">
                           {mode.title}
                         </span>
                         <span
-                          className={`block text-[11px] mt-1 ${
+                          className={`relative z-10 block text-[11px] mt-1 ${
                             isActive ? 'text-[#c59a38]' : 'text-[#635a52]'
                           }`}
                         >
                           {mode.sub}
                         </span>
-                      </button>
+                      </motion.button>
                     );
                   })}
                 </div>
@@ -945,19 +956,29 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                         </button>
                       </div>
 
-                      {eventPlace === 'venue' && (
-                        <input
-                          type="text"
-                          value={eventAddress}
-                          onChange={(e) => setEventAddress(e.target.value)}
-                          placeholder={
-                            lang === 'ta'
-                              ? 'மண்டபம் / வீட்டு முகவரி (ஆம்பூர் / வாணியம்பாடி / வேலூர்)'
-                              : 'Enter wedding hall or home address (Ambur / Vaniyambadi / Vellore)'
-                          }
-                          className="w-full min-h-[44px] px-3.5 py-2.5 rounded-sm bg-[#faf7f2] border border-[#e2d7c5] focus:border-[#0f2b22] text-sm text-[#1e1a17] placeholder:text-[#857a6f] focus:outline-none"
-                        />
-                      )}
+                      <AnimatePresence initial={false}>
+                        {eventPlace === 'venue' && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.22, ease: LUXURY_EASE }}
+                            className="overflow-hidden"
+                          >
+                            <input
+                              type="text"
+                              value={eventAddress}
+                              onChange={(e) => setEventAddress(e.target.value)}
+                              placeholder={
+                                lang === 'ta'
+                                  ? 'மண்டபம் / வீட்டு முகவரி (ஆம்பூர் / வாணியம்பாடி / வேலூர்)'
+                                  : 'Enter wedding hall or home address (Ambur / Vaniyambadi / Vellore)'
+                              }
+                              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-sm bg-[#faf7f2] border border-[#e2d7c5] focus:border-[#0f2b22] text-sm text-[#1e1a17] placeholder:text-[#857a6f] focus:outline-none"
+                            />
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </div>
                   </div>
                 )}
@@ -1051,37 +1072,47 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                     </div>
                   ) : (
                     <>
-                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                        {visibleSlots.map((slot) => {
-                          const isStartSelected = selectedHour === slot.hour;
-                          const isLinkedSelected =
-                            selectedHours.includes(slot.hour) && !isStartSelected;
-                          const isActive = isStartSelected || isLinkedSelected;
+                      <AnimatePresence mode="wait">
+                        <motion.div
+                          key={selectedDate}
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -4 }}
+                          transition={{ duration: 0.2, ease: LUXURY_EASE }}
+                          className="grid grid-cols-3 sm:grid-cols-4 gap-2"
+                        >
+                          {visibleSlots.map((slot) => {
+                            const isStartSelected = selectedHour === slot.hour;
+                            const isLinkedSelected =
+                              selectedHours.includes(slot.hour) && !isStartSelected;
+                            const isActive = isStartSelected || isLinkedSelected;
 
-                          return (
-                            <button
-                              key={slot.hour}
-                              type="button"
-                              disabled={!slot.available && !isActive}
-                              aria-pressed={isActive}
-                              onClick={() => {
-                                if (!slot.available) return;
-                                setSelectedHour(isStartSelected ? null : slot.hour);
-                                setFormError('');
-                              }}
-                              className={`min-h-[44px] px-2 py-2 rounded-sm text-xs sm:text-[13px] tabular-nums whitespace-nowrap border transition-colors flex items-center justify-center ${
-                                isActive
-                                  ? 'bg-[#c59a38] text-[#0f2b22] border-[#a88026] font-semibold cursor-pointer'
-                                  : slot.available
-                                    ? 'bg-[#faf7f2] text-[#1e1a17] border-[#e2d7c5] hover:border-[#0f2b22] hover:bg-white font-medium cursor-pointer'
-                                    : 'bg-[#f4efe7] text-[#b4aaa0] border-[#ebe3d6] line-through cursor-not-allowed'
-                              }`}
-                            >
-                              {slot.label}
-                            </button>
-                          );
-                        })}
-                      </div>
+                            return (
+                              <motion.button
+                                key={slot.hour}
+                                type="button"
+                                disabled={!slot.available && !isActive}
+                                aria-pressed={isActive}
+                                whileTap={slot.available ? { scale: 0.93 } : undefined}
+                                onClick={() => {
+                                  if (!slot.available) return;
+                                  setSelectedHour(isStartSelected ? null : slot.hour);
+                                  setFormError('');
+                                }}
+                                className={`min-h-[44px] px-2 py-2 rounded-sm text-xs sm:text-[13px] tabular-nums whitespace-nowrap border transition-colors flex items-center justify-center ${
+                                  isActive
+                                    ? 'bg-[#c59a38] text-[#0f2b22] border-[#a88026] font-semibold cursor-pointer shadow-xs'
+                                    : slot.available
+                                      ? 'bg-[#faf7f2] text-[#1e1a17] border-[#e2d7c5] hover:border-[#0f2b22] hover:bg-white font-medium cursor-pointer'
+                                      : 'bg-[#f4efe7] text-[#b4aaa0] border-[#ebe3d6] line-through cursor-not-allowed'
+                                }`}
+                              >
+                                {slot.label}
+                              </motion.button>
+                            );
+                          })}
+                        </motion.div>
+                      </AnimatePresence>
 
                       {openSlotCount === 0 && (
                         <div className="mt-4 pt-3 border-t border-[#e2d7c5]/80 flex flex-wrap items-center justify-between gap-2 text-xs text-[#635a52]">
@@ -1173,39 +1204,47 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                   {bookingModeTab === 'studio' && selectedStudioItems.length > 0 ? (
                     <>
                       <ul className="divide-y divide-[#E6DEC8] bg-white">
-                        {selectedStudioItems.map((item) => (
-                          <li
-                            key={item.id}
-                            className="px-4 py-3 flex items-center justify-between gap-3"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <p className="text-sm font-semibold text-[#13221B] leading-snug break-words">
-                                {item.name}
-                              </p>
-                              <p className="text-xs text-[#4E5852] mt-0.5 inline-flex items-center gap-1 tabular-nums">
-                                <Clock className="w-3 h-3 text-[#9E7828] shrink-0" />
-                                <span>
-                                  {lang === 'ta'
-                                    ? `மதிப்பிடப்பட்ட நேரம்: ${formatDurationCompact(item.estimatedMinutes)}`
-                                    : `Est. Time: ${formatDurationCompact(item.estimatedMinutes)}`}
+                        <AnimatePresence initial={false}>
+                          {selectedStudioItems.map((item) => (
+                            <motion.li
+                              key={item.id}
+                              layout
+                              initial={{ opacity: 0, x: -8 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              exit={{ opacity: 0, x: 12 }}
+                              transition={{ duration: 0.2, ease: LUXURY_EASE }}
+                              className="px-4 py-3 flex items-center justify-between gap-3"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm font-semibold text-[#13221B] leading-snug break-words">
+                                  {item.name}
+                                </p>
+                                <p className="text-xs text-[#4E5852] mt-0.5 inline-flex items-center gap-1 tabular-nums">
+                                  <Clock className="w-3 h-3 text-[#9E7828] shrink-0" />
+                                  <span>
+                                    {lang === 'ta'
+                                      ? `மதிப்பிடப்பட்ட நேரம்: ${formatDurationCompact(item.estimatedMinutes)}`
+                                      : `Est. Time: ${formatDurationCompact(item.estimatedMinutes)}`}
+                                  </span>
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2.5 shrink-0">
+                                <span className="font-editorial text-base font-bold text-[#062619] tabular-nums">
+                                  {item.priceDisplay}
                                 </span>
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2.5 shrink-0">
-                              <span className="font-editorial text-base font-bold text-[#062619] tabular-nums">
-                                {item.priceDisplay}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => handleToggleStudioService(item.id)}
-                                aria-label={`Remove ${item.name}`}
-                                className="w-7 h-7 rounded-sm hover:bg-[#FEF2F2] text-[#635a52] hover:text-[#A62626] flex items-center justify-center transition-colors cursor-pointer"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </li>
-                        ))}
+                                <motion.button
+                                  type="button"
+                                  whileTap={{ scale: 0.86 }}
+                                  onClick={() => handleToggleStudioService(item.id)}
+                                  aria-label={`Remove ${item.name}`}
+                                  className="w-7 h-7 rounded-sm hover:bg-[#FEF2F2] text-[#635a52] hover:text-[#A62626] flex items-center justify-center transition-colors cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </motion.button>
+                              </div>
+                            </motion.li>
+                          ))}
+                        </AnimatePresence>
                       </ul>
                       <div className="px-4 py-3 bg-[#FAF4E4] border-t border-[#D4AF37]/40 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
                         <span className="inline-flex items-center gap-1.5 font-semibold text-[#062619]">

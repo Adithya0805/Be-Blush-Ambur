@@ -1,0 +1,29 @@
+{
+  "name": "BE BLUSH — Professional Beauty Salon & Academy",
+  "short_name": "BE BLUSH",
+  "description": "South Indian bridal artistry, Korean glass-skin facials, Keratin hair care, and certified beauty academy courses in Ambur, Tamil Nadu.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#062619",
+  "theme_color": "#062619",
+  "icons": [
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

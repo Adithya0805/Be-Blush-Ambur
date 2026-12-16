@@ -206,8 +206,8 @@ export const OpeningGlowIntro: React.FC<OpeningGlowIntroProps> = ({
                 transition={{ duration: 0.75, delay: 0.14, ease: LUXURY_EASE }}
                 className="relative overflow-hidden rounded-sm px-5 py-3"
               >
-                <div className="drop-shadow-[0_0_28px_rgba(229,193,88,0.52)] scale-110 sm:scale-125">
-                  <BeBlushOfficialLogo variant="footer" />
+                <div className="relative">
+                  <BeBlushOfficialLogo variant="intro" />
                 </div>
 
                 {/* Diagonal Golden Light Sweep Across Logo */}

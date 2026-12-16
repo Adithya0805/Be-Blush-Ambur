@@ -6,7 +6,6 @@ import {
   Calendar,
   Check,
   ChevronDown,
-  ChevronUp,
   Clock,
   MessageCircle,
   Sparkles,
@@ -377,14 +376,17 @@ export const BridalPage: React.FC<BridalPageProps> = ({
                 </p>
 
                 <ul className="space-y-2.5 mb-6">
-                  {activePackage.inclusions.map((point) => (
-                    <li
+                  {activePackage.inclusions.map((point, idx) => (
+                    <motion.li
                       key={point}
+                      initial={{ opacity: 0, x: -8 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ duration: 0.25, delay: 0.06 + idx * 0.045, ease: LUXURY_EASE }}
                       className="flex items-start gap-2.5 text-sm text-[#13221B]"
                     >
                       <Check className="w-4 h-4 text-[#9E7828] shrink-0 mt-0.5" />
                       <span>{point}</span>
-                    </li>
+                    </motion.li>
                   ))}
                 </ul>
               </div>
@@ -441,13 +443,13 @@ export const BridalPage: React.FC<BridalPageProps> = ({
                   : 'View All 6 Bridal Makeup Tiers (₹5,000 – ₹30,000)'}
               </p>
             </div>
-            <span className="w-9 h-9 rounded-sm bg-[#FAF8F4] border border-[#E2D7C5] flex items-center justify-center text-[#062619] shrink-0">
-              {showAllTiers ? (
-                <ChevronUp className="w-4 h-4" />
-              ) : (
-                <ChevronDown className="w-4 h-4" />
-              )}
-            </span>
+            <motion.span
+              animate={{ rotate: showAllTiers ? 180 : 0 }}
+              transition={{ duration: 0.24, ease: LUXURY_EASE }}
+              className="w-9 h-9 rounded-sm bg-[#FAF8F4] border border-[#E2D7C5] flex items-center justify-center text-[#062619] shrink-0"
+            >
+              <ChevronDown className="w-4 h-4" />
+            </motion.span>
           </button>
 
           <AnimatePresence initial={false}>

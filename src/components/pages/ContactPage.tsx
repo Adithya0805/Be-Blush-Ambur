@@ -438,14 +438,20 @@ export const ContactPage: React.FC<ContactPageProps> = ({ lang, onBackHome, onOp
                   </select>
                 </div>
 
-                {errorText && (
-                  <p
-                    role="alert"
-                    className="text-xs font-medium text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 rounded-sm"
-                  >
-                    {errorText}
-                  </p>
-                )}
+                <AnimatePresence>
+                  {errorText && (
+                    <motion.p
+                      role="alert"
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.2, ease: LUXURY_EASE }}
+                      className="text-xs font-medium text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 rounded-sm"
+                    >
+                      {errorText}
+                    </motion.p>
+                  )}
+                </AnimatePresence>
 
                 <motion.button
                   type="submit"

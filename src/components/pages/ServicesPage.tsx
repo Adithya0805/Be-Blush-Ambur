@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   Check,
@@ -17,7 +17,7 @@ import {
   WaxingVariantId,
   formatEstimatedDuration,
 } from '../../data/serviceMenuData';
-import { GoldShimmerAura, LUXURY_EASE, LUXURY_SPRING } from '../EditorialMotion';
+import { EditorialReveal, GoldShimmerAura, LUXURY_EASE, LUXURY_SPRING } from '../EditorialMotion';
 
 interface ServicesPageProps {
   lang: PortalLanguage;
@@ -335,13 +335,21 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
                     key={wt.id}
                     type="button"
                     onClick={() => setWaxVariant(wt.id)}
-                    className={`min-h-[32px] px-3 py-1 rounded-sm text-[11px] font-semibold transition-colors cursor-pointer border ${
+                    className={`relative min-h-[32px] px-3 py-1 rounded-sm text-[11px] font-semibold transition-colors cursor-pointer border overflow-hidden ${
                       active
-                        ? 'bg-[#062619] text-[#E5C158] border-[#062619]'
+                        ? 'border-[#062619] text-[#E5C158]'
                         : 'bg-[#F4EFE6] text-[#4E5852] border-[#E2D7C5] hover:border-[#062619]'
                     }`}
                   >
-                    {wt.label}
+                    {active && (
+                      <motion.span
+                        layoutId="services-wax-pill"
+                        transition={LUXURY_SPRING}
+                        className="absolute inset-0 bg-[#062619]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10">{wt.label}</span>
                   </button>
                 );
               })}
@@ -364,8 +372,13 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
 
           {selectedBagIds.length > 0 && (
             <motion.button
+              key={selectedBagIds.length}
               type="button"
+              initial={{ scale: 0.94 }}
+              animate={{ scale: 1 }}
+              whileHover={{ y: -1 }}
               whileTap={{ scale: 0.95 }}
+              transition={LUXURY_SPRING}
               onClick={onOpenBag}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-[#062619] text-[#E5C158] border border-[#D4AF37]/50 text-xs font-semibold cursor-pointer"
             >
@@ -379,123 +392,158 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
           )}
         </div>
 
-        {groupedSections.length === 0 ? (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-white border border-[#E2D7C5] rounded-sm p-10 text-center"
-          >
-            <p className="font-editorial text-2xl font-semibold text-[#13221B] mb-2">
-              {isTa ? 'சேவைகள் எதுவும் கிடைக்கவில்லை' : 'No matching treatments found'}
-            </p>
-            <p className="text-sm text-[#4E5852] mb-5">
-              {isTa
-                ? 'வேறு வார்த்தையை முயற்சிக்கவும் அல்லது முழு பட்டியலைப் பார்க்கவும்.'
-                : 'Try another search term or browse the complete 115+ service menu.'}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setActiveTab('all');
-                setWaxVariant('all');
-              }}
-              className="metallic-gold-btn min-h-[44px] px-6 py-2.5 rounded-sm text-xs font-bold uppercase tracking-[0.16em] cursor-pointer"
+        <AnimatePresence mode="wait">
+          {groupedSections.length === 0 ? (
+            <motion.div
+              key="services-empty"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.24, ease: LUXURY_EASE }}
+              className="bg-white border border-[#E2D7C5] rounded-sm p-10 text-center"
             >
-              {isTa ? 'அனைத்து சேவைகளையும் காட்டு' : 'Show All Services'}
-            </button>
-          </motion.div>
-        ) : (
-          <div className="space-y-10">
-            {groupedSections.map(({ group, items }) => (
-              <div key={group.id} className="space-y-4">
-                {/* Prominent Full Category Heading Banner */}
-                <div className="border-l-[3px] border-[#D4AF37] pl-3.5 py-0.5 flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E2D7C5] pb-3">
-                  <div className="min-w-0">
-                    <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#062619] leading-tight break-words">
-                      {isTa ? group.taTitle : group.enTitle}
-                    </h2>
-                    <p className="text-xs sm:text-[13px] text-[#4E5852] mt-1 leading-relaxed">
-                      {isTa ? group.taSubtitle : group.enSubtitle}
-                    </p>
-                  </div>
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#9E7828] tabular-nums shrink-0">
-                    {items.length} {items.length === 1 ? (isTa ? 'சேவை' : 'item') : (isTa ? 'சேவைகள்' : 'items')}
-                  </span>
-                </div>
+              <p className="font-editorial text-2xl font-semibold text-[#13221B] mb-2">
+                {isTa ? 'சேவைகள் எதுவும் கிடைக்கவில்லை' : 'No matching treatments found'}
+              </p>
+              <p className="text-sm text-[#4E5852] mb-5">
+                {isTa
+                  ? 'வேறு வார்த்தையை முயற்சிக்கவும் அல்லது முழு பட்டியலைப் பார்க்கவும்.'
+                  : 'Try another search term or browse the complete 115+ service menu.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setActiveTab('all');
+                  setWaxVariant('all');
+                }}
+                className="metallic-gold-btn min-h-[44px] px-6 py-2.5 rounded-sm text-xs font-bold uppercase tracking-[0.16em] cursor-pointer"
+              >
+                {isTa ? 'அனைத்து சேவைகளையும் காட்டு' : 'Show All Services'}
+              </button>
+            </motion.div>
+          ) : (
+            <motion.div
+              key={`${activeTab}-${waxVariant}-${searchQuery.trim() ? 'search' : 'browse'}`}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.26, ease: LUXURY_EASE }}
+              className="space-y-10"
+            >
+              {groupedSections.map(({ group, items }) => (
+                <div key={group.id} className="space-y-4">
+                  {/* Prominent Full Category Heading Banner */}
+                  <EditorialReveal y={12} className="border-l-[3px] border-[#D4AF37] pl-3.5 py-0.5 flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E2D7C5] pb-3">
+                    <div className="min-w-0">
+                      <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#062619] leading-tight break-words">
+                        {isTa ? group.taTitle : group.enTitle}
+                      </h2>
+                      <p className="text-xs sm:text-[13px] text-[#4E5852] mt-1 leading-relaxed">
+                        {isTa ? group.taSubtitle : group.enSubtitle}
+                      </p>
+                    </div>
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#9E7828] tabular-nums shrink-0">
+                      {items.length} {items.length === 1 ? (isTa ? 'சேவை' : 'item') : (isTa ? 'சேவைகள்' : 'items')}
+                    </span>
+                  </EditorialReveal>
 
-                {/* Service Cards Grid (No Book Button — Clean Add-to-Bag Experience) */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-3.5">
-                  {items.map((item) => {
-                    const inBag = selectedBagIds.includes(item.id);
-                    return (
-                      <motion.div
-                        key={item.id}
-                        whileHover={{ y: -2 }}
-                        transition={{ duration: 0.18, ease: LUXURY_EASE }}
-                        className={`bg-white border rounded-sm px-4 py-3.5 flex flex-col gap-3 transition-all ${
-                          inBag
-                            ? 'border-[#D4AF37] ring-1 ring-[#D4AF37]/35 bg-[#FFFDF8] shadow-[0_10px_24px_-16px_rgba(6,38,25,0.22)]'
-                            : 'border-[#E2D7C5] hover:border-[#C59A38] hover:shadow-[0_10px_24px_-18px_rgba(6,38,25,0.18)]'
-                        }`}
-                      >
-                        {/* Row 1: Full Unclipped Service Heading + Exact INR Price */}
-                        <div className="flex items-start justify-between gap-3">
-                          <h3 className="text-[15px] sm:text-base font-semibold text-[#13221B] leading-snug break-words flex-1 min-w-0">
-                            {item.name}
-                          </h3>
-                          <span className="font-editorial text-lg sm:text-xl font-bold text-[#062619] tabular-nums whitespace-nowrap shrink-0">
-                            {item.priceDisplay}
-                          </span>
-                        </div>
-
-                        {/* Row 2: Duration / Qualifier + Add to Bag Button (No Book CTA in list) */}
-                        <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#F2ECE1]">
-                          <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#4E5852]">
-                            <span className="inline-flex items-center gap-1 tabular-nums">
-                              <Clock className="w-3.5 h-3.5 text-[#9E7828] shrink-0" />
-                              {formatEstimatedDuration(item.estimatedMinutes)}
+                  {/* Service Cards Grid (No Book Button — Clean Add-to-Bag Experience) */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-3.5">
+                    {items.map((item) => {
+                      const inBag = selectedBagIds.includes(item.id);
+                      return (
+                        <motion.div
+                          key={item.id}
+                          whileHover={{ y: -2 }}
+                          transition={{ duration: 0.18, ease: LUXURY_EASE }}
+                          className={`bg-white border rounded-sm px-4 py-3.5 flex flex-col gap-3 transition-all ${
+                            inBag
+                              ? 'border-[#D4AF37] ring-1 ring-[#D4AF37]/35 bg-[#FFFDF8] shadow-[0_10px_24px_-16px_rgba(6,38,25,0.22)]'
+                              : 'border-[#E2D7C5] hover:border-[#C59A38] hover:shadow-[0_10px_24px_-18px_rgba(6,38,25,0.18)]'
+                          }`}
+                        >
+                          {/* Row 1: Full Unclipped Service Heading + Exact INR Price */}
+                          <div className="flex items-start justify-between gap-3">
+                            <h3 className="text-[15px] sm:text-base font-semibold text-[#13221B] leading-snug break-words flex-1 min-w-0">
+                              {item.name}
+                            </h3>
+                            <span className="font-editorial text-lg sm:text-xl font-bold text-[#062619] tabular-nums whitespace-nowrap shrink-0">
+                              {item.priceDisplay}
                             </span>
-                            {item.qualifier && (
-                              <>
-                                <span aria-hidden="true">•</span>
-                                <span className="break-words">{item.qualifier}</span>
-                              </>
-                            )}
                           </div>
 
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.92 }}
-                            onClick={() => onToggleBagItem(item.id)}
-                            aria-pressed={inBag}
-                            className={`min-h-[40px] px-4 py-2 rounded-sm border inline-flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
-                              inBag
-                                ? 'bg-[#062619] border-[#062619] text-[#E5C158]'
-                                : 'metallic-gold-btn luxury-gold-cta border-[#D4AF37]'
-                            }`}
-                          >
-                            {inBag ? (
-                              <>
-                                <Check className="w-4 h-4 shrink-0" />
-                                <span>{isTa ? 'பையில் உள்ளது' : 'Added to Bag'}</span>
-                              </>
-                            ) : (
-                              <>
-                                <Plus className="w-4 h-4 shrink-0" />
-                                <span>{isTa ? 'பையில் சேர்' : 'Add to Bag'}</span>
-                              </>
-                            )}
-                          </motion.button>
-                        </div>
-                      </motion.div>
-                    );
-                  })}
+                          {/* Row 2: Duration / Qualifier + Add to Bag Button (No Book CTA in list) */}
+                          <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#F2ECE1]">
+                            <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#4E5852]">
+                              <span className="inline-flex items-center gap-1 tabular-nums">
+                                <Clock className="w-3.5 h-3.5 text-[#9E7828] shrink-0" />
+                                {formatEstimatedDuration(item.estimatedMinutes)}
+                              </span>
+                              {item.qualifier && (
+                                <>
+                                  <span aria-hidden="true">•</span>
+                                  <span className="break-words">{item.qualifier}</span>
+                                </>
+                              )}
+                            </div>
+
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.92 }}
+                              onClick={() => onToggleBagItem(item.id)}
+                              aria-pressed={inBag}
+                              className={`min-h-[40px] px-4 py-2 rounded-sm border inline-flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                                inBag
+                                  ? 'bg-[#062619] border-[#062619] text-[#E5C158]'
+                                  : 'metallic-gold-btn luxury-gold-cta border-[#D4AF37]'
+                              }`}
+                            >
+                              <AnimatePresence mode="wait" initial={false}>
+                                {inBag ? (
+                                  <motion.span
+                                    key="check"
+                                    initial={{ scale: 0.5, opacity: 0 }}
+                                    animate={{ scale: 1, opacity: 1 }}
+                                    exit={{ scale: 0.5, opacity: 0 }}
+                                    transition={{ duration: 0.16 }}
+                                    className="inline-flex"
+                                  >
+                                    <Check className="w-4 h-4 shrink-0" />
+                                  </motion.span>
+                                ) : (
+                                  <motion.span
+                                    key="plus"
+                                    initial={{ scale: 0.5, opacity: 0 }}
+                                    animate={{ scale: 1, opacity: 1 }}
+                                    exit={{ scale: 0.5, opacity: 0 }}
+                                    transition={{ duration: 0.16 }}
+                                    className="inline-flex"
+                                  >
+                                    <Plus className="w-4 h-4 shrink-0" />
+                                  </motion.span>
+                                )}
+                              </AnimatePresence>
+                              <span>
+                                {inBag
+                                  ? isTa
+                                    ? 'பையில் உள்ளது'
+                                    : 'Added to Bag'
+                                  : isTa
+                                    ? 'பையில் சேர்'
+                                    : 'Add to Bag'}
+                              </span>
+                            </motion.button>
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
     </div>
   );

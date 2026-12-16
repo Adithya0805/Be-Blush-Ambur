@@ -14,11 +14,11 @@ interface PageTransitionProps {
 export const PageTransition: React.FC<PageTransitionProps> = ({ routeKey, children }) => (
   <motion.div
     key={routeKey}
-    initial={{ opacity: 0, y: 10 }}
+    initial={{ opacity: 0, y: 12 }}
     animate={{ opacity: 1, y: 0 }}
-    exit={{ opacity: 0, y: -6 }}
-    transition={{ duration: 0.3, ease: LUXURY_EASE }}
-    className="w-full"
+    exit={{ opacity: 0, y: -8 }}
+    transition={{ duration: 0.34, ease: LUXURY_EASE }}
+    className="w-full will-change-transform"
   >
     {children}
   </motion.div>
@@ -90,8 +90,8 @@ export const EditorialReveal: React.FC<EditorialRevealProps> = ({
   <motion.div
     initial={{ opacity: 0, y }}
     whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true, amount: 0.12 }}
-    transition={{ duration: 0.54, delay, ease: LUXURY_EASE }}
+    viewport={{ once: true, amount: 0.06 }}
+    transition={{ duration: 0.56, delay, ease: LUXURY_EASE }}
     className={className}
   >
     {children}
@@ -166,7 +166,7 @@ export const StaggerGroup: React.FC<StaggerGroupProps> = ({
   <motion.div
     initial="hidden"
     whileInView="visible"
-    viewport={{ once: true, amount: 0.08 }}
+    viewport={{ once: true, amount: 0.05 }}
     variants={{
       hidden: {},
       visible: {
