@@ -1,9 +1,9 @@
-import heroBackdropImg from '../assets/images/hero_bridal_portrait_1796104924796.jpg';
-import bridalGoldImg from '../assets/images/bridal_gold_silk_saree_1796104924799.jpg';
-import hydraSpaImg from '../assets/images/korean_hydrafacial_spa_1796104926601.jpg';
-import floralBunImg from '../assets/images/reception_floral_bun_1796104927102.jpg';
-import pastelBridalImg from '../assets/images/bridal_pastel_christian_1796104925420.jpg';
-import academyStudioImg from '../assets/images/academy_bridal_mentorship_1796104926756.jpg';
+import heroBackdropImg from '../assets/images/hero_bridal_portrait_1796104924796.webp';
+import bridalGoldImg from '../assets/images/bridal_gold_silk_saree_1796104924799.webp';
+import hydraSpaImg from '../assets/images/korean_hydrafacial_spa_1796104926601.webp';
+import floralBunImg from '../assets/images/reception_floral_bun_1796104927102.webp';
+import pastelBridalImg from '../assets/images/bridal_pastel_christian_1796104925420.webp';
+import academyStudioImg from '../assets/images/academy_bridal_mentorship_1796104926756.webp';
 
 export type AppRoute =
   | 'onboarding'

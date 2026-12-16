@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { AppRoute, GalleryLook } from './data/blushData';
 import {
@@ -17,15 +17,24 @@ import { AcademyPage } from './components/pages/AcademyPage';
 import { ContactPage } from './components/pages/ContactPage';
 import { GalleryHub } from './components/GalleryHub';
 import { LiveSlotsPage } from './components/LiveSlotsPage';
-import { AdminDashboard } from './components/AdminDashboard';
 import { LookDetailModal } from './components/LookDetailModal';
 import { OpeningGlowIntro } from './components/OpeningGlowIntro';
 import { BookingBagSheet } from './components/menu/BookingBagSheet';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PageTransition } from './components/EditorialMotion';
 import type { SelectedMenuPayload } from './components/SalonRateCard';
-import { ClientRequirementsPortal } from './onboarding/ClientRequirementsPortal';
-import { AdminReviewPortal } from './onboarding/AdminReviewPortal';
+
+const AdminDashboard = lazy(() =>
+  import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const ClientRequirementsPortal = lazy(() =>
+  import('./onboarding/ClientRequirementsPortal').then((m) => ({
+    default: m.ClientRequirementsPortal,
+  }))
+);
+const AdminReviewPortal = lazy(() =>
+  import('./onboarding/AdminReviewPortal').then((m) => ({ default: m.AdminReviewPortal }))
+);
 import {
   loadAllSubmissions,
   upsertSubmission,
@@ -178,8 +187,8 @@ export function App() {
       document.head.appendChild(ogUrl);
     }
     ogUrl.content = pageUrl;
-    setMetaContent('meta[property="og:image"]', `${origin}/og-image.png`);
-    setMetaContent('meta[name="twitter:image"]', `${origin}/og-image.png`);
+    setMetaContent('meta[property="og:image"]', `${origin}/og-image.webp`);
+    setMetaContent('meta[name="twitter:image"]', `${origin}/og-image.webp`);
 
     const ldScript = document.getElementById('beblush-ld-json');
     if (ldScript?.textContent) {
@@ -187,7 +196,7 @@ export function App() {
         const parsed = JSON.parse(ldScript.textContent) as Record<string, unknown>;
         parsed.url = origin;
         parsed.logo = `${origin}/android-chrome-512x512.png`;
-        parsed.image = `${origin}/og-image.png`;
+        parsed.image = `${origin}/og-image.webp`;
         ldScript.textContent = JSON.stringify(parsed);
       } catch {
         // Ignore JSON-LD parse error
@@ -380,15 +389,23 @@ export function App() {
     return (
       <MotionConfig reducedMotion="user">
         <ErrorBoundary>
-          <ClientRequirementsPortal
-            lang={portalLang}
-            onChangeLang={handleChangeLang}
-            submission={primaryPilotSubmission}
-            onUpdateSubmission={handleUpdatePrimarySubmission}
-            onSaveDraft={handlePersistSubmission}
-            onOpenInternalReview={() => handleNavigate('review')}
-            onOpenPrototype={() => handleNavigate('home')}
-          />
+          <Suspense
+            fallback={
+              <div className="min-h-screen flex items-center justify-center text-sm text-on-surface-variant">
+                Loading requirements portal...
+              </div>
+            }
+          >
+            <ClientRequirementsPortal
+              lang={portalLang}
+              onChangeLang={handleChangeLang}
+              submission={primaryPilotSubmission}
+              onUpdateSubmission={handleUpdatePrimarySubmission}
+              onSaveDraft={handlePersistSubmission}
+              onOpenInternalReview={() => handleNavigate('review')}
+              onOpenPrototype={() => handleNavigate('home')}
+            />
+          </Suspense>
         </ErrorBoundary>
       </MotionConfig>
     );
@@ -399,15 +416,23 @@ export function App() {
     return (
       <MotionConfig reducedMotion="user">
         <ErrorBoundary>
-          <AdminReviewPortal
-            lang={portalLang}
-            onChangeLang={handleChangeLang}
-            submissions={submissions}
-            onSaveSubmission={(next) => handlePersistSubmission(next)}
-            onAddDemoSample={handleAddDemoSample}
-            onOpenClientPortal={() => handleNavigate('onboarding')}
-            onOpenPrototype={() => handleNavigate('home')}
-          />
+          <Suspense
+            fallback={
+              <div className="min-h-screen flex items-center justify-center text-sm text-on-surface-variant">
+                Loading review desk...
+              </div>
+            }
+          >
+            <AdminReviewPortal
+              lang={portalLang}
+              onChangeLang={handleChangeLang}
+              submissions={submissions}
+              onSaveSubmission={(next) => handlePersistSubmission(next)}
+              onAddDemoSample={handleAddDemoSample}
+              onOpenClientPortal={() => handleNavigate('onboarding')}
+              onOpenPrototype={() => handleNavigate('home')}
+            />
+          </Suspense>
         </ErrorBoundary>
       </MotionConfig>
     );
@@ -518,7 +543,17 @@ export function App() {
                     onOpenServices={() => handleNavigate('services')}
                   />
                 )}
-                {currentRoute === 'admin' && <AdminDashboard />}
+                {currentRoute === 'admin' && (
+                  <Suspense
+                    fallback={
+                      <div className="max-w-[1440px] mx-auto px-5 lg:px-12 py-20 text-center text-sm text-on-surface-variant">
+                        Loading studio owner desk...
+                      </div>
+                    }
+                  >
+                    <AdminDashboard />
+                  </Suspense>
+                )}
               </PageTransition>
             </AnimatePresence>
           </main>

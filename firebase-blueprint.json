@@ -2,7 +2,7 @@
   "entities": {
     "SlotLock": {
       "title": "SlotLock",
-      "description": "Public anonymous dual-chair slot occupancy lock keyed by YYYY-MM-DD_{chairId}_HH-00 (with legacy YYYY-MM-DD_HH-00 support) for live hourly availability (4 AM - 8 AM Bridal Muhurtham, 9 AM - 9 PM Salon & Bridal).",
+      "description": "Public anonymous dual-chair slot occupancy lock keyed by YYYY-MM-DD_{chairId}_HH-00 for live hourly availability (4 AM - 8 AM Bridal Muhurtham, 9 AM - 9 PM Salon & Bridal). Held slots carry an expiresAt timestamp 3 hours ahead and may be reclaimed by new bookings once expired.",
       "type": "object",
       "properties": {
         "date": {
@@ -33,6 +33,11 @@
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Associated booking document ID or studio_block for owner blocks."
         },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated expiration timestamp (3 hours after hold creation) after which an unconfirmed hold is open for new bookings."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
@@ -43,7 +48,7 @@
     },
     "Booking": {
       "title": "Booking",
-      "description": "Private customer slot booking record containing PII, chair assignment, 2-hour cutoff timestamp, pay-at-studio terms, and WhatsApp reminder tracking.",
+      "description": "Private customer slot booking record containing PII, chair assignment, 3-hour hold expiration, 2-hour reschedule/cancel cutoff, and pay-at-studio terms.",
       "type": "object",
       "properties": {
         "referenceCode": {
@@ -58,7 +63,7 @@
           "minLength": 17,
           "maxLength": 42,
           "pattern": "^BB-[A-Z0-9\\-]+_[0-9]{10,15}$",
-          "description": "Deterministic composite key (referenceCode_customerPhone) linking to /bookingPasses/{passKey} for zero-enumeration guest self-service."
+          "description": "Deterministic composite key (referenceCode_customerPhone) linking to /bookingPasses/{passKey} for live status and guest self-service."
         },
         "chairId": {
           "type": "string",
@@ -97,7 +102,7 @@
         },
         "startEpochMs": {
           "type": "integer",
-          "description": "Appointment start time in Unix epoch milliseconds used for server-enforced 2-hour reschedule/cancel cutoff."
+          "description": "Appointment start time in Unix epoch milliseconds used for 2-hour reschedule/cancel cutoff."
         },
         "serviceId": {
           "type": "string",
@@ -138,8 +143,8 @@
         },
         "status": {
           "type": "string",
-          "enum": ["held", "confirmed", "completed", "cancelled"],
-          "description": "Booking lifecycle status."
+          "enum": ["held", "confirmed", "rejected", "completed", "cancelled"],
+          "description": "Booking lifecycle status ('held' displays to customers as 'Request received')."
         },
         "source": {
           "type": "string",
@@ -151,32 +156,10 @@
           "enum": ["pay_at_studio"],
           "description": "Payment terms (zero advance fee, pay at studio)."
         },
-        "confirmationChannel": {
+        "expiresAt": {
           "type": "string",
-          "enum": ["none", "api", "manual"],
-          "description": "Channel used to dispatch the WhatsApp confirmation."
-        },
-        "reminder24hStatus": {
-          "type": "string",
-          "enum": ["pending", "sent_api", "sent_manual", "skipped"],
-          "description": "Status of the 24-hour pre-appointment WhatsApp reminder."
-        },
-        "reminder2hStatus": {
-          "type": "string",
-          "enum": ["pending", "sent_api", "sent_manual", "skipped"],
-          "description": "Status of the 2-hour pre-appointment WhatsApp reminder."
-        },
-        "reminder24hDueAt": {
-          "type": "string",
-          "minLength": 10,
-          "maxLength": 40,
-          "description": "ISO timestamp when the 24-hour reminder becomes due."
-        },
-        "reminder2hDueAt": {
-          "type": "string",
-          "minLength": 10,
-          "maxLength": 40,
-          "description": "ISO timestamp when the 2-hour reminder becomes due."
+          "format": "date-time",
+          "description": "Hold expiration timestamp (3 hours ahead of booking creation)."
         },
         "createdAt": {
           "type": "string",
@@ -191,9 +174,15 @@
       },
       "required": [
         "referenceCode",
+        "passKey",
+        "chairId",
         "slotKey",
+        "slotCount",
+        "slotKeys",
+        "estimatedMinutes",
         "date",
         "hour",
+        "startEpochMs",
         "serviceId",
         "serviceName",
         "priceLabel",
@@ -201,18 +190,16 @@
         "customerPhone",
         "notes",
         "status",
-        "confirmationChannel",
-        "reminder24hStatus",
-        "reminder2hStatus",
-        "reminder24hDueAt",
-        "reminder2hDueAt",
+        "source",
+        "paymentTerms",
+        "expiresAt",
         "createdAt",
         "updatedAt"
       ]
     },
     "BookingPass": {
       "title": "BookingPass",
-      "description": "Exact-key guest self-service appointment pass (keyed by referenceCode_customerPhone, list disabled) enabling secure lookup, reschedule, and cancel up to 2 hours before start.",
+      "description": "Exact-key guest self-service appointment pass (keyed by referenceCode_customerPhone, list disabled, no customer phone/PII) enabling live status tracking, WhatsApp handoff, calendar export, and self-service reschedule/cancel.",
       "type": "object",
       "properties": {
         "bookingId": {
@@ -283,7 +270,7 @@
           "type": "string",
           "minLength": 2,
           "maxLength": 80,
-          "description": "Guest name."
+          "description": "Guest first/display name."
         },
         "notes": {
           "type": "string",
@@ -293,13 +280,18 @@
         },
         "status": {
           "type": "string",
-          "enum": ["held", "confirmed", "completed", "cancelled"],
+          "enum": ["held", "confirmed", "rejected", "completed", "cancelled"],
           "description": "Synchronized booking lifecycle status."
         },
         "paymentTerms": {
           "type": "string",
           "enum": ["pay_at_studio"],
           "description": "No advance fee — pay at studio."
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "3-hour hold expiration timestamp."
         },
         "updatedAt": {
           "type": "string",
@@ -324,6 +316,7 @@
         "notes",
         "status",
         "paymentTerms",
+        "expiresAt",
         "updatedAt"
       ]
     },
@@ -450,15 +443,15 @@
   "firestore": {
     "/slotLocks/{slotKey}": {
       "schema": { "$ref": "#/entities/SlotLock" },
-      "description": "Anonymous dual-chair live slot occupancy locks for 4 AM - 8 AM Bridal Muhurtham and 9 AM - 9 PM studio scheduling."
+      "description": "Anonymous dual-chair live slot occupancy locks for 4 AM - 8 AM Bridal Muhurtham and 9 AM - 9 PM studio scheduling with 3-hour hold expiration."
     },
     "/bookings/{bookingId}": {
       "schema": { "$ref": "#/entities/Booking" },
-      "description": "Private customer slot bookings, walk-in bookings, and WhatsApp reminder logs."
+      "description": "Private customer slot bookings and walk-in records (strictly admin-readable only)."
     },
     "/bookingPasses/{passKey}": {
       "schema": { "$ref": "#/entities/BookingPass" },
-      "description": "Exact-key guest self-service appointment passes (zero listing) for lookup, reschedule, and cancel."
+      "description": "Exact-key guest self-service appointment passes (zero listing, zero phone PII) for live status, calendar export, WhatsApp handoff, reschedule, and cancel."
     },
     "/waitlistRequests/{requestId}": {
       "schema": { "$ref": "#/entities/WaitlistRequest" },

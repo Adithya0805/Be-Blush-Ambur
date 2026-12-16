@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Calendar, Heart, Sparkles } from 'lucide-react';
 import type { GalleryLook } from '../data/blushData';
 import type { PortalLanguage } from '../onboarding/types';
 import { HOME_IMAGES } from '../data/reineHomeData';
-import sareeDrapeImg from '../assets/images/saree_temple_jewellery_styling_1797324811710.jpg';
+import sareeDrapeImg from '../assets/images/saree_temple_jewellery_styling_1797324811710.webp';
 import { ResilientImage } from './ResilientImage';
 import { GoldShimmerAura, LUXURY_EASE, LUXURY_SPRING } from './EditorialMotion';
 

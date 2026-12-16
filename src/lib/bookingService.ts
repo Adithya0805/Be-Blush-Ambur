@@ -6,46 +6,123 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
   where,
-  writeBatch,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  BookingSource,
+  BookingStatus,
+  buildBookingCalendarIcs,
+  buildBookingPassKey,
+  buildSlotKey,
+  calculateRequiredSlots,
+  CalendarIcsInput,
+  ChairId,
+  CLOSING_HOUR,
+  computeHoldExpiryMs,
+  computeSlotStartEpochMs,
+  createEmptyDualChairLocks,
+  PureDualChairLocks,
+  evaluateConsecutiveStartHourPure,
+  formatDurationCompact,
+  formatHourLabel,
+  formatLocalDate,
+  formatPrettyDate,
+  formatSlotRange,
+  getChairLabel,
+  getConsecutiveHours,
+  getConsecutiveSlotKeys,
+  getHoursForChair,
+  getMinHourForChair,
+  getTodayDateString,
+  HOLD_EXPIRY_HOURS,
+  HOLD_EXPIRY_MS,
+  isSlotInPast,
+  isSlotLockBlocking,
+  isSlotLockExpired,
+  MAX_CONSECUTIVE_SLOTS,
+  normalizeIndianPhone,
+  normalizeReferenceCode,
+  pad2,
+  PaymentTerms,
+  PureSlotLock,
+  RESCHEDULE_CUTOFF_HOURS,
+  RESCHEDULE_CUTOFF_MS,
+  SALON_WHATSAPP_NUMBER,
+  SlotBlockAvailability,
+  SlotLockStatus,
+  WaitlistStatus,
+  WaitlistWindow,
+} from './bookingRules';
 
-export const MUHURTHAM_HOURS = [4, 5, 6, 7, 8] as const;
-export const SALON_HOURS = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] as const;
-export const BRIDAL_HOURS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] as const;
-// Backward-compatible alias for standard salon hours (9 AM - 9 PM)
-export const STUDIO_HOURS = SALON_HOURS;
+export {
+  BRIDAL_HOURS,
+  MUHURTHAM_HOURS,
+  SALON_HOURS,
+  STUDIO_HOURS,
+  CLOSING_HOUR,
+  GRACE_MINUTES_PER_SLOT,
+  HOLD_EXPIRY_HOURS,
+  HOLD_EXPIRY_MS,
+  MAX_CONSECUTIVE_SLOTS,
+  RESCHEDULE_CUTOFF_HOURS,
+  RESCHEDULE_CUTOFF_MS,
+  SALON_WHATSAPP_NUMBER,
+  pad2,
+  formatLocalDate,
+  getTodayDateString,
+  getHoursForChair,
+  getMinHourForChair,
+  getChairLabel,
+  createEmptyDualChairLocks,
+  buildSlotKey,
+  normalizeReferenceCode,
+  buildBookingPassKey,
+  normalizeIndianPhone,
+  computeSlotStartEpochMs,
+  computeHoldExpiryMs,
+  isSlotLockExpired,
+  isSlotLockBlocking,
+  calculateRequiredSlots,
+  getConsecutiveHours,
+  getConsecutiveSlotKeys,
+  formatHourLabel,
+  formatSlotRange,
+  formatDurationCompact,
+  formatPrettyDate,
+  isSlotInPast,
+  getCustomerBookingStatusInfo,
+  sortBookingsOwnerFirst,
+  buildBookingCalendarIcs,
+  buildBookingWhatsAppMessage,
+  buildClientHoldWhatsAppUrl,
+  buildOwnerDecisionWhatsAppUrl,
+} from './bookingRules';
 
-export const CLOSING_HOUR = 21; // 9:00 PM
-export const GRACE_MINUTES_PER_SLOT = 15;
-export const MAX_CONSECUTIVE_SLOTS = 6;
-export const RESCHEDULE_CUTOFF_HOURS = 2;
-export const RESCHEDULE_CUTOFF_MS = RESCHEDULE_CUTOFF_HOURS * 60 * 60 * 1000;
+export type {
+  BookingSource,
+  BookingStatus,
+  CalendarIcsInput,
+  ChairId,
+  CustomerStatusPresentation,
+  PaymentTerms,
+  SlotBlockAvailability,
+  SlotLockStatus,
+  WaitlistStatus,
+  WaitlistWindow,
+} from './bookingRules';
 
-export type ChairId = 'salon' | 'bridal';
-export type SlotLockStatus = 'held' | 'confirmed' | 'blocked';
-export type BookingStatus = 'held' | 'confirmed' | 'completed' | 'cancelled';
-export type BookingSource = 'online' | 'walkin' | 'waitlist';
-export type PaymentTerms = 'pay_at_studio';
-export type ConfirmationChannel = 'none' | 'api' | 'manual';
-export type ReminderStatus = 'pending' | 'sent_api' | 'sent_manual' | 'skipped';
-export type WaitlistWindow = 'muhurtham' | 'morning' | 'afternoon' | 'evening' | 'any';
-export type WaitlistStatus = 'waiting' | 'contacted' | 'booked' | 'dismissed';
-
-export interface SlotLockRecord {
-  slotKey: string;
-  date: string;
-  chairId: ChairId;
-  hour: number;
-  status: SlotLockStatus;
-  bookingId: string;
+export interface SlotLockRecord extends PureSlotLock {
+  expiresAt?: Timestamp | null;
 }
 
-export type DualChairDateLocks = Record<ChairId, Record<number, SlotLockRecord>>;
+export type DualChairDateLocksMap = Record<ChairId, Record<number, SlotLockRecord>>;
+export type DualChairDateLocks = DualChairDateLocksMap;
+export type { PureDualChairLocks } from './bookingRules';
 
 export interface BookingRecord {
   id: string;
@@ -68,11 +145,8 @@ export interface BookingRecord {
   status: BookingStatus;
   source: BookingSource;
   paymentTerms: PaymentTerms;
-  confirmationChannel: ConfirmationChannel;
-  reminder24hStatus: ReminderStatus;
-  reminder2hStatus: ReminderStatus;
-  reminder24hDueAt: string;
-  reminder2hDueAt: string;
+  expiresAtMs?: number | null;
+  createdAtMs?: number;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -95,6 +169,7 @@ export interface BookingPassRecord {
   notes: string;
   status: BookingStatus;
   paymentTerms: PaymentTerms;
+  expiresAtMs?: number | null;
   updatedAt?: Timestamp | null;
 }
 
@@ -158,58 +233,6 @@ export interface NextOpenSlotSuggestion {
   isMuhurtham: boolean;
 }
 
-export type SlotBlockAvailability =
-  | { available: true; hours: number[] }
-  | {
-      available: false;
-      reason: 'past' | 'locked' | 'exceeds_closing' | 'blocked_ahead';
-      blockingHour?: number;
-    };
-
-export interface WhatsAppApiStatus {
-  ok: boolean;
-  configured: boolean;
-  apiVersion: string;
-  phoneNumberIdMasked: string | null;
-  confirmationTemplate: string;
-  reminderTemplate: string;
-  languageCode: string;
-  mode: 'cloud_api' | 'fallback_1click';
-}
-
-export interface WhatsAppSendResult {
-  ok: boolean;
-  deliveredVia: 'api' | 'fallback';
-  fallbackRequired: boolean;
-  messageId?: string | null;
-  whatsappUrl?: string;
-  messageText?: string;
-  note?: string;
-  error?: string;
-}
-
-export interface PublicBookingWhatsAppResult {
-  ok: boolean;
-  mode: 'cloud_api' | 'direct_whatsapp';
-  deliveredVia: 'api' | 'direct_link';
-  messageId?: string | null;
-  whatsappUrl: string;
-  messageText: string;
-  note?: string;
-}
-
-export function pad2(num: number): string {
-  return num < 10 ? `0${num}` : `${num}`;
-}
-
-export function formatLocalDate(d: Date): string {
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-}
-
-export function getTodayDateString(): string {
-  return formatLocalDate(new Date());
-}
-
 export function getUpcomingDates(
   days = 14
 ): { dateStr: string; weekday: string; dayNum: string; monthShort: string; isToday: boolean }[] {
@@ -228,21 +251,6 @@ export function getUpcomingDates(
   return list;
 }
 
-export function getHoursForChair(chairId: ChairId): readonly number[] {
-  return chairId === 'bridal' ? BRIDAL_HOURS : SALON_HOURS;
-}
-
-export function getMinHourForChair(chairId: ChairId): number {
-  return chairId === 'bridal' ? 4 : 9;
-}
-
-export function getChairLabel(chairId: ChairId, lang: 'en' | 'ta' = 'en'): string {
-  if (chairId === 'bridal') {
-    return lang === 'ta' ? 'மணப்பெண் அறை' : 'Bridal Suite';
-  }
-  return lang === 'ta' ? 'சலூன் இருக்கை' : 'Salon Chair';
-}
-
 export function isBridalServiceSelection(serviceId: string, serviceName = ''): boolean {
   const hay = `${serviceId} ${serviceName}`.toLowerCase();
   if (hay.includes('pre-bridal') || hay.includes('pre bridal')) {
@@ -258,67 +266,31 @@ export function isBridalServiceSelection(serviceId: string, serviceName = ''): b
   );
 }
 
-export function createEmptyDualChairLocks(): DualChairDateLocks {
-  return { salon: {}, bridal: {} };
-}
-
-export function buildSlotKey(date: string, hour: number, chairId: ChairId = 'salon'): string {
-  return `${date}_${chairId}_${pad2(hour)}-00`;
-}
-
-export function normalizeReferenceCode(raw: string): string {
-  return raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
-}
-
-export function buildBookingPassKey(referenceCode: string, normalizedPhone: string): string {
-  return `${normalizeReferenceCode(referenceCode)}_${normalizedPhone}`;
-}
-
-export function computeSlotStartEpochMs(dateStr: string, hour: number): number {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  if (!y || !m || !d) return Date.now();
-  return new Date(y, m - 1, d, hour, 0, 0, 0).getTime();
-}
-
 export function canModifyBookingOnline(target: {
   status: BookingStatus;
   startEpochMs: number;
-}): { allowed: boolean; reason?: 'terminal' | 'within_cutoff'; hoursUntilStart: number } {
-  const hoursUntilStart = (target.startEpochMs - Date.now()) / (60 * 60 * 1000);
+  expiresAtMs?: number | null;
+}): {
+  allowed: boolean;
+  reason?: 'terminal' | 'expired' | 'within_cutoff';
+  hoursUntilStart: number;
+} {
+  const nowMs = Date.now();
+  const hoursUntilStart = (target.startEpochMs - nowMs) / (60 * 60 * 1000);
   if (target.status !== 'held' && target.status !== 'confirmed') {
     return { allowed: false, reason: 'terminal', hoursUntilStart };
   }
-  if (Date.now() > target.startEpochMs - RESCHEDULE_CUTOFF_MS) {
+  if (
+    target.status === 'held' &&
+    typeof target.expiresAtMs === 'number' &&
+    target.expiresAtMs <= nowMs
+  ) {
+    return { allowed: false, reason: 'expired', hoursUntilStart };
+  }
+  if (nowMs > target.startEpochMs - RESCHEDULE_CUTOFF_MS) {
     return { allowed: false, reason: 'within_cutoff', hoursUntilStart };
   }
   return { allowed: true, hoursUntilStart };
-}
-
-/**
- * 15-minute grace scaling rule:
- * - Up to 1 hr 15 min (<= 75 min) -> 1 slot
- * - 76 – 135 min -> 2 consecutive slots
- * - 136 – 195 min -> 3 consecutive slots
- * - Scales automatically with 15 min grace per extra hour up to MAX_CONSECUTIVE_SLOTS.
- */
-export function calculateRequiredSlots(estimatedMinutes: number): number {
-  if (!Number.isFinite(estimatedMinutes) || estimatedMinutes <= 0) return 1;
-  const raw = Math.ceil((estimatedMinutes - GRACE_MINUTES_PER_SLOT) / 60);
-  return Math.min(MAX_CONSECUTIVE_SLOTS, Math.max(1, raw));
-}
-
-export function getConsecutiveHours(startHour: number, slotCount = 1): number[] {
-  const safeCount = Math.min(MAX_CONSECUTIVE_SLOTS, Math.max(1, Math.floor(slotCount)));
-  return Array.from({ length: safeCount }, (_, idx) => startHour + idx);
-}
-
-export function getConsecutiveSlotKeys(
-  date: string,
-  startHour: number,
-  slotCount = 1,
-  chairId: ChairId = 'salon'
-): string[] {
-  return getConsecutiveHours(startHour, slotCount).map((hr) => buildSlotKey(date, hr, chairId));
 }
 
 export function getBookingSlotCount(
@@ -356,33 +328,15 @@ export function evaluateConsecutiveStartHour(
   chairId: ChairId = 'salon',
   ignoreBookingId?: string
 ): SlotBlockAvailability {
-  const minHour = getMinHourForChair(chairId);
-  if (startHour < minHour) {
-    return { available: false, reason: 'locked', blockingHour: startHour };
-  }
-  if (isSlotInPast(dateStr, startHour)) {
-    return { available: false, reason: 'past' };
-  }
-  const startLock = slotLocks[startHour];
-  if (startLock && (!ignoreBookingId || startLock.bookingId !== ignoreBookingId)) {
-    return { available: false, reason: 'locked', blockingHour: startHour };
-  }
-  const safeSlots = Math.min(MAX_CONSECUTIVE_SLOTS, Math.max(1, Math.floor(requiredSlots)));
-  const hours = getConsecutiveHours(startHour, safeSlots);
-  if (startHour + safeSlots > CLOSING_HOUR) {
-    return { available: false, reason: 'exceeds_closing' };
-  }
-  for (let i = 1; i < hours.length; i++) {
-    const hr = hours[i];
-    if (isSlotInPast(dateStr, hr)) {
-      return { available: false, reason: 'past', blockingHour: hr };
-    }
-    const lock = slotLocks[hr];
-    if (lock && (!ignoreBookingId || lock.bookingId !== ignoreBookingId)) {
-      return { available: false, reason: 'blocked_ahead', blockingHour: hr };
-    }
-  }
-  return { available: true, hours };
+  return evaluateConsecutiveStartHourPure(
+    dateStr,
+    startHour,
+    requiredSlots,
+    slotLocks,
+    chairId,
+    ignoreBookingId,
+    Date.now()
+  );
 }
 
 export function findNextOpenSlot(
@@ -412,91 +366,18 @@ export function findNextOpenSlot(
   return null;
 }
 
-export function formatHourLabel(hour: number): string {
-  const period = hour >= 12 ? 'PM' : 'AM';
-  const h12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${h12}:00 ${period}`;
-}
-
-export function formatSlotRange(hour: number, slotCount = 1): string {
-  const safeCount = Math.max(1, Math.floor(slotCount));
-  return `${formatHourLabel(hour)} – ${formatHourLabel(hour + safeCount)}`;
-}
-
-export function formatDurationCompact(minutes: number): string {
-  if (!Number.isFinite(minutes) || minutes <= 0) return '60 min';
-  const mins = Math.round(minutes);
-  if (mins < 60) return `${mins} min`;
-  const hrs = Math.floor(mins / 60);
-  const rem = mins % 60;
-  if (rem === 0) return `${hrs} ${hrs === 1 ? 'hr' : 'hrs'}`;
-  return `${hrs}h ${rem}m`;
-}
-
-export function formatPrettyDate(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  if (!y || !m || !d) return dateStr;
-  const dt = new Date(y, m - 1, d);
-  return dt.toLocaleDateString('en-IN', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
-export function formatReminderTimestamp(isoString: string): string {
-  const dt = new Date(isoString);
-  if (Number.isNaN(dt.getTime())) return isoString;
-  return dt.toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-}
-
-export function isSlotInPast(dateStr: string, hour: number): boolean {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  if (!y || !m || !d) return false;
-  const slotStart = new Date(y, m - 1, d, hour, 0, 0);
-  return slotStart.getTime() <= Date.now();
-}
-
-export function normalizeIndianPhone(raw: string): string {
-  const digits = raw.replace(/\D/g, '');
-  if (digits.length === 10) return `91${digits}`;
-  if (digits.length >= 10 && digits.length <= 15) return digits;
-  return '';
-}
-
-export function computeReminderDueTimestamps(
-  dateStr: string,
-  hour: number
-): {
-  reminder24hDueAt: string;
-  reminder2hDueAt: string;
-} {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const slotDate = new Date(y, m - 1, d, hour, 0, 0);
-  const due24 = new Date(slotDate.getTime() - 24 * 60 * 60 * 1000);
-  const due2 = new Date(slotDate.getTime() - 2 * 60 * 60 * 1000);
-  return {
-    reminder24hDueAt: due24.toISOString(),
-    reminder2hDueAt: due2.toISOString(),
-  };
-}
-
-export function isReminderDueNow(
-  dueIso: string,
-  status: ReminderStatus,
-  bookingStatus: BookingStatus
-): boolean {
-  if (bookingStatus !== 'confirmed') return false;
-  if (status !== 'pending') return false;
-  const dueMs = new Date(dueIso).getTime();
-  return !Number.isNaN(dueMs) && Date.now() >= dueMs;
+export function downloadBookingCalendarIcs(input: CalendarIcsInput): void {
+  if (typeof document === 'undefined') return;
+  const icsContent = buildBookingCalendarIcs(input);
+  const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `${input.referenceCode.toLowerCase()}-be-blush.ics`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function randomToken(len: number): string {
@@ -516,72 +397,12 @@ export function generateBookingIds(
   referenceCode: string;
 } {
   const compactDate = dateStr.replace(/-/g, '');
-  // Keep bookingId token completely independent from referenceCode so public slotLocks never leak referenceCode
   const idToken = randomToken(8).toLowerCase();
   const refSuffix = randomToken(4);
   return {
     bookingId: `bk_${compactDate}_${pad2(hour)}_${idToken}`,
     referenceCode: `BB-${compactDate.slice(2)}-${refSuffix}`,
   };
-}
-
-export function buildBookingWhatsAppMessage(booking: {
-  referenceCode: string;
-  customerName: string;
-  customerPhone?: string;
-  chairId?: ChairId;
-  serviceName: string;
-  priceLabel?: string;
-  date: string;
-  hour: number;
-  slotCount?: number;
-  estimatedMinutes?: number;
-  notes?: string;
-  isReschedule?: boolean;
-}): string {
-  const slotCount = booking.slotCount && booking.slotCount > 1 ? booking.slotCount : 1;
-  const chairText = getChairLabel(booking.chairId === 'bridal' ? 'bridal' : 'salon');
-  const slotSuffix =
-    slotCount > 1
-      ? ` (${slotCount} consecutive slots${
-          booking.estimatedMinutes ? ` · ~${formatDurationCompact(booking.estimatedMinutes)}` : ''
-        })`
-      : '';
-  const intro = booking.isReschedule
-    ? `Hello BE BLUSH Ambur, I just rescheduled my appointment online!\n\n`
-    : `Hello BE BLUSH Ambur, I just reserved a live appointment slot!\n\n`;
-  return (
-    intro +
-    `Booking Ref: ${booking.referenceCode}\n` +
-    `Guest: ${booking.customerName}\n` +
-    `${booking.customerPhone ? `Phone: +${booking.customerPhone}\n` : ''}` +
-    `Chair: ${chairText}\n` +
-    `Service: ${booking.serviceName}${booking.priceLabel ? ` (${booking.priceLabel})` : ''}\n` +
-    `${booking.isReschedule ? 'New Window' : 'Reserved Window'}: ${formatPrettyDate(
-      booking.date
-    )} · ${formatSlotRange(booking.hour, slotCount)}${slotSuffix}\n` +
-    `Payment: No Advance Fee · Pay at Studio` +
-    `${booking.notes ? `\nNotes: ${booking.notes}` : ''}\n\n` +
-    `${booking.isReschedule ? 'Please note my updated timing.' : 'Please confirm my appointment.'}`
-  );
-}
-
-export function buildClientHoldWhatsAppUrl(booking: {
-  referenceCode: string;
-  customerName: string;
-  customerPhone?: string;
-  chairId?: ChairId;
-  serviceName: string;
-  priceLabel?: string;
-  date: string;
-  hour: number;
-  slotCount?: number;
-  estimatedMinutes?: number;
-  notes?: string;
-  isReschedule?: boolean;
-}): string {
-  const text = buildBookingWhatsAppMessage(booking);
-  return `https://wa.me/918825438080?text=${encodeURIComponent(text)}`;
 }
 
 export function buildPreBookingWhatsAppUrl(params: {
@@ -610,7 +431,7 @@ export function buildPreBookingWhatsAppUrl(params: {
     )})\n` +
     `Preferred Slot: ${windowText}\n\n` +
     `Please let me know if we can confirm this slot.`;
-  return `https://wa.me/918825438080?text=${encodeURIComponent(text)}`;
+  return `https://wa.me/${SALON_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
 }
 
 export function formatWaitlistWindowLabel(window: WaitlistWindow, lang: 'en' | 'ta' = 'en'): string {
@@ -645,7 +466,7 @@ export function buildWaitlistStudioWhatsAppUrl(req: {
     )}` +
     `${req.notes ? `\nNotes: ${req.notes}` : ''}\n\n` +
     `Please notify me if a slot opens up.`;
-  return `https://wa.me/918825438080?text=${encodeURIComponent(text)}`;
+  return `https://wa.me/${SALON_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
 }
 
 export function buildOwnerWaitlistReplyUrl(req: WaitlistRequestRecord): string {
@@ -657,24 +478,13 @@ export function buildOwnerWaitlistReplyUrl(req: WaitlistRequestRecord): string {
   return `https://wa.me/${req.customerPhone}?text=${encodeURIComponent(text)}`;
 }
 
-export function buildOwnerWhatsAppUrl(
-  type: 'confirmation' | 'reminder_24h' | 'reminder_2h',
-  booking: BookingRecord
-): string {
-  const slotCount = getBookingSlotCount(booking);
-  const chairText = getChairLabel(booking.chairId);
-  const slotSpan = formatSlotRange(booking.hour, slotCount);
-  const slotDisplay = `${formatPrettyDate(booking.date)}, ${slotSpan}${
-    slotCount > 1 ? ` (${slotCount} slots)` : ''
-  }`;
-  const text =
-    type === 'confirmation'
-      ? `Hello ${booking.customerName}, your appointment at BE BLUSH Beauty Salon & Academy (S.K. Road, Krishnapuram, Ambur) is CONFIRMED!\n\nChair: ${chairText}\nService: ${booking.serviceName}\nSlot: ${slotDisplay}\nRef: ${booking.referenceCode}\nPayment: Pay at Studio (Zero Advance)\n\nWe will send you reminders 24 hours and 2 hours before your slot.`
-      : `Hi ${booking.customerName}, reminder from BE BLUSH Ambur! Your ${booking.serviceName} (${chairText}) appointment is ${
-          type === 'reminder_24h' ? 'in 24 hours' : 'in 2 hours'
-        }.\n\nSlot: ${slotDisplay}\nRef: ${booking.referenceCode}\nLocation: S.K. Road, Krishnapuram, Ambur`;
-
-  return `https://wa.me/${booking.customerPhone}?text=${encodeURIComponent(text)}`;
+function readTimestampMs(raw: unknown): number | null {
+  if (!raw) return null;
+  if (raw instanceof Timestamp) return raw.toMillis();
+  if (typeof (raw as { toMillis?: () => number }).toMillis === 'function') {
+    return (raw as { toMillis: () => number }).toMillis();
+  }
+  return null;
 }
 
 function parseSlotLockDoc(id: string, d: Record<string, unknown>): SlotLockRecord | null {
@@ -688,19 +498,45 @@ function parseSlotLockDoc(id: string, d: Record<string, unknown>): SlotLockRecor
     hour: d.hour,
     status: (d.status as SlotLockStatus) || 'held',
     bookingId: String(d.bookingId || ''),
+    expiresAtMs: readTimestampMs(d.expiresAt),
+  };
+}
+
+function parseBookingPassDoc(passKey: string, d: Record<string, unknown>): BookingPassRecord {
+  const chairId: ChairId = d.chairId === 'bridal' ? 'bridal' : 'salon';
+  return {
+    passKey,
+    bookingId: String(d.bookingId || ''),
+    referenceCode: String(d.referenceCode || ''),
+    chairId,
+    date: String(d.date || ''),
+    hour: Number(d.hour ?? 9),
+    slotKey: String(d.slotKey || ''),
+    slotCount: Number(d.slotCount || 1),
+    slotKeys: Array.isArray(d.slotKeys) ? d.slotKeys.map(String) : [String(d.slotKey || '')],
+    estimatedMinutes: Number(d.estimatedMinutes || 60),
+    startEpochMs: Number(d.startEpochMs || 0),
+    serviceName: String(d.serviceName || ''),
+    priceLabel: String(d.priceLabel || ''),
+    customerName: String(d.customerName || ''),
+    notes: String(d.notes || ''),
+    status: (d.status as BookingStatus) || 'held',
+    paymentTerms: 'pay_at_studio',
+    expiresAtMs: readTimestampMs(d.expiresAt),
+    updatedAt: (d.updatedAt as Timestamp) || null,
   };
 }
 
 export function subscribeDateSlotLocksByChair(
   date: string,
-  onData: (locks: DualChairDateLocks) => void,
+  onData: (locks: DualChairDateLocksMap) => void,
   onError?: (err: Error) => void
 ): () => void {
   const q = query(collection(db, 'slotLocks'), where('date', '==', date));
   return onSnapshot(
     q,
     (snapshot) => {
-      const grouped = createEmptyDualChairLocks();
+      const grouped: DualChairDateLocksMap = createEmptyDualChairLocks();
       snapshot.forEach((docSnap) => {
         const parsed = parseSlotLockDoc(docSnap.id, docSnap.data() as Record<string, unknown>);
         if (parsed) {
@@ -725,20 +561,13 @@ export function subscribeDateSlotLocks(
   onError?: (err: Error) => void,
   chairId: ChairId = 'salon'
 ): () => void {
-  return subscribeDateSlotLocksByChair(
-    date,
-    (dual) => onData(dual[chairId]),
-    onError
-  );
+  return subscribeDateSlotLocksByChair(date, (dual) => onData(dual[chairId]), onError);
 }
 
-/**
- * Single bounded Firestore range subscription for the Smart "Next Open Slot" finder (default 7 days).
- */
 export function subscribeUpcomingSlotLocks(
   startDate: string,
   endDate: string,
-  onData: (locksByDate: Record<string, DualChairDateLocks>) => void,
+  onData: (locksByDate: Record<string, DualChairDateLocksMap>) => void,
   onError?: (err: Error) => void
 ): () => void {
   const q = query(
@@ -749,7 +578,7 @@ export function subscribeUpcomingSlotLocks(
   return onSnapshot(
     q,
     (snapshot) => {
-      const byDate: Record<string, DualChairDateLocks> = {};
+      const byDate: Record<string, DualChairDateLocksMap> = {};
       snapshot.forEach((docSnap) => {
         const parsed = parseSlotLockDoc(docSnap.id, docSnap.data() as Record<string, unknown>);
         if (!parsed || !parsed.date) return;
@@ -762,6 +591,30 @@ export function subscribeUpcomingSlotLocks(
     },
     (error) => {
       console.warn('Upcoming slot lock sync warning:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+/**
+ * Real-time listener on an exact-key guest appointment pass (list disabled in rules).
+ */
+export function subscribeBookingPass(
+  passKey: string,
+  onData: (pass: BookingPassRecord | null) => void,
+  onError?: (err: Error) => void
+): () => void {
+  if (!passKey) return () => {};
+  return onSnapshot(
+    doc(db, 'bookingPasses', passKey),
+    (docSnap) => {
+      if (!docSnap.exists()) {
+        onData(null);
+        return;
+      }
+      onData(parseBookingPassDoc(passKey, docSnap.data() as Record<string, unknown>));
+    },
+    (error) => {
       if (onError) onError(error);
     }
   );
@@ -805,6 +658,7 @@ export function subscribeAdminBookings(
           typeof d.startEpochMs === 'number' && d.startEpochMs > 0
             ? d.startEpochMs
             : computeSlotStartEpochMs(dateStr, startHour);
+        const createdAtMs = readTimestampMs(d.createdAt) ?? startEpochMs;
 
         items.push({
           id: docSnap.id,
@@ -827,11 +681,8 @@ export function subscribeAdminBookings(
           status: (d.status as BookingStatus) || 'held',
           source: (d.source as BookingSource) || 'online',
           paymentTerms: 'pay_at_studio',
-          confirmationChannel: (d.confirmationChannel as ConfirmationChannel) || 'none',
-          reminder24hStatus: (d.reminder24hStatus as ReminderStatus) || 'pending',
-          reminder2hStatus: (d.reminder2hStatus as ReminderStatus) || 'pending',
-          reminder24hDueAt: String(d.reminder24hDueAt || ''),
-          reminder2hDueAt: String(d.reminder2hDueAt || ''),
+          expiresAtMs: readTimestampMs(d.expiresAt),
+          createdAtMs,
           createdAt: (d.createdAt as Timestamp) || null,
           updatedAt: (d.updatedAt as Timestamp) || null,
         });
@@ -879,6 +730,10 @@ export function subscribeAdminWaitlist(
   );
 }
 
+/**
+ * Creates a held booking, slotLock(s), and bookingPass in ONE Firestore transaction.
+ * Hold expires 3 hours ahead (`expiresAt`), after which another booking can overwrite the lock.
+ */
 export async function createSlotHold(input: CreateSlotHoldInput): Promise<BookingRecord> {
   const cleanName = input.customerName.trim().slice(0, 80);
   const cleanPhone = normalizeIndianPhone(input.customerPhone);
@@ -922,121 +777,113 @@ export async function createSlotHold(input: CreateSlotHoldInput): Promise<Bookin
   const { bookingId, referenceCode } = generateBookingIds(input.date, input.hour);
   const passKey = buildBookingPassKey(referenceCode, cleanPhone);
   const startEpochMs = computeSlotStartEpochMs(input.date, input.hour);
-  const { reminder24hDueAt, reminder2hDueAt } = computeReminderDueTimestamps(
-    input.date,
-    input.hour
-  );
+  const nowMs = Date.now();
+  const expiresAtMs = computeHoldExpiryMs(nowMs);
+  const expiresAtTs = Timestamp.fromMillis(expiresAtMs);
 
-  const batch = writeBatch(db);
   const bookingRef = doc(db, 'bookings', bookingId);
   const passRef = doc(db, 'bookingPasses', passKey);
-
-  for (let i = 0; i < consecutiveHours.length; i++) {
-    const hr = consecutiveHours[i];
-    const sk = slotKeys[i];
-    batch.set(doc(db, 'slotLocks', sk), {
-      date: input.date,
-      chairId,
-      hour: hr,
-      status: 'held',
-      bookingId,
-      updatedAt: serverTimestamp(),
-    });
-  }
-
-  batch.set(bookingRef, {
-    referenceCode,
-    passKey,
-    chairId,
-    slotKey: primarySlotKey,
-    slotCount,
-    slotKeys,
-    estimatedMinutes,
-    date: input.date,
-    hour: input.hour,
-    startEpochMs,
-    serviceId: cleanServiceId,
-    serviceName: cleanServiceName,
-    priceLabel: cleanPrice,
-    customerName: cleanName,
-    customerPhone: cleanPhone,
-    notes: cleanNotes,
-    status: 'held',
-    source: 'online',
-    paymentTerms: 'pay_at_studio',
-    confirmationChannel: 'none',
-    reminder24hStatus: 'pending',
-    reminder2hStatus: 'pending',
-    reminder24hDueAt,
-    reminder2hDueAt,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-
-  batch.set(passRef, {
-    bookingId,
-    referenceCode,
-    chairId,
-    date: input.date,
-    hour: input.hour,
-    slotKey: primarySlotKey,
-    slotCount,
-    slotKeys,
-    estimatedMinutes,
-    startEpochMs,
-    serviceName: cleanServiceName,
-    priceLabel: cleanPrice,
-    customerName: cleanName,
-    notes: cleanNotes,
-    status: 'held',
-    paymentTerms: 'pay_at_studio',
-    updatedAt: serverTimestamp(),
-  });
+  const slotRefs = slotKeys.map((sk) => doc(db, 'slotLocks', sk));
 
   try {
-    await batch.commit();
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('already')) {
-      let slotAlreadyTaken = false;
-      try {
-        const checks = await Promise.all(
-          slotKeys.map((sk) => getDoc(doc(db, 'slotLocks', sk)))
+    await runTransaction(db, async (tx) => {
+      const existingLockSnaps = await Promise.all(slotRefs.map((ref) => tx.get(ref)));
+      const txNowMs = Date.now();
+
+      for (const lockSnap of existingLockSnaps) {
+        if (!lockSnap.exists()) continue;
+        const parsed = parseSlotLockDoc(
+          lockSnap.id,
+          lockSnap.data() as Record<string, unknown>
         );
-        slotAlreadyTaken = checks.some((snap) => snap.exists());
-      } catch {
-        slotAlreadyTaken = false;
+        if (parsed && isSlotLockBlocking(parsed, txNowMs)) {
+          throw new Error(
+            slotCount > 1
+              ? `One or more of the ${slotCount} consecutive hours on ${getChairLabel(
+                  chairId
+                )} was just reserved by another guest. Please select another open block.`
+              : `This ${getChairLabel(
+                  chairId
+                )} slot was just reserved by another guest. Please select another available hour.`
+          );
+        }
       }
 
-      if (slotAlreadyTaken) {
-        throw new Error(
-          slotCount > 1
-            ? `One or more of the ${slotCount} consecutive hours on ${getChairLabel(
-                chairId
-              )} was just reserved by another guest. Please select another open block.`
-            : `This ${getChairLabel(
-                chairId
-              )} slot was just reserved by another guest. Please select another available hour.`
-        );
+      for (let i = 0; i < consecutiveHours.length; i++) {
+        tx.set(slotRefs[i], {
+          date: input.date,
+          chairId,
+          hour: consecutiveHours[i],
+          status: 'held',
+          bookingId,
+          expiresAt: expiresAtTs,
+          updatedAt: serverTimestamp(),
+        });
       }
 
-      console.error('Booking commit rejected by Firestore rules:', {
-        error: msg,
+      tx.set(bookingRef, {
+        referenceCode,
+        passKey,
         chairId,
-        date: input.date,
-        hour: input.hour,
+        slotKey: primarySlotKey,
         slotCount,
         slotKeys,
+        estimatedMinutes,
+        date: input.date,
+        hour: input.hour,
+        startEpochMs,
         serviceId: cleanServiceId,
         serviceName: cleanServiceName,
         priceLabel: cleanPrice,
-        startEpochMs,
+        customerName: cleanName,
+        customerPhone: cleanPhone,
+        notes: cleanNotes,
+        status: 'held',
+        source: 'online',
+        paymentTerms: 'pay_at_studio',
+        expiresAt: expiresAtTs,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
+
+      tx.set(passRef, {
+        bookingId,
+        referenceCode,
+        chairId,
+        date: input.date,
+        hour: input.hour,
+        slotKey: primarySlotKey,
+        slotCount,
+        slotKeys,
+        estimatedMinutes,
+        startEpochMs,
+        serviceName: cleanServiceName,
+        priceLabel: cleanPrice,
+        customerName: cleanName,
+        notes: cleanNotes,
+        status: 'held',
+        paymentTerms: 'pay_at_studio',
+        expiresAt: expiresAtTs,
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('was just reserved by another guest')) {
+      throw error;
+    }
+    if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('already')) {
       throw new Error(
-        'Could not reserve this slot right now. Please refresh the page or tap Quick Book on WhatsApp to confirm instantly.'
+        slotCount > 1
+          ? `One or more of the ${slotCount} consecutive hours on ${getChairLabel(
+              chairId
+            )} could not be held (already reserved or active hold). Please choose another open time.`
+          : `This ${getChairLabel(
+              chairId
+            )} slot was just reserved or held by another guest. Please pick another open hour.`
       );
     }
-    handleFirestoreError(error, OperationType.WRITE, `slotLocks/${primarySlotKey}`);
+    handleFirestoreError(error, OperationType.WRITE, `bookings/${bookingId}`);
   }
 
   return {
@@ -1060,16 +907,13 @@ export async function createSlotHold(input: CreateSlotHoldInput): Promise<Bookin
     status: 'held',
     source: 'online',
     paymentTerms: 'pay_at_studio',
-    confirmationChannel: 'none',
-    reminder24hStatus: 'pending',
-    reminder2hStatus: 'pending',
-    reminder24hDueAt,
-    reminder2hDueAt,
+    expiresAtMs,
+    createdAtMs: nowMs,
   };
 }
 
 /**
- * Owner Admin 5-Second Walk-In / Phone Booking Desk (creates Confirmed booking + locks + pass atomically).
+ * Owner Admin 5-Second Walk-In / Phone Booking Desk inside a single transaction.
  */
 export async function createAdminWalkInBooking(
   input: CreateAdminWalkInInput
@@ -1109,83 +953,102 @@ export async function createAdminWalkInBooking(
   const { bookingId, referenceCode } = generateBookingIds(input.date, input.hour);
   const passKey = buildBookingPassKey(referenceCode, cleanPhone);
   const startEpochMs = computeSlotStartEpochMs(input.date, input.hour);
-  const { reminder24hDueAt, reminder2hDueAt } = computeReminderDueTimestamps(
-    input.date,
-    input.hour
-  );
   const source: BookingSource = input.source === 'waitlist' ? 'waitlist' : 'walkin';
+  const nowMs = Date.now();
+  const expiresAtMs = computeHoldExpiryMs(nowMs);
+  const expiresAtTs = Timestamp.fromMillis(expiresAtMs);
 
-  const batch = writeBatch(db);
-  for (let i = 0; i < consecutiveHours.length; i++) {
-    batch.set(doc(db, 'slotLocks', slotKeys[i]), {
-      date: input.date,
-      chairId,
-      hour: consecutiveHours[i],
-      status: 'confirmed',
-      bookingId,
-      updatedAt: serverTimestamp(),
-    });
-  }
-
-  batch.set(doc(db, 'bookings', bookingId), {
-    referenceCode,
-    passKey,
-    chairId,
-    slotKey: primarySlotKey,
-    slotCount,
-    slotKeys,
-    estimatedMinutes,
-    date: input.date,
-    hour: input.hour,
-    startEpochMs,
-    serviceId: cleanServiceId,
-    serviceName: cleanServiceName,
-    priceLabel: cleanPrice,
-    customerName: cleanName,
-    customerPhone: cleanPhone,
-    notes: cleanNotes,
-    status: 'confirmed',
-    source,
-    paymentTerms: 'pay_at_studio',
-    confirmationChannel: 'manual',
-    reminder24hStatus: 'pending',
-    reminder2hStatus: 'pending',
-    reminder24hDueAt,
-    reminder2hDueAt,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-
-  batch.set(doc(db, 'bookingPasses', passKey), {
-    bookingId,
-    referenceCode,
-    chairId,
-    date: input.date,
-    hour: input.hour,
-    slotKey: primarySlotKey,
-    slotCount,
-    slotKeys,
-    estimatedMinutes,
-    startEpochMs,
-    serviceName: cleanServiceName,
-    priceLabel: cleanPrice,
-    customerName: cleanName,
-    notes: cleanNotes,
-    status: 'confirmed',
-    paymentTerms: 'pay_at_studio',
-    updatedAt: serverTimestamp(),
-  });
-
-  if (input.waitlistRequestId) {
-    batch.update(doc(db, 'waitlistRequests', input.waitlistRequestId), {
-      status: 'booked',
-      updatedAt: serverTimestamp(),
-    });
-  }
+  const slotRefs = slotKeys.map((sk) => doc(db, 'slotLocks', sk));
+  const bookingRef = doc(db, 'bookings', bookingId);
+  const passRef = doc(db, 'bookingPasses', passKey);
 
   try {
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      const existingLockSnaps = await Promise.all(slotRefs.map((ref) => tx.get(ref)));
+      const txNowMs = Date.now();
+
+      for (const lockSnap of existingLockSnaps) {
+        if (!lockSnap.exists()) continue;
+        const parsed = parseSlotLockDoc(
+          lockSnap.id,
+          lockSnap.data() as Record<string, unknown>
+        );
+        if (parsed && parsed.status !== 'blocked' && isSlotLockBlocking(parsed, txNowMs)) {
+          throw new Error(
+            'One or more hours in this slot block are currently held or confirmed by another guest.'
+          );
+        }
+      }
+
+      for (let i = 0; i < consecutiveHours.length; i++) {
+        tx.set(slotRefs[i], {
+          date: input.date,
+          chairId,
+          hour: consecutiveHours[i],
+          status: 'confirmed',
+          bookingId,
+          expiresAt: expiresAtTs,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      tx.set(bookingRef, {
+        referenceCode,
+        passKey,
+        chairId,
+        slotKey: primarySlotKey,
+        slotCount,
+        slotKeys,
+        estimatedMinutes,
+        date: input.date,
+        hour: input.hour,
+        startEpochMs,
+        serviceId: cleanServiceId,
+        serviceName: cleanServiceName,
+        priceLabel: cleanPrice,
+        customerName: cleanName,
+        customerPhone: cleanPhone,
+        notes: cleanNotes,
+        status: 'confirmed',
+        source,
+        paymentTerms: 'pay_at_studio',
+        expiresAt: expiresAtTs,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      tx.set(passRef, {
+        bookingId,
+        referenceCode,
+        chairId,
+        date: input.date,
+        hour: input.hour,
+        slotKey: primarySlotKey,
+        slotCount,
+        slotKeys,
+        estimatedMinutes,
+        startEpochMs,
+        serviceName: cleanServiceName,
+        priceLabel: cleanPrice,
+        customerName: cleanName,
+        notes: cleanNotes,
+        status: 'confirmed',
+        paymentTerms: 'pay_at_studio',
+        expiresAt: expiresAtTs,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (input.waitlistRequestId) {
+        tx.update(doc(db, 'waitlistRequests', input.waitlistRequestId), {
+          status: 'booked',
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
   } catch (error) {
+    if (error instanceof Error && error.message.includes('currently held or confirmed')) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, `bookings/${bookingId}`);
   }
 
@@ -1210,16 +1073,13 @@ export async function createAdminWalkInBooking(
     status: 'confirmed',
     source,
     paymentTerms: 'pay_at_studio',
-    confirmationChannel: 'manual',
-    reminder24hStatus: 'pending',
-    reminder2hStatus: 'pending',
-    reminder24hDueAt,
-    reminder2hDueAt,
+    expiresAtMs,
+    createdAtMs: nowMs,
   };
 }
 
 /**
- * Zero-enumeration guest self-service lookup requiring BOTH exact Reference Code and registered mobile number.
+ * Exact-key guest self-service lookup requiring BOTH exact Reference Code and mobile number.
  */
 export async function lookupGuestBookingPass(
   rawReferenceCode: string,
@@ -1239,32 +1099,11 @@ export async function lookupGuestBookingPass(
   if (!snap.exists()) {
     return null;
   }
-  const d = snap.data();
-  const chairId: ChairId = d.chairId === 'bridal' ? 'bridal' : 'salon';
-  return {
-    passKey,
-    bookingId: String(d.bookingId || ''),
-    referenceCode: String(d.referenceCode || refCode),
-    chairId,
-    date: String(d.date || ''),
-    hour: Number(d.hour ?? 9),
-    slotKey: String(d.slotKey || ''),
-    slotCount: Number(d.slotCount || 1),
-    slotKeys: Array.isArray(d.slotKeys) ? d.slotKeys.map(String) : [String(d.slotKey || '')],
-    estimatedMinutes: Number(d.estimatedMinutes || 60),
-    startEpochMs: Number(d.startEpochMs || 0),
-    serviceName: String(d.serviceName || ''),
-    priceLabel: String(d.priceLabel || ''),
-    customerName: String(d.customerName || ''),
-    notes: String(d.notes || ''),
-    status: (d.status as BookingStatus) || 'held',
-    paymentTerms: 'pay_at_studio',
-    updatedAt: (d.updatedAt as Timestamp) || null,
-  };
+  return parseBookingPassDoc(passKey, snap.data() as Record<string, unknown>);
 }
 
 /**
- * Atomic Guest Self-Service Reschedule (enforces >= 2 hours before start both client-side and in Firestore rules).
+ * Atomic Guest Self-Service Reschedule using a single transaction (>= 2 hours before start).
  */
 export async function rescheduleGuestBooking(
   pass: BookingPassRecord,
@@ -1276,6 +1115,8 @@ export async function rescheduleGuestBooking(
     throw new Error(
       eligibility.reason === 'within_cutoff'
         ? 'Online rescheduling closes 2 hours before your slot. Please call or WhatsApp our Ambur desk directly.'
+        : eligibility.reason === 'expired'
+        ? 'Your 3-hour slot hold expired. Please reserve a fresh open slot.'
         : 'This appointment can no longer be rescheduled.'
     );
   }
@@ -1294,59 +1135,84 @@ export async function rescheduleGuestBooking(
   const newSlotKeys = newHours.map((hr) => buildSlotKey(newDate, hr, pass.chairId));
   const newPrimarySlotKey = newSlotKeys[0];
   const oldSlotKeys = pass.slotKeys;
+  const newExpiresAtTs = Timestamp.fromMillis(computeHoldExpiryMs());
 
-  const { reminder24hDueAt, reminder2hDueAt } = computeReminderDueTimestamps(newDate, newHour);
-
-  const batch = writeBatch(db);
-
-  // Release old locks not reused by the new window
-  for (const oldKey of oldSlotKeys) {
-    if (!newSlotKeys.includes(oldKey)) {
-      batch.delete(doc(db, 'slotLocks', oldKey));
-    }
-  }
-
-  // Acquire new consecutive locks
-  for (let i = 0; i < newHours.length; i++) {
-    const newKey = newSlotKeys[i];
-    if (!oldSlotKeys.includes(newKey)) {
-      batch.set(doc(db, 'slotLocks', newKey), {
-        date: newDate,
-        chairId: pass.chairId,
-        hour: newHours[i],
-        status: pass.status === 'confirmed' ? 'confirmed' : 'held',
-        bookingId: pass.bookingId,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  }
-
-  batch.update(doc(db, 'bookings', pass.bookingId), {
-    date: newDate,
-    hour: newHour,
-    slotKey: newPrimarySlotKey,
-    slotKeys: newSlotKeys,
-    startEpochMs: newStartEpochMs,
-    reminder24hDueAt,
-    reminder2hDueAt,
-    reminder24hStatus: 'pending',
-    reminder2hStatus: 'pending',
-    updatedAt: serverTimestamp(),
-  });
-
-  batch.update(doc(db, 'bookingPasses', pass.passKey), {
-    date: newDate,
-    hour: newHour,
-    slotKey: newPrimarySlotKey,
-    slotKeys: newSlotKeys,
-    startEpochMs: newStartEpochMs,
-    updatedAt: serverTimestamp(),
-  });
+  const oldRefs = oldSlotKeys.map((k) => doc(db, 'slotLocks', k));
+  const newRefs = newSlotKeys.map((k) => doc(db, 'slotLocks', k));
+  const bookingRef = doc(db, 'bookings', pass.bookingId);
+  const passRef = doc(db, 'bookingPasses', pass.passKey);
 
   try {
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      const [oldSnaps, newSnaps] = await Promise.all([
+        Promise.all(oldRefs.map((ref) => tx.get(ref))),
+        Promise.all(newRefs.map((ref) => tx.get(ref))),
+      ]);
+      const txNowMs = Date.now();
+
+      for (const snap of newSnaps) {
+        if (!snap.exists()) continue;
+        const parsed = parseSlotLockDoc(snap.id, snap.data() as Record<string, unknown>);
+        if (parsed && parsed.bookingId !== pass.bookingId && isSlotLockBlocking(parsed, txNowMs)) {
+          throw new Error(
+            'That time block was just reserved by another guest. Please select another open slot.'
+          );
+        }
+      }
+
+      oldSnaps.forEach((snap, idx) => {
+        const key = oldSlotKeys[idx];
+        if (!newSlotKeys.includes(key) && snap.exists()) {
+          const parsed = parseSlotLockDoc(snap.id, snap.data() as Record<string, unknown>);
+          if (!parsed || parsed.bookingId === pass.bookingId) {
+            tx.delete(oldRefs[idx]);
+          }
+        }
+      });
+
+      for (let i = 0; i < newHours.length; i++) {
+        const newKey = newSlotKeys[i];
+        if (!oldSlotKeys.includes(newKey)) {
+          tx.set(newRefs[i], {
+            date: newDate,
+            chairId: pass.chairId,
+            hour: newHours[i],
+            status: pass.status === 'confirmed' ? 'confirmed' : 'held',
+            bookingId: pass.bookingId,
+            expiresAt:
+              pass.status === 'held'
+                ? newExpiresAtTs
+                : pass.expiresAtMs
+                ? Timestamp.fromMillis(pass.expiresAtMs)
+                : newExpiresAtTs,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+
+      tx.update(bookingRef, {
+        date: newDate,
+        hour: newHour,
+        slotKey: newPrimarySlotKey,
+        slotKeys: newSlotKeys,
+        startEpochMs: newStartEpochMs,
+        updatedAt: serverTimestamp(),
+      });
+
+      tx.update(passRef, {
+        date: newDate,
+        hour: newHour,
+        slotKey: newPrimarySlotKey,
+        slotKeys: newSlotKeys,
+        startEpochMs: newStartEpochMs,
+        updatedAt: serverTimestamp(),
+      });
+    });
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('was just reserved by another guest')) {
+      throw error;
+    }
     if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('already')) {
       throw new Error(
         'That time block was just reserved or your 2-hour reschedule window has closed. Please refresh and try another open slot.'
@@ -1366,7 +1232,7 @@ export async function rescheduleGuestBooking(
 }
 
 /**
- * Atomic Guest Self-Service Cancellation (releases all held locks immediately, enforces >= 2h cutoff).
+ * Atomic Guest Self-Service Cancellation inside a single transaction.
  */
 export async function cancelGuestBooking(pass: BookingPassRecord): Promise<BookingPassRecord> {
   const eligibility = canModifyBookingOnline(pass);
@@ -1374,27 +1240,37 @@ export async function cancelGuestBooking(pass: BookingPassRecord): Promise<Booki
     throw new Error(
       eligibility.reason === 'within_cutoff'
         ? 'Online cancellation closes 2 hours before your slot. Please call or WhatsApp our studio desk directly.'
+        : eligibility.reason === 'expired'
+        ? 'This 3-hour hold has already expired.'
         : 'This appointment is already closed.'
     );
   }
 
-  const batch = writeBatch(db);
-  for (const oldKey of pass.slotKeys) {
-    batch.delete(doc(db, 'slotLocks', oldKey));
-  }
-  batch.update(doc(db, 'bookings', pass.bookingId), {
-    status: 'cancelled',
-    reminder24hStatus: 'skipped',
-    reminder2hStatus: 'skipped',
-    updatedAt: serverTimestamp(),
-  });
-  batch.update(doc(db, 'bookingPasses', pass.passKey), {
-    status: 'cancelled',
-    updatedAt: serverTimestamp(),
-  });
+  const slotRefs = pass.slotKeys.map((k) => doc(db, 'slotLocks', k));
+  const bookingRef = doc(db, 'bookings', pass.bookingId);
+  const passRef = doc(db, 'bookingPasses', pass.passKey);
 
   try {
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      const snaps = await Promise.all(slotRefs.map((ref) => tx.get(ref)));
+      snaps.forEach((snap, idx) => {
+        if (snap.exists()) {
+          const parsed = parseSlotLockDoc(snap.id, snap.data() as Record<string, unknown>);
+          if (!parsed || parsed.bookingId === pass.bookingId) {
+            tx.delete(slotRefs[idx]);
+          }
+        }
+      });
+
+      tx.update(bookingRef, {
+        status: 'cancelled',
+        updatedAt: serverTimestamp(),
+      });
+      tx.update(passRef, {
+        status: 'cancelled',
+        updatedAt: serverTimestamp(),
+      });
+    });
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     if (msg.toLowerCase().includes('permission')) {
@@ -1474,126 +1350,161 @@ export async function updateWaitlistStatus(
   requestId: string,
   status: WaitlistStatus
 ): Promise<void> {
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'waitlistRequests', requestId), {
-    status,
-    updatedAt: serverTimestamp(),
-  });
   try {
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      tx.update(doc(db, 'waitlistRequests', requestId), {
+        status,
+        updatedAt: serverTimestamp(),
+      });
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `waitlistRequests/${requestId}`);
   }
 }
 
-export async function confirmBookingSlot(
-  booking: BookingRecord,
-  confirmationChannel: ConfirmationChannel
-): Promise<void> {
-  const batch = writeBatch(db);
+/**
+ * Owner confirms a held booking inside a transaction.
+ * MUST FAIL if the slot lock is missing or was already claimed by another booking after expiry.
+ */
+export async function confirmBookingSlot(booking: BookingRecord): Promise<void> {
   const bookingRef = doc(db, 'bookings', booking.id);
+  const passRef = booking.passKey ? doc(db, 'bookingPasses', booking.passKey) : null;
   const linkedSlotKeys = getBookingSlotKeys(booking);
-
-  batch.update(bookingRef, {
-    status: 'confirmed',
-    confirmationChannel,
-    updatedAt: serverTimestamp(),
-  });
-
-  if (booking.passKey) {
-    batch.update(doc(db, 'bookingPasses', booking.passKey), {
-      status: 'confirmed',
-      updatedAt: serverTimestamp(),
-    });
-  }
-
-  linkedSlotKeys.forEach((sk, idx) => {
-    const lockRef = doc(db, 'slotLocks', sk);
-    batch.set(
-      lockRef,
-      {
-        date: booking.date,
-        chairId: booking.chairId,
-        hour: booking.hour + idx,
-        status: 'confirmed',
-        bookingId: booking.id,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
-  });
+  const slotRefs = linkedSlotKeys.map((sk) => doc(db, 'slotLocks', sk));
 
   try {
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      const bookingSnap = await tx.get(bookingRef);
+      if (!bookingSnap.exists()) {
+        throw new Error('Booking record no longer exists.');
+      }
+      const currentStatus = String(bookingSnap.data().status || '');
+      if (currentStatus !== 'held') {
+        throw new Error(`Booking cannot be confirmed because its status is "${currentStatus}".`);
+      }
+
+      const lockSnaps = await Promise.all(slotRefs.map((ref) => tx.get(ref)));
+      for (const lockSnap of lockSnaps) {
+        if (!lockSnap.exists()) {
+          throw new Error(
+            'Cannot confirm: the hold lock was already released or overtaken by another booking.'
+          );
+        }
+        const parsed = parseSlotLockDoc(
+          lockSnap.id,
+          lockSnap.data() as Record<string, unknown>
+        );
+        if (!parsed || parsed.bookingId !== booking.id) {
+          throw new Error(
+            'Cannot confirm: this hold expired and the slot was already taken by another customer.'
+          );
+        }
+      }
+
+      lockSnaps.forEach((_, idx) => {
+        tx.update(slotRefs[idx], {
+          status: 'confirmed',
+          updatedAt: serverTimestamp(),
+        });
+      });
+
+      tx.update(bookingRef, {
+        status: 'confirmed',
+        updatedAt: serverTimestamp(),
+      });
+
+      if (passRef) {
+        tx.update(passRef, {
+          status: 'confirmed',
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.startsWith('Cannot confirm:') ||
+        error.message.includes('Booking record') ||
+        error.message.includes('Booking cannot be confirmed'))
+    ) {
+      throw error;
+    }
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.toLowerCase().includes('permission')) {
+      throw new Error(
+        'Cannot confirm: this slot lock is no longer owned by this request (likely taken by a newer booking).'
+      );
+    }
+    handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
+  }
+}
+
+async function releaseBookingWithStatus(
+  booking: BookingRecord,
+  nextStatus: 'rejected' | 'cancelled'
+): Promise<void> {
+  const bookingRef = doc(db, 'bookings', booking.id);
+  const passRef = booking.passKey ? doc(db, 'bookingPasses', booking.passKey) : null;
+  const linkedSlotKeys = getBookingSlotKeys(booking);
+  const slotRefs = linkedSlotKeys.map((sk) => doc(db, 'slotLocks', sk));
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const lockSnaps = await Promise.all(slotRefs.map((ref) => tx.get(ref)));
+
+      tx.update(bookingRef, {
+        status: nextStatus,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (passRef) {
+        tx.update(passRef, {
+          status: nextStatus,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      // Safely release ONLY locks still belonging to this booking so newer bookings are untouched
+      lockSnaps.forEach((snap, idx) => {
+        if (!snap.exists()) return;
+        const parsed = parseSlotLockDoc(snap.id, snap.data() as Record<string, unknown>);
+        if (parsed && parsed.bookingId === booking.id) {
+          tx.delete(slotRefs[idx]);
+        }
+      });
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
   }
+}
+
+export async function rejectBookingSlot(booking: BookingRecord): Promise<void> {
+  return releaseBookingWithStatus(booking, 'rejected');
 }
 
 export async function cancelAndReleaseBooking(booking: BookingRecord): Promise<void> {
-  const batch = writeBatch(db);
-  const bookingRef = doc(db, 'bookings', booking.id);
-  const linkedSlotKeys = getBookingSlotKeys(booking);
-
-  batch.update(bookingRef, {
-    status: 'cancelled',
-    reminder24hStatus: 'skipped',
-    reminder2hStatus: 'skipped',
-    updatedAt: serverTimestamp(),
-  });
-
-  if (booking.passKey) {
-    batch.update(doc(db, 'bookingPasses', booking.passKey), {
-      status: 'cancelled',
-      updatedAt: serverTimestamp(),
-    });
-  }
-
-  linkedSlotKeys.forEach((sk) => {
-    batch.delete(doc(db, 'slotLocks', sk));
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
-  }
+  return releaseBookingWithStatus(booking, 'cancelled');
 }
 
 export async function completeBooking(booking: BookingRecord): Promise<void> {
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'bookings', booking.id), {
-    status: 'completed',
-    updatedAt: serverTimestamp(),
-  });
-  if (booking.passKey) {
-    batch.update(doc(db, 'bookingPasses', booking.passKey), {
-      status: 'completed',
-      updatedAt: serverTimestamp(),
-    });
-  }
+  const bookingRef = doc(db, 'bookings', booking.id);
+  const passRef = booking.passKey ? doc(db, 'bookingPasses', booking.passKey) : null;
+
   try {
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      tx.update(bookingRef, {
+        status: 'completed',
+        updatedAt: serverTimestamp(),
+      });
+      if (passRef) {
+        tx.update(passRef, {
+          status: 'completed',
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
-  }
-}
-
-export async function updateBookingMessagingStatus(
-  bookingId: string,
-  updates: Partial<
-    Pick<BookingRecord, 'confirmationChannel' | 'reminder24hStatus' | 'reminder2hStatus'>
-  >
-): Promise<void> {
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'bookings', bookingId), {
-    ...updates,
-    updatedAt: serverTimestamp(),
-  });
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `bookings/${bookingId}`);
   }
 }
 
@@ -1621,180 +1532,5 @@ export async function toggleStudioHourBlock(
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `slotLocks/${slotKey}`);
-  }
-}
-
-async function getAdminBearerToken(): Promise<string> {
-  const user = auth.currentUser;
-  if (!user) {
-    throw new Error('Please sign in as the studio owner first.');
-  }
-  return user.getIdToken();
-}
-
-export async function fetchWhatsAppStatus(): Promise<WhatsAppApiStatus> {
-  const token = await getAdminBearerToken();
-  const res = await fetch('/api/whatsapp/status', {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) {
-    throw new Error('Unable to fetch WhatsApp Cloud API status.');
-  }
-  return (await res.json()) as WhatsAppApiStatus;
-}
-
-export async function dispatchWhatsAppMessage(
-  type: 'confirmation' | 'reminder_24h' | 'reminder_2h',
-  booking: BookingRecord
-): Promise<WhatsAppSendResult> {
-  const token = await getAdminBearerToken();
-  const slotCount = getBookingSlotCount(booking);
-  const slotRange = formatSlotRange(booking.hour, slotCount);
-  const slotDisplay = `${formatPrettyDate(booking.date)} · ${slotRange} (${getChairLabel(
-    booking.chairId
-  )})${slotCount > 1 ? ` · ${slotCount} slots` : ''}`;
-  const res = await fetch('/api/whatsapp/send', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      type,
-      to: booking.customerPhone,
-      customerName: booking.customerName,
-      serviceName: booking.serviceName,
-      slotDisplay,
-      referenceCode: booking.referenceCode,
-    }),
-  });
-  return (await res.json()) as WhatsAppSendResult;
-}
-
-export async function sendWhatsAppTestMessage(phone: string): Promise<WhatsAppSendResult> {
-  const token = await getAdminBearerToken();
-  const res = await fetch('/api/whatsapp/test', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ to: phone }),
-  });
-  return (await res.json()) as WhatsAppSendResult;
-}
-
-export async function fetchPublicWhatsAppMode(): Promise<'cloud_api' | 'direct_whatsapp'> {
-  try {
-    const res = await fetch('/api/whatsapp/public-mode');
-    if (!res.ok) return 'direct_whatsapp';
-    const data = (await res.json()) as { mode?: 'cloud_api' | 'direct_whatsapp' };
-    return data.mode === 'cloud_api' ? 'cloud_api' : 'direct_whatsapp';
-  } catch {
-    return 'direct_whatsapp';
-  }
-}
-
-export async function notifyBookingViaWhatsApp(
-  booking: Pick<
-    BookingRecord,
-    | 'referenceCode'
-    | 'customerName'
-    | 'customerPhone'
-    | 'chairId'
-    | 'serviceName'
-    | 'priceLabel'
-    | 'date'
-    | 'hour'
-    | 'slotCount'
-    | 'estimatedMinutes'
-    | 'notes'
-  >,
-  eventType: 'booking' | 'reschedule' = 'booking'
-): Promise<PublicBookingWhatsAppResult> {
-  const slotCount = getBookingSlotCount(booking);
-  const chairLabel = getChairLabel(booking.chairId);
-  const slotDisplay = `${formatPrettyDate(booking.date)} · ${formatSlotRange(
-    booking.hour,
-    slotCount
-  )}${
-    slotCount > 1
-      ? ` (${slotCount} consecutive slots · ~${formatDurationCompact(booking.estimatedMinutes)})`
-      : ''
-  }`;
-  const fallbackMessage = buildBookingWhatsAppMessage({
-    referenceCode: booking.referenceCode,
-    customerName: booking.customerName,
-    customerPhone: booking.customerPhone,
-    chairId: booking.chairId,
-    serviceName: booking.serviceName,
-    priceLabel: booking.priceLabel,
-    date: booking.date,
-    hour: booking.hour,
-    slotCount,
-    estimatedMinutes: booking.estimatedMinutes,
-    notes: booking.notes,
-    isReschedule: eventType === 'reschedule',
-  });
-  const fallbackUrl = buildClientHoldWhatsAppUrl({
-    referenceCode: booking.referenceCode,
-    customerName: booking.customerName,
-    customerPhone: booking.customerPhone,
-    chairId: booking.chairId,
-    serviceName: booking.serviceName,
-    priceLabel: booking.priceLabel,
-    date: booking.date,
-    hour: booking.hour,
-    slotCount,
-    estimatedMinutes: booking.estimatedMinutes,
-    notes: booking.notes,
-    isReschedule: eventType === 'reschedule',
-  });
-
-  try {
-    const res = await fetch('/api/whatsapp/booking-notify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        eventType,
-        referenceCode: booking.referenceCode,
-        customerName: booking.customerName,
-        customerPhone: booking.customerPhone,
-        chairLabel,
-        serviceName: booking.serviceName,
-        priceLabel: booking.priceLabel,
-        slotDisplay,
-        notes: booking.notes,
-      }),
-    });
-
-    if (!res.ok) {
-      return {
-        ok: true,
-        mode: 'direct_whatsapp',
-        deliveredVia: 'direct_link',
-        whatsappUrl: fallbackUrl,
-        messageText: fallbackMessage,
-      };
-    }
-
-    const data = (await res.json()) as Partial<PublicBookingWhatsAppResult>;
-    return {
-      ok: Boolean(data.ok ?? true),
-      mode: data.mode === 'cloud_api' ? 'cloud_api' : 'direct_whatsapp',
-      deliveredVia: data.deliveredVia === 'api' ? 'api' : 'direct_link',
-      messageId: data.messageId ?? null,
-      whatsappUrl: data.whatsappUrl || fallbackUrl,
-      messageText: data.messageText || fallbackMessage,
-      note: data.note,
-    };
-  } catch {
-    return {
-      ok: true,
-      mode: 'direct_whatsapp',
-      deliveredVia: 'direct_link',
-      whatsappUrl: fallbackUrl,
-      messageText: fallbackMessage,
-    };
   }
 }

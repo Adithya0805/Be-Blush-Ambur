@@ -46,8 +46,6 @@ import {
   getUpcomingDates,
   isBridalServiceSelection,
   isSlotInPast,
-  notifyBookingViaWhatsApp,
-  PublicBookingWhatsAppResult,
   subscribeDateSlotLocksByChair,
   WaitlistWindow,
 } from '../lib/bookingService';
@@ -265,7 +263,6 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string>('');
   const [confirmedTicket, setConfirmedTicket] = useState<BookingRecord | null>(null);
-  const [whatsappResult, setWhatsappResult] = useState<PublicBookingWhatsAppResult | null>(null);
 
   const [manageModalOpen, setManageModalOpen] = useState<boolean>(false);
   const [managePrefill, setManagePrefill] = useState<{ ref: string; phone: string }>({
@@ -637,10 +634,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
         notes: mergedNotes,
       });
 
-      const waDispatch = await notifyBookingViaWhatsApp(booking, 'booking');
-
       setConfirmedTicket(booking);
-      setWhatsappResult(waDispatch);
       onClearBag?.();
       setSelectedHour(null);
       setCustomerName('');
@@ -730,8 +724,8 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
           </h1>
           <p className="mt-2.5 text-xs sm:text-sm text-[#635a52]">
             {lang === 'ta'
-              ? 'உடனடி வாட்ஸ்அப் உறுதிப்படுத்தல் & நினைவூட்டல்கள் • முன்பணம் தேவையில்லை.'
-              : 'Instant WhatsApp confirmation & reminders • No advance fee required.'}
+              ? '3 மணி நேர நேரடி முன்பதிவு பாஸ் & வாட்ஸ்அப் பகிர்வு • முன்பணம் தேவையில்லை.'
+              : 'Live 3-hour slot hold & calendar pass • No advance fee required.'}
           </p>
           <motion.button
             type="button"
@@ -754,11 +748,9 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
           <div className="max-w-2xl mx-auto">
             <BookingConfirmationPass
               booking={confirmedTicket}
-              whatsappResult={whatsappResult}
               lang={lang}
               onBookAnother={() => {
                 setConfirmedTicket(null);
-                setWhatsappResult(null);
                 setFormError('');
               }}
               onOpenManageBooking={(ref, phone) => {

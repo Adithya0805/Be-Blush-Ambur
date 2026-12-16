@@ -1,6 +1,6 @@
-import bridalGoldImg from '../assets/images/bridal_gold_silk_saree_1796104924799.jpg';
-import hydraSpaImg from '../assets/images/korean_hydrafacial_spa_1796104926601.jpg';
-import floralBunImg from '../assets/images/reception_floral_bun_1796104927102.jpg';
+import bridalGoldImg from '../assets/images/bridal_gold_silk_saree_1796104924799.webp';
+import hydraSpaImg from '../assets/images/korean_hydrafacial_spa_1796104926601.webp';
+import floralBunImg from '../assets/images/reception_floral_bun_1796104927102.webp';
 
 export type ServiceCategoryId =
   | 'makeup'

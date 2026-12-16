@@ -5,6 +5,7 @@ import {
   AlertCircle,
   Calendar,
   CalendarClock,
+  CalendarPlus,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -22,19 +23,22 @@ import {
   cancelGuestBooking,
   canModifyBookingOnline,
   createEmptyDualChairLocks,
+  downloadBookingCalendarIcs,
   DualChairDateLocks,
   evaluateConsecutiveStartHour,
   formatHourLabel,
   formatPrettyDate,
   formatSlotRange,
   getChairLabel,
+  getCustomerBookingStatusInfo,
   getHoursForChair,
   getTodayDateString,
   getUpcomingDates,
+  isSlotLockExpired,
   lookupGuestBookingPass,
   normalizeIndianPhone,
-  notifyBookingViaWhatsApp,
   rescheduleGuestBooking,
+  subscribeBookingPass,
   subscribeDateSlotLocksByChair,
 } from '../../lib/bookingService';
 import { GoldShimmerAura, LUXURY_EASE } from '../EditorialMotion';
@@ -85,6 +89,18 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
     if (initialRef) setRefInput(initialRef);
     if (initialPhone) setPhoneInput(initialPhone);
   }, [isOpen, initialRef, initialPhone]);
+
+  useEffect(() => {
+    if (!isOpen || !pass?.passKey) return;
+    const unsub = subscribeBookingPass(
+      pass.passKey,
+      (latest) => {
+        if (latest) setPass(latest);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [isOpen, pass?.passKey]);
 
   useEffect(() => {
     if (!isOpen || !rescheduleOpen || !pass) return;
@@ -157,8 +173,13 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
       setRescheduleOpen(false);
       setNewHour(null);
 
-      const waRes = await notifyBookingViaWhatsApp(
-        {
+      setSuccessNotice({
+        title: lang === 'ta' ? 'நேரம் வெற்றிகரமாக மாற்றப்பட்டது' : 'Appointment Rescheduled Live',
+        detail: `Moved to ${formatPrettyDate(updated.date)} · ${formatSlotRange(
+          updated.hour,
+          updated.slotCount
+        )} (${getChairLabel(updated.chairId, lang)}). Your previous slot has been released.`,
+        whatsappUrl: buildClientHoldWhatsAppUrl({
           referenceCode: updated.referenceCode,
           customerName: updated.customerName,
           customerPhone: verifiedPhone,
@@ -170,32 +191,9 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
           slotCount: updated.slotCount,
           estimatedMinutes: updated.estimatedMinutes,
           notes: updated.notes,
-        },
-        'reschedule'
-      );
-
-      setSuccessNotice({
-        title: lang === 'ta' ? 'நேரம் வெற்றிகரமாக மாற்றப்பட்டது' : 'Appointment Rescheduled Live',
-        detail: `Moved to ${formatPrettyDate(updated.date)} · ${formatSlotRange(
-          updated.hour,
-          updated.slotCount
-        )} (${getChairLabel(updated.chairId, lang)}). Your previous slot has been released.`,
-        whatsappUrl:
-          waRes.whatsappUrl ||
-          buildClientHoldWhatsAppUrl({
-            referenceCode: updated.referenceCode,
-            customerName: updated.customerName,
-            customerPhone: verifiedPhone,
-            chairId: updated.chairId,
-            serviceName: updated.serviceName,
-            priceLabel: updated.priceLabel,
-            date: updated.date,
-            hour: updated.hour,
-            slotCount: updated.slotCount,
-            estimatedMinutes: updated.estimatedMinutes,
-            notes: updated.notes,
-            isReschedule: true,
-          }),
+          isReschedule: true,
+          lang,
+        }),
       });
     } catch (err) {
       setActionError(
@@ -234,6 +232,13 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
   };
 
   const eligibility = pass ? canModifyBookingOnline(pass) : null;
+  const passExpiredHold = pass
+    ? isSlotLockExpired(
+        { status: pass.status === 'held' ? 'held' : 'confirmed', expiresAtMs: pass.expiresAtMs },
+        Date.now()
+      )
+    : false;
+  const passStatusInfo = pass ? getCustomerBookingStatusInfo(pass.status, lang, passExpiredHold) : null;
   const chairHours = pass ? getHoursForChair(pass.chairId) : [];
   const activeChairLocks = pass ? dateLocks[pass.chairId] : {};
 
@@ -447,24 +452,26 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
                         </p>
                       </div>
                       <span
-                        className={`text-[11px] uppercase tracking-[0.16em] font-bold px-2.5 py-1 rounded-sm border ${
+                        className={`text-[11px] uppercase tracking-[0.14em] font-bold px-2.5 py-1 rounded-sm border ${
                           pass.status === 'confirmed'
                             ? 'bg-[#062619] text-[#E5C158] border-[#D4AF37]/50'
-                            : pass.status === 'held'
+                            : pass.status === 'held' && !passExpiredHold
                             ? 'bg-[#FAF4E4] text-[#062619] border-[#D4AF37]/70'
-                            : pass.status === 'cancelled'
+                            : pass.status === 'cancelled' ||
+                              pass.status === 'rejected' ||
+                              passExpiredHold
                             ? 'bg-[#FEF2F2] text-[#A62626] border-[#A62626]/30'
                             : 'bg-[#FAF8F4] text-[#4E5852] border-[#E2D7C5]'
                         }`}
                       >
-                        {pass.status === 'held' ? 'On Hold' : pass.status}
+                        {passStatusInfo?.label}
                       </span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3 text-xs tabular-nums">
                       <div>
                         <span className="text-[10px] uppercase tracking-[0.16em] text-[#4E5852] block">
-                          Date &amp; Time
+                          {lang === 'ta' ? 'தேதி & நேரம்' : 'Date & Time'}
                         </span>
                         <span className="font-semibold text-[#13221B] block mt-0.5">
                           {formatPrettyDate(pass.date)}
@@ -475,15 +482,68 @@ export const MyBookingModal: React.FC<MyBookingModalProps> = ({
                       </div>
                       <div>
                         <span className="text-[10px] uppercase tracking-[0.16em] text-[#4E5852] block">
-                          Studio Chair &amp; Terms
+                          {lang === 'ta' ? 'இருக்கை & கட்டணம்' : 'Studio Chair & Terms'}
                         </span>
                         <span className="font-semibold text-[#13221B] block mt-0.5">
                           {getChairLabel(pass.chairId, lang)}
                         </span>
                         <span className="text-[#4E5852]">
-                          No Advance Fee · Pay at Studio
+                          {lang === 'ta'
+                            ? 'முன்பணம் இல்லை · ஸ்டுடியோவில்'
+                            : 'No Advance Fee · Pay at Studio'}
                         </span>
                       </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <a
+                        href={buildClientHoldWhatsAppUrl({
+                          referenceCode: pass.referenceCode,
+                          customerName: pass.customerName,
+                          customerPhone: verifiedPhone,
+                          chairId: pass.chairId,
+                          serviceName: pass.serviceName,
+                          priceLabel: pass.priceLabel,
+                          date: pass.date,
+                          hour: pass.hour,
+                          slotCount: pass.slotCount,
+                          estimatedMinutes: pass.estimatedMinutes,
+                          notes: pass.notes,
+                          lang,
+                        })}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="min-h-[44px] px-4 py-2 rounded-sm bg-[#d6ad45] hover:bg-[#c59b34] text-[#002823] text-[11px] uppercase tracking-[0.12em] font-bold inline-flex items-center justify-center gap-1.5 text-center"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {lang === 'ta' ? 'சலூனுக்கு வாட்ஸ்அப்' : 'Send to salon on WhatsApp'}
+                        </span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadBookingCalendarIcs({
+                            referenceCode: pass.referenceCode,
+                            customerName: pass.customerName,
+                            serviceName: pass.serviceName,
+                            chairId: pass.chairId,
+                            date: pass.date,
+                            hour: pass.hour,
+                            slotCount: pass.slotCount,
+                            priceLabel: pass.priceLabel,
+                            notes: pass.notes,
+                          })
+                        }
+                        className="min-h-[44px] px-4 py-2 rounded-sm border border-[#062619] text-[#062619] hover:bg-[#062619] hover:text-[#FDFBF7] text-[11px] uppercase tracking-[0.12em] font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer text-center"
+                      >
+                        <CalendarPlus className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {lang === 'ta'
+                            ? 'காலண்டரில் சேர் (2மணி அலர்ட்)'
+                            : 'Add to Calendar (2h alert)'}
+                        </span>
+                      </button>
                     </div>
 
                     {actionError && (

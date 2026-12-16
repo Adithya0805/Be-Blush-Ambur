@@ -20,6 +20,7 @@ import {
   formatSlotRange,
   getChairLabel,
   isSlotInPast,
+  isSlotLockExpired,
   MUHURTHAM_HOURS,
   SALON_HOURS,
   SlotLockRecord,
@@ -204,6 +205,7 @@ export const SlotTimeGrid: React.FC<SlotTimeGridProps> = ({
     const hoverOffset = hoveredHours.indexOf(hour);
     const isHoverPreview = !isPartOfSelectedBlock && hoverOffset >= 0 && requiredSlots > 1;
 
+    const isExpiredHold = isSlotLockExpired(lock);
     let statusText = isEarlyBridal
       ? lang === 'ta'
         ? 'முகூர்த்தம் காலி'
@@ -217,7 +219,7 @@ export const SlotTimeGrid: React.FC<SlotTimeGridProps> = ({
     if (past) {
       statusText = copy.booking.passed;
       statusClass = 'text-outline';
-    } else if (lock?.status === 'held') {
+    } else if (lock?.status === 'held' && !isExpiredHold) {
       statusText = copy.booking.onHold;
       statusClass = 'text-[#8c6b1c] font-semibold';
     } else if (lock?.status === 'confirmed') {

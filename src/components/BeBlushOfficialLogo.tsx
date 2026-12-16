@@ -1,7 +1,7 @@
 import React from 'react';
 
 export const BE_BLUSH_OFFICIAL_LOGO_SRC =
-  '/assets/aistudio/BE_BLUSH_Luxury_Beauty_Logo_f2bc86fb.png';
+  '/assets/aistudio/be_blush_luxury_beauty_logo.webp';
 
 interface BeBlushOfficialLogoProps {
   variant?: 'header' | 'footer' | 'intro' | 'bookingHeader';

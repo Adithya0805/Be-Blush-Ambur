@@ -1,9 +1,9 @@
 import type { PortalLanguage } from '../onboarding/types';
-import heroBridalImg from '../assets/images/hero_bridal_portrait_1796104924796.jpg';
-import muhurthamBridalImg from '../assets/images/bridal_gold_silk_saree_1796104924799.jpg';
-import hydraGlowImg from '../assets/images/korean_hydrafacial_spa_1796104926601.jpg';
-import sareeJewelleryImg from '../assets/images/saree_temple_jewellery_styling_1797324811710.jpg';
-import academyBatchImg from '../assets/images/academy_bridal_mentorship_1796104926756.jpg';
+import heroBridalImg from '../assets/images/hero_bridal_portrait_1796104924796.webp';
+import muhurthamBridalImg from '../assets/images/bridal_gold_silk_saree_1796104924799.webp';
+import hydraGlowImg from '../assets/images/korean_hydrafacial_spa_1796104926601.webp';
+import sareeJewelleryImg from '../assets/images/saree_temple_jewellery_styling_1797324811710.webp';
+import academyBatchImg from '../assets/images/academy_bridal_mentorship_1796104926756.webp';
 
 export interface HomeServiceRitual {
   id: string;

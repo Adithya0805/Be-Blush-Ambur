@@ -1,9 +1,9 @@
 import type { PortalLanguage } from '../onboarding/types';
 import type { AppRoute } from './blushData';
-import heroBannerDesktopImg from '../assets/images/hero_full_desktop_1797322381907.jpg';
-import heroBannerMobileImg from '../assets/images/hero_full_mobile_1797322383329.jpg';
-import editorialBridalImg from '../assets/images/hero_bridal_portrait_1796104924796.jpg';
-import academyStudioImg from '../assets/images/academy_bridal_mentorship_1796104926756.jpg';
+import heroBannerDesktopImg from '../assets/images/hero_full_desktop_1797322381907.webp';
+import heroBannerMobileImg from '../assets/images/hero_full_mobile_1797322383329.webp';
+import editorialBridalImg from '../assets/images/hero_bridal_portrait_1796104924796.webp';
+import academyStudioImg from '../assets/images/academy_bridal_mentorship_1796104926756.webp';
 
 export const HERO_BANNER_DESKTOP = heroBannerDesktopImg;
 export const HERO_BANNER_MOBILE = heroBannerMobileImg;
