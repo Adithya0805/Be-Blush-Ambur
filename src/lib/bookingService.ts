@@ -192,6 +192,7 @@ export interface CreateSlotHoldInput {
   slotCount?: number;
   estimatedMinutes?: number;
   serviceId: string;
+  serviceIds?: string[];
   serviceName: string;
   priceLabel: string;
   customerName: string;
@@ -945,6 +946,7 @@ export async function createSlotHold(input: CreateSlotHoldInput): Promise<Bookin
     p_chair: chairId,
     p_slot_count: slotCount,
     p_service_id: input.serviceId,
+    p_service_ids: input.serviceIds && input.serviceIds.length > 0 ? input.serviceIds : null,
     p_customer_name: input.customerName.trim(),
     p_customer_phone: normalizedPhone,
     p_notes: input.notes.trim(),

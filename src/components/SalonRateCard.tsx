@@ -19,6 +19,7 @@ import { useScrollChromeVisibility } from '../hooks/useScrollChromeVisibility';
 
 export interface SelectedMenuPayload {
   primaryServiceId: string;
+  serviceIds?: string[];
   notesSummary: string;
   estimatedMinutes: number;
   selectedCount: number;
@@ -183,7 +184,8 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
   };
 
   const buildBookingPayload = (): SelectedMenuPayload => {
-    const primaryServiceId = selectedItems[0]?.bookingServiceId || 'hd-bridal';
+    const primaryServiceId = selectedItems[0]?.id || 'mk-hd';
+    const serviceIds = selectedItems.map((item) => item.id);
     const listText = selectedItems
       .map((item) =>
         item.qualifier
@@ -208,6 +210,7 @@ export const SalonRateCard: React.FC<SalonRateCardProps> = ({ onBookSelectedServ
 
     return {
       primaryServiceId,
+      serviceIds,
       notesSummary,
       estimatedMinutes: safeMinutes,
       selectedCount: selectedItems.length,

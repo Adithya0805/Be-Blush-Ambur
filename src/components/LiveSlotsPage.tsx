@@ -448,7 +448,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
         ? firstName
         : `${firstName} + ${selectedStudioItems.length - 1} ${lang === 'ta' ? 'மேலும்' : 'more'}`;
     return {
-      serviceId: selectedStudioItems.length === 1 ? first.id : 'studio-combo',
+      serviceId: first.id,
       name: name.slice(0, 80),
       priceLabel: `${`₹${totalPrice.toLocaleString('en-IN')}`}${hasOnwards ? (lang === 'ta' ? ' முதல்' : '+') : ''}`,
       estimatedMinutes: Math.min(480, Math.max(15, totalMins)),
@@ -458,6 +458,16 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
           : '',
     };
   }, [selectedStudioItems, lang]);
+
+  const activeServiceIds = useMemo(() => {
+    if (activeBag?.serviceIds && activeBag.serviceIds.length > 0) {
+      return activeBag.serviceIds;
+    }
+    if (bookingModeTab === 'studio' && selectedStudioItems.length > 0) {
+      return selectedStudioItems.map((i) => i.id);
+    }
+    return undefined;
+  }, [activeBag, bookingModeTab, selectedStudioItems]);
 
   const activeServiceId = activeBag
     ? activeBag.primaryServiceId
@@ -782,6 +792,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
         slotCount: requiredSlots,
         estimatedMinutes: activeEstimatedMinutes,
         serviceId: activeServiceId,
+        serviceIds: activeServiceIds,
         serviceName: activeServiceName,
         priceLabel: activePriceLabel,
         customerName,
