@@ -1062,6 +1062,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           setWalkInHour(null);
         }}
         onCreated={(created) => {
+          setRefreshNonce((n) => n + 1);
           setCalendarReloadSignal((n) => n + 1);
           setCustomersReloadSignal((n) => n + 1);
           setReportsReloadSignal((n) => n + 1);

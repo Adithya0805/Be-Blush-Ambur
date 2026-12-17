@@ -207,13 +207,17 @@ export const WalkInBookingModal: React.FC<WalkInBookingModalProps> = ({
 
     setSubmitting(true);
     try {
+      const fallbackServiceId =
+        serviceId === 'custom-salon'
+          ? catalogServices[0]?.id || 'sk-basic-cleanup'
+          : selectedOption.id;
       const created = await createAdminWalkInBooking({
         date,
         chairId,
         hour: selectedHour,
         slotCount: requiredSlots,
         estimatedMinutes,
-        serviceId: selectedOption.id,
+        serviceId: fallbackServiceId,
         serviceName: finalServiceName,
         priceLabel: finalPrice,
         customerName,

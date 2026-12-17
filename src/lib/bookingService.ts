@@ -619,7 +619,7 @@ export function subscribeDateSlotLocksByChair(
   void load();
 
   const channel = supabase
-    .channel(`public-slots-${date}`)
+    .channel(`public-slots-${date}-${Math.random().toString(36).slice(2, 8)}`)
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'booking_slots', filter: `date=eq.${date}` },
@@ -704,7 +704,7 @@ export function subscribeUpcomingSlotLocks(
   void load();
 
   const channel = supabase
-    .channel(`public-upcoming-slots-${dates[0]}`)
+    .channel(`public-upcoming-slots-${dates[0]}-${Math.random().toString(36).slice(2, 8)}`)
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'booking_slots' },
@@ -784,7 +784,7 @@ export function subscribeAdminBookings(
 
   void load();
   const channel = supabase
-    .channel('admin-all-bookings-realtime')
+    .channel(`admin-all-bookings-realtime-${Math.random().toString(36).slice(2, 8)}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
       void load();
     })
@@ -831,7 +831,7 @@ export function subscribeAdminTodayBookings(
 
   void load();
   const channel = supabase
-    .channel(`admin-today-bookings-${todayDate}`)
+    .channel(`admin-today-bookings-${todayDate}-${Math.random().toString(36).slice(2, 8)}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
       void load();
     })
