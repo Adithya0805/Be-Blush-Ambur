@@ -24,7 +24,7 @@ export default defineConfig(({mode}) => {
                 const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
                 const { default: handler } = await import('./api/book-slot.ts');
                 await handler(
-                  { method: 'POST', body, headers: req.headers as Record<string, string | string[] | undefined> },
+                  { method: 'POST', body },
                   {
                     status: (code: number) => ({
                       json: (data: unknown) => {
