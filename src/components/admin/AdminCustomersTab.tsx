@@ -542,6 +542,16 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                       <span className="text-on-surface-variant">{t.custVisitsLabel}: </span>
                       <span className="font-bold text-on-surface">{client.totalVisits}</span>
                     </div>
+                    {client.completedSpendInr > 0 && (
+                      <div className="px-3 py-1.5 rounded-xl bg-secondary-container/40">
+                        <span className="text-on-surface-variant">
+                          {lang === 'ta' ? 'முடிந்த செலவு' : 'Completed Spend'}:{' '}
+                        </span>
+                        <span className="font-bold text-secondary">
+                          ₹{client.completedSpendInr.toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    )}
                     {client.estimatedValueInr > 0 && (
                       <div className="px-3 py-1.5 rounded-xl bg-surface-container-low">
                         <span className="text-on-surface-variant">{t.custValueLabel}: </span>

@@ -248,7 +248,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
     <div className="space-y-6">
       {/* Draft / Preview / Publish Banner */}
       <div
-        className={`rounded-2xl border p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
+        className={`sticky top-2 z-20 shadow-sm rounded-2xl border p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
           hasUnpublishedChanges
             ? 'bg-[#fbf6e9] border-[#c59a38]'
             : 'bg-surface-container-lowest border-outline-variant/35'

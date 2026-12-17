@@ -547,15 +547,22 @@ export async function publishAdminServicesCatalog(
   const serialized = cleanList.map(mapServiceRecordToDb);
   const supabase = getSupabaseClient();
   if (supabase) {
-    const { error } = await supabase.from('services').upsert(serialized, { onConflict: 'id' });
+    const { data: upsertedRows, error } = await supabase
+      .from('services')
+      .upsert(serialized, { onConflict: 'id' })
+      .select('id');
     if (error) throw error;
+    if (!upsertedRows || upsertedRows.length === 0) {
+      throw new Error('Save failed: 0 service rows were updated (verify admin permissions).');
+    }
     const { data: existingRows } = await supabase.from('services').select('id');
     const keepIds = new Set(cleanList.map((s) => s.id));
     const toDelete = (existingRows ?? [])
       .map((r: { id: string }) => r.id)
       .filter((id) => !keepIds.has(id));
     if (toDelete.length > 0) {
-      await supabase.from('services').delete().in('id', toDelete);
+      const { error: delErr } = await supabase.from('services').delete().in('id', toDelete);
+      if (delErr) throw delErr;
     }
   }
 

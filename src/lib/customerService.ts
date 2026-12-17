@@ -99,29 +99,32 @@ export async function fetchAdminCustomerProfiles(options?: {
     return { profiles: readCustomersCache() ?? [], fromCache: true };
   }
 
-  // Customer directory is derived from bookings in Supabase (and optional local/DB notes)
   const { data, error } = await supabase
-    .from('bookings')
-    .select('id, customer_name, customer_phone, chair, created_at, updated_at')
-    .order('created_at', { ascending: false })
+    .from('customers')
+    .select('*')
+    .order('updated_at', { ascending: false })
     .limit(500);
-  if (error) throw error;
+  if (error) throw new Error(error.message);
 
-  const byPhone = new Map<string, CustomerProfileRecord>();
+  const items: CustomerProfileRecord[] = [];
   (data ?? []).forEach((row: Record<string, unknown>) => {
+    const phone = String(row.phone ?? '');
     const parsed = sanitizeCustomerProfileInput({
-      phoneDigits: String(row.customer_phone ?? ''),
-      phoneDisplay: String(row.customer_phone ?? ''),
-      name: String(row.customer_name ?? 'Guest'),
-      preferredChair: row.chair === 'bridal' ? 'bridal' : 'salon',
+      id: phone,
+      phoneDigits: phone,
+      phoneDisplay: phone,
+      name: String(row.name ?? 'Guest'),
+      vip: Boolean(row.vip),
+      preferredChair: row.preferred_chair === 'bridal' ? 'bridal' : 'salon',
+      tags: Array.isArray(row.tags) ? row.tags.map(String) : [],
+      notes: String(row.notes ?? ''),
       createdAtMs: readTimestampMs(row.created_at),
       updatedAtMs: readTimestampMs(row.updated_at),
     });
-    if (parsed && !byPhone.has(parsed.id)) {
-      byPhone.set(parsed.id, parsed);
+    if (parsed) {
+      items.push(parsed);
     }
   });
-  const items = Array.from(byPhone.values());
   writeCustomersCache(items);
   return { profiles: items, fromCache: false };
 }
@@ -134,6 +137,31 @@ export async function saveAdminCustomerProfile(
     throw new Error(
       'Enter a valid customer name (min 2 chars) and 10-digit WhatsApp/mobile number.'
     );
+  }
+
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    throw new Error('Database unreachable. Cannot save customer profile.');
+  }
+
+  const phone10 = clean.phoneDigits.slice(-10);
+  const { data: upserted, error } = await supabase
+    .from('customers')
+    .upsert(
+      {
+        phone: phone10,
+        name: clean.name,
+        vip: Boolean(clean.vip),
+        preferred_chair: clean.preferredChair,
+        tags: clean.tags,
+        notes: clean.notes,
+      },
+      { onConflict: 'phone' }
+    )
+    .select('phone');
+  if (error) throw new Error(error.message);
+  if (!upserted || upserted.length === 0) {
+    throw new Error('Save failed: 0 customer rows updated (verify admin permissions).');
   }
 
   const saved: CustomerProfileRecord = {
@@ -150,6 +178,20 @@ export async function deleteAdminCustomerProfile(phoneKeyOrId: string): Promise<
   const key = normalizeCustomerPhoneKey(phoneKeyOrId) || phoneKeyOrId.trim();
   if (!key || key.length < 10) {
     throw new Error('Invalid customer profile ID.');
+  }
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    throw new Error('Database unreachable. Cannot delete customer profile.');
+  }
+  const phone10 = key.slice(-10);
+  const { data: deleted, error } = await supabase
+    .from('customers')
+    .delete()
+    .eq('phone', phone10)
+    .select('phone');
+  if (error) throw new Error(error.message);
+  if (!deleted || deleted.length === 0) {
+    throw new Error('Delete failed: 0 customer rows removed.');
   }
   const current = readCustomersCache() ?? memoryCustomers ?? [];
   writeCustomersCache(current.filter((c) => c.id !== key));

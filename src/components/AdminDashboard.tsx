@@ -378,6 +378,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         ctaLabel: t.sendWaConfirm,
       });
       showToast(`${t.confirmedTag}: ${booking.referenceCode}${slotText}`);
+      setRefreshNonce((n) => n + 1);
       setCalendarReloadSignal((n) => n + 1);
       setCustomersReloadSignal((n) => n + 1);
       setReportsReloadSignal((n) => n + 1);
@@ -399,6 +400,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     try {
       await completeBooking(booking);
       showToast(`${t.completedTag}: ${booking.referenceCode}`);
+      setRefreshNonce((n) => n + 1);
       setCalendarReloadSignal((n) => n + 1);
       setCustomersReloadSignal((n) => n + 1);
       setReportsReloadSignal((n) => n + 1);
@@ -503,6 +505,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           `${getChairLabel(chairId, lang)} · ${formatPrettyDate(date, lang)} (${updated})`
         );
       }
+      setRefreshNonce((n) => n + 1);
       setCalendarReloadSignal((n) => n + 1);
       setCustomersReloadSignal((n) => n + 1);
       setReportsReloadSignal((n) => n + 1);

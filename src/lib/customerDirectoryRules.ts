@@ -56,6 +56,7 @@ export interface CustomerDirectoryEntry {
   pendingHolds: number;
   cancelledCount: number;
   estimatedValueInr: number; // sum of confirmed + completed parsed price amounts
+  completedSpendInr: number; // sum of completed visits only
   lastBookingDate: string; // YYYY-MM-DD or '' if manual note-only contact
   lastServiceName: string;
   lastStatus: BookingStatus | null;
@@ -200,6 +201,7 @@ export function aggregateCustomersFromBookings(
     let pendingHolds = 0;
     let cancelledCount = 0;
     let estimatedValueInr = 0;
+    let completedSpendInr = 0;
     let salonVisits = 0;
     let bridalVisits = 0;
 
@@ -209,9 +211,11 @@ export function aggregateCustomersFromBookings(
 
       if (item.status === 'confirmed' || item.status === 'completed') {
         totalVisits += 1;
-        estimatedValueInr += parsePriceAmountInr(item.priceLabel);
+        const amt = parsePriceAmountInr(item.priceLabel);
+        estimatedValueInr += amt;
         if (item.status === 'completed') {
           completedVisits += 1;
+          completedSpendInr += amt;
         }
       } else if (item.status === 'held') {
         pendingHolds += 1;
@@ -252,6 +256,7 @@ export function aggregateCustomersFromBookings(
       pendingHolds,
       cancelledCount,
       estimatedValueInr,
+      completedSpendInr,
       lastBookingDate: latest?.date ?? '',
       lastServiceName: latest?.serviceName ?? '',
       lastStatus: latest?.status ?? null,

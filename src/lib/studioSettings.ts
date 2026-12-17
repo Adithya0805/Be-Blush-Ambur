@@ -358,10 +358,24 @@ export async function publishAdminSiteSettings(
   const clean = sanitizeStudioSettings({ ...next, published: true });
   const supabase = getSupabaseClient();
   if (supabase) {
-    const { error: siteErr } = await supabase
+    const { data: siteRows, error: siteErr } = await supabase
       .from('site_settings')
-      .upsert(mapSiteRowToDb(clean), { onConflict: 'id' });
+      .upsert(mapSiteRowToDb(clean), { onConflict: 'id' })
+      .select('id');
     if (siteErr) throw siteErr;
+    if (!siteRows || siteRows.length === 0) {
+      throw new Error('Save failed: 0 site_settings rows updated (verify admin permissions).');
+    }
+
+    const { data: existingOffers } = await supabase.from('offers').select('id');
+    const keepOfferIds = new Set(clean.offers.map((o) => o.id));
+    const removeOfferIds = (existingOffers ?? [])
+      .map((r: { id: string }) => r.id)
+      .filter((id) => !keepOfferIds.has(id));
+    if (removeOfferIds.length > 0) {
+      const { error: delOfferErr } = await supabase.from('offers').delete().in('id', removeOfferIds);
+      if (delOfferErr) throw delOfferErr;
+    }
 
     if (clean.offers.length > 0) {
       const offerRows = clean.offers.map((o, idx) => ({
@@ -380,13 +394,18 @@ export async function publishAdminSiteSettings(
         booking_service_id: o.bookingServiceId,
         sort_order: (idx + 1) * 10,
       }));
-      const { error: offersErr } = await supabase
+      const { data: offerUpserted, error: offersErr } = await supabase
         .from('offers')
-        .upsert(offerRows, { onConflict: 'id' });
+        .upsert(offerRows, { onConflict: 'id' })
+        .select('id');
       if (offersErr) throw offersErr;
+      if (!offerUpserted || offerUpserted.length === 0) {
+        throw new Error('Save failed: 0 offer rows updated.');
+      }
     }
 
-    await supabase.from('holidays').delete().neq('date', '1900-01-01');
+    const { error: delHolErr } = await supabase.from('holidays').delete().neq('date', '1900-01-01');
+    if (delHolErr) throw delHolErr;
     if (clean.holidays.length > 0) {
       const holidayRows = clean.holidays.map((h) => ({
         date: h.date,

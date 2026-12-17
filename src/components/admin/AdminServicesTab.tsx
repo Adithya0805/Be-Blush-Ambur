@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
   Clock,
   Edit3,
@@ -245,17 +247,55 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
     setModalOpen(true);
   };
 
-  const handleTogglePublishedInDraft = (svc: CatalogServiceRecord) => {
-    const nextPublished = !svc.published;
-    commitDraftUpdate((prev) =>
-      prev.map((item) => (item.id === svc.id ? { ...item, published: nextPublished } : item))
-    );
-    onToast(
-      `${svc.name} — ${nextPublished ? t.svcPublishedLabel : t.svcDraftLabel} (${t.settingsSavedToast})`
-    );
+  const persistCatalog = async (nextList: CatalogServiceRecord[], toastMsg: string) => {
+    setError('');
+    setPublishing(true);
+    try {
+      const saved = await publishAdminServicesCatalog(nextList);
+      setLiveServices(saved);
+      setDraftServices(saved);
+      setFromCache(false);
+      onToast(toastMsg);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to save services to Supabase.';
+      setError(msg);
+      onToast(msg);
+      throw err;
+    } finally {
+      setPublishing(false);
+    }
   };
 
-  const handleSaveFormToDraft = (e: React.FormEvent) => {
+  const handleTogglePublishedInDraft = async (svc: CatalogServiceRecord) => {
+    const nextPublished = !svc.published;
+    const nextList = sortServicesByOrder(
+      draftServices.map((item) =>
+        item.id === svc.id ? { ...item, published: nextPublished } : item
+      )
+    );
+    await persistCatalog(
+      nextList,
+      `${svc.name} — ${nextPublished ? t.svcPublishedLabel : t.svcDraftLabel}`
+    ).catch(() => {});
+  };
+
+  const handleMoveService = async (svc: CatalogServiceRecord, direction: -1 | 1) => {
+    const sorted = sortServicesByOrder(draftServices);
+    const idx = sorted.findIndex((s) => s.id === svc.id);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= sorted.length) return;
+    const swapped = [...sorted];
+    const tmp = swapped[idx];
+    swapped[idx] = swapped[targetIdx];
+    swapped[targetIdx] = tmp;
+    const reindexed = swapped.map((item, i) => ({ ...item, sortOrder: (i + 1) * 10 }));
+    await persistCatalog(
+      reindexed,
+      lang === 'ta' ? `${svc.name} வரிசை சேமிக்கப்பட்டது.` : `Reordered: ${svc.name}`
+    ).catch(() => {});
+  };
+
+  const handleSaveFormToDraft = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
     if (formState.name.trim().length < 2) {
@@ -269,38 +309,42 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
 
     try {
       const built = buildDraftServiceRecord(formState, editingService, draftServices.length);
-      commitDraftUpdate((prev) => {
-        const exists = prev.some((s) => s.id === built.id);
-        return exists ? prev.map((s) => (s.id === built.id ? built : s)) : [...prev, built];
-      });
+      const exists = draftServices.some((s) => s.id === built.id);
+      const nextList = sortServicesByOrder(
+        exists
+          ? draftServices.map((s) => (s.id === built.id ? built : s))
+          : [...draftServices, built]
+      );
+      await persistCatalog(nextList, `${built.name} (${built.priceDisplay}) — Saved`);
       setModalOpen(false);
-      onToast(`${built.name} (${built.priceDisplay}) — ${t.settingsSavedToast}`);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Unable to save draft service.');
+      setFormError(err instanceof Error ? err.message : 'Unable to save service.');
     }
   };
 
-  const confirmDeleteFromDraft = () => {
+  const confirmDeleteFromDraft = async () => {
     if (!pendingDelete) return;
-    commitDraftUpdate((prev) => prev.filter((item) => item.id !== pendingDelete.id));
-    onToast(`${t.svcDeleteBtn}: ${pendingDelete.name}`);
+    const target = pendingDelete;
+    const nextList = sortServicesByOrder(draftServices.filter((item) => item.id !== target.id));
+    await persistCatalog(nextList, `${t.svcDeleteBtn}: ${target.name}`).catch(() => {});
     setPendingDelete(null);
   };
 
-  const confirmSeedMissingToDraft = () => {
+  const confirmSeedMissingToDraft = async () => {
     const existingIds = new Set(draftServices.map((s) => s.id));
     const missing = DEFAULT_CATALOG_SERVICES.filter((d) => !existingIds.has(d.id));
     if (missing.length > 0) {
-      commitDraftUpdate((prev) => [...prev, ...missing]);
+      const nextList = sortServicesByOrder([...draftServices, ...missing]);
+      await persistCatalog(
+        nextList,
+        lang === 'ta'
+          ? `${missing.length} இயல்பு சேவைகள் சேமிக்கப்பட்டன.`
+          : `Saved ${missing.length} default services.`
+      ).catch(() => {});
+    } else {
+      onToast('All default services are already in your catalog.');
     }
     setPendingSeed(false);
-    onToast(
-      lang === 'ta'
-        ? `${missing.length} இயல்பு சேவைகள் வரைவில் சேர்க்கப்பட்டன.`
-        : missing.length > 0
-        ? `Added ${missing.length} missing default items to draft.`
-        : 'All default services are already in your catalog.'
-    );
   };
 
   const confirmDiscardDraft = () => {
@@ -605,7 +649,26 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => handleTogglePublishedInDraft(svc)}
+                    disabled={publishing}
+                    onClick={() => void handleMoveService(svc, -1)}
+                    title="Move Up"
+                    className="min-h-[44px] px-2.5 py-2 rounded-xl bg-surface-container-low border border-outline-variant/45 text-on-surface text-xs font-semibold inline-flex items-center cursor-pointer disabled:opacity-40"
+                  >
+                    <ArrowUp className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={publishing}
+                    onClick={() => void handleMoveService(svc, 1)}
+                    title="Move Down"
+                    className="min-h-[44px] px-2.5 py-2 rounded-xl bg-surface-container-low border border-outline-variant/45 text-on-surface text-xs font-semibold inline-flex items-center cursor-pointer disabled:opacity-40"
+                  >
+                    <ArrowDown className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={publishing}
+                    onClick={() => void handleTogglePublishedInDraft(svc)}
                     className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                       svc.published
                         ? 'bg-surface-container text-on-surface hover:bg-[#f7eccd]'
@@ -951,9 +1014,10 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
                 </p>
               )}
 
-              <div className="flex flex-col-reverse sm:flex-row gap-2.5 pt-2 border-t border-outline-variant/25">
+              <div className="sticky bottom-0 bg-surface-container-lowest flex flex-col-reverse sm:flex-row gap-2.5 pt-3 pb-2 border-t border-outline-variant/25">
                 <button
                   type="button"
+                  disabled={publishing}
                   onClick={() => setModalOpen(false)}
                   className="w-full sm:flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-surface-container text-on-surface text-sm font-semibold cursor-pointer"
                 >
@@ -961,10 +1025,11 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="w-full sm:flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-[#002823] text-[#e6c770] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  disabled={publishing}
+                  className="w-full sm:flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-[#002823] text-[#e6c770] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>{t.svcSaveBtn}</span>
+                  <span>{publishing ? (lang === 'ta' ? 'சேமிக்கிறது…' : 'Saving…') : t.svcSaveBtn}</span>
                 </button>
               </div>
             </form>
