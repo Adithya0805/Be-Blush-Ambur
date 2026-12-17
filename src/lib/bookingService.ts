@@ -198,7 +198,6 @@ export interface CreateSlotHoldInput {
   customerName: string;
   customerPhone: string;
   notes: string;
-  turnstileToken?: string;
 }
 
 export interface CreateAdminWalkInInput extends CreateSlotHoldInput {
@@ -218,7 +217,6 @@ export interface CreateWaitlistInput {
   customerName: string;
   customerPhone: string;
   notes: string;
-  turnstileToken?: string;
 }
 
 export interface NextOpenSlotSuggestion {
@@ -965,7 +963,6 @@ export async function createSlotHold(input: CreateSlotHoldInput): Promise<Bookin
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      turnstileToken: input.turnstileToken || '',
       p_date: input.date,
       p_time: input.hour,
       p_chair: chairId,

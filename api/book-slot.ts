@@ -1,10 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
-import { verifyTurnstileTokenServerSide } from '../src/lib/turnstileVerify';
 
 interface VercelReq {
   method?: string;
   body?: Record<string, unknown>;
-  headers?: Record<string, string | string[] | undefined>;
 }
 
 interface VercelRes {
@@ -16,30 +14,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const secretKey = String(process.env.TURNSTILE_SECRET_KEY || '').trim();
-  if (!secretKey) {
-    return res.status(503).json({
-      error: 'Turnstile CAPTCHA is not configured on the server. Booking cannot proceed.',
-    });
-  }
-
   const body = req.body ?? {};
-  const turnstileToken = String(body.turnstileToken || '').trim();
-  const fwd = req.headers?.['x-forwarded-for'];
-  const remoteIp = Array.isArray(fwd) ? fwd[0] : fwd?.split(',')[0]?.trim();
-
-  const verification = await verifyTurnstileTokenServerSide(
-    turnstileToken,
-    secretKey,
-    remoteIp
-  );
-  if (!verification.ok) {
-    return res.status(400).json({
-      error: 'CAPTCHA verification failed. Please complete the Turnstile check and try again.',
-      codes: verification.errorCodes,
-    });
-  }
-
   const url = String(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
   const serviceRoleKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   if (!url || !serviceRoleKey) {

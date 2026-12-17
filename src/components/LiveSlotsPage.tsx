@@ -47,7 +47,6 @@ import { MyBookingModal } from './booking/MyBookingModal';
 import { WaitlistCard } from './booking/WaitlistCard';
 import { StudioServicePicker } from './booking/StudioServicePicker';
 import { CompactDatePicker } from './booking/CompactDatePicker';
-import { getTurnstileSiteKey, TurnstileWidget } from './booking/TurnstileWidget';
 import {
   BookingRecord,
   calculateRequiredSlots,
@@ -262,8 +261,6 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
   const [loadingSlots, setLoadingSlots] = useState<boolean>(true);
   const [streamError, setStreamError] = useState<string>('');
   const [selectedHour, setSelectedHour] = useState<number | null>(null);
-  const [turnstileToken, setTurnstileToken] = useState<string>('');
-  const [turnstileReset, setTurnstileReset] = useState<number>(0);
 
   const initialSelection = useMemo(
     () => resolveInitialSelection(preselectedServiceId, publishedServices),
@@ -786,15 +783,6 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     }
     const mergedNotes = noteParts.join(' · ').slice(0, 280);
 
-    if (getTurnstileSiteKey() && !turnstileToken) {
-      setFormError(
-        lang === 'ta'
-          ? 'தயவுசெய்து CAPTCHA சரிபார்ப்பை முடிக்கவும்.'
-          : 'Please complete the security CAPTCHA check before reserving.'
-      );
-      return;
-    }
-
     setSubmitting(true);
     try {
       const booking = await createSlotHold({
@@ -810,9 +798,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
         customerName,
         customerPhone,
         notes: mergedNotes,
-        turnstileToken,
       });
-      setTurnstileReset((n) => n + 1);
 
       setConfirmedTicket(booking);
       onClearBag?.();
@@ -1638,8 +1624,6 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
                     )}
                   </div>
                 )}
-
-                <TurnstileWidget onToken={setTurnstileToken} resetSignal={turnstileReset} />
 
                 {/* Mobile Inline Full-Width Reserve & Direct WhatsApp Buttons */}
                 <div className="md:hidden mt-5 pt-4 border-t border-[#e2d7c5]/80 space-y-2.5">
