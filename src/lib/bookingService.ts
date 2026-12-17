@@ -198,6 +198,7 @@ export interface CreateSlotHoldInput {
   customerName: string;
   customerPhone: string;
   notes: string;
+  turnstileToken?: string;
 }
 
 export interface CreateAdminWalkInInput extends CreateSlotHoldInput {
@@ -217,6 +218,7 @@ export interface CreateWaitlistInput {
   customerName: string;
   customerPhone: string;
   notes: string;
+  turnstileToken?: string;
 }
 
 export interface NextOpenSlotSuggestion {
@@ -958,6 +960,35 @@ export async function createSlotHold(input: CreateSlotHoldInput): Promise<Bookin
     throw new Error('Please enter a valid 10-digit Indian mobile / WhatsApp number.');
   }
   const slotCount = input.slotCount ?? calculateRequiredSlots(input.estimatedMinutes ?? 60);
+  const turnstileSiteKey =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? String(import.meta.env.VITE_TURNSTILE_SITE_KEY || '').trim()
+      : '';
+
+  if (turnstileSiteKey || input.turnstileToken) {
+    const resp = await fetch('/api/book-slot', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        turnstileToken: input.turnstileToken || '',
+        p_date: input.date,
+        p_time: input.hour,
+        p_chair: chairId,
+        p_slot_count: slotCount,
+        p_service_id: input.serviceId,
+        p_service_ids: input.serviceIds && input.serviceIds.length > 0 ? input.serviceIds : null,
+        p_customer_name: input.customerName.trim(),
+        p_customer_phone: normalizedPhone,
+        p_notes: input.notes.trim(),
+      }),
+    });
+    const json = (await resp.json()) as { data?: Record<string, unknown>; error?: string };
+    if (!resp.ok || json.error) {
+      throw new Error(json.error || 'Unable to create booking.');
+    }
+    return parseBookingRow((json.data ?? {}) as Record<string, unknown>);
+  }
+
   const { data, error } = await supabase.rpc('create_booking_request', {
     p_date: input.date,
     p_time: input.hour,
@@ -1184,25 +1215,10 @@ export async function updateWaitlistStatus(
 
 export async function confirmBookingSlot(booking: BookingRecord): Promise<void> {
   const supabase = requireSupabase();
-  const { data: slotRows, error: slotErr } = await supabase
-    .from('booking_slots')
-    .update({ status: 'confirmed', expires_at: null })
-    .eq('booking_id', booking.id)
-    .select('id');
-  if (slotErr) throw new Error(slotErr.message);
-  if (!slotRows || slotRows.length === 0) {
-    throw new Error('Cannot confirm: this hold expired or no matching slot lock was found.');
-  }
-
-  const { data: bookingRows, error: bookingErr } = await supabase
-    .from('bookings')
-    .update({ status: 'confirmed', expires_at: null })
-    .eq('id', booking.id)
-    .select('id');
-  if (bookingErr) throw new Error(bookingErr.message);
-  if (!bookingRows || bookingRows.length === 0) {
-    throw new Error('Confirm failed: 0 booking rows updated (verify admin access in public.admins).');
-  }
+  const { error } = await supabase.rpc('admin_confirm_booking', {
+    p_booking_id: booking.id,
+  });
+  if (error) throw new Error(error.message);
 
   invalidateAdminBookingCache(booking.date);
   invalidateAdminSlotLocksCache(booking.date);
@@ -1210,21 +1226,11 @@ export async function confirmBookingSlot(booking: BookingRecord): Promise<void> 
 
 export async function rejectBookingSlot(booking: BookingRecord): Promise<void> {
   const supabase = requireSupabase();
-  const { error: slotDelErr } = await supabase
-    .from('booking_slots')
-    .delete()
-    .eq('booking_id', booking.id);
-  if (slotDelErr) throw new Error(slotDelErr.message);
-
-  const { data, error } = await supabase
-    .from('bookings')
-    .update({ status: 'rejected', expires_at: null })
-    .eq('id', booking.id)
-    .select('id');
+  const { error } = await supabase.rpc('admin_reject_booking', {
+    p_booking_id: booking.id,
+  });
   if (error) throw new Error(error.message);
-  if (!data || data.length === 0) {
-    throw new Error('Reject failed: 0 booking rows updated (verify admin access).');
-  }
+
   invalidateAdminBookingCache(booking.date);
   invalidateAdminSlotLocksCache(booking.date);
 }
