@@ -39,10 +39,12 @@ export async function verifyTurnstileTokenServerSide(
 
   const json = (await resp.json()) as {
     success?: boolean;
+    action?: string;
     'error-codes'?: string[];
   };
+  const ok = Boolean(json.success) && (!json.action || json.action === 'book_slot');
   return {
-    ok: Boolean(json.success),
+    ok,
     errorCodes: Array.isArray(json['error-codes']) ? json['error-codes'] : [],
   };
 }
