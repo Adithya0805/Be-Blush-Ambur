@@ -97,6 +97,17 @@ interface BridalServiceOption {
   estimatedMinutes: number;
 }
 
+const BRIDAL_OPTION_DB_SERVICE_MAP: Record<string, string> = {
+  'hd-bridal': 'mk-hd',
+  'muhurtham-bridal': 'mk-dewy',
+  'reception-glam': 'mk-goddess',
+  'party-event-look': 'mk-party',
+};
+
+function resolveBridalDbServiceId(eventId: string): string {
+  return BRIDAL_OPTION_DB_SERVICE_MAP[eventId] || eventId || 'mk-hd';
+}
+
 const BRIDAL_OPTIONS: BridalServiceOption[] = [
   {
     id: 'hd-bridal',
@@ -459,25 +470,27 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     };
   }, [selectedStudioItems, lang]);
 
+  const usingBagItems = Boolean(bagServiceIds && bagServiceIds.length > 0 && selectedStudioItems.length > 0);
+
   const activeServiceIds = useMemo(() => {
     if (activeBag?.serviceIds && activeBag.serviceIds.length > 0) {
       return activeBag.serviceIds;
     }
-    if (bookingModeTab === 'studio' && selectedStudioItems.length > 0) {
+    if ((usingBagItems || bookingModeTab === 'studio') && selectedStudioItems.length > 0) {
       return selectedStudioItems.map((i) => i.id);
     }
     return undefined;
-  }, [activeBag, bookingModeTab, selectedStudioItems]);
+  }, [activeBag, usingBagItems, bookingModeTab, selectedStudioItems]);
 
   const activeServiceId = activeBag
     ? activeBag.primaryServiceId
-    : bookingModeTab === 'studio'
+    : usingBagItems || bookingModeTab === 'studio'
     ? studioSummary.serviceId
-    : selectedEventOption?.id ?? 'bridal-muhurtham';
+    : resolveBridalDbServiceId(selectedEventOption?.id ?? 'hd-bridal');
 
   const activeServiceName = activeBag
     ? activeBag.summaryTitle
-    : bookingModeTab === 'studio'
+    : usingBagItems || bookingModeTab === 'studio'
     ? studioSummary.name
     : selectedEventOption
     ? lang === 'ta'
@@ -489,13 +502,13 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
 
   const activePriceLabel = activeBag
     ? activeBag.estimatedTotalLabel
-    : bookingModeTab === 'studio'
+    : usingBagItems || bookingModeTab === 'studio'
     ? studioSummary.priceLabel
     : selectedEventOption?.priceLabel ?? '—';
 
   const activeEstimatedMinutes = activeBag
     ? activeBag.estimatedMinutes
-    : bookingModeTab === 'studio'
+    : usingBagItems || bookingModeTab === 'studio'
     ? studioSummary.estimatedMinutes
     : selectedEventOption?.estimatedMinutes ?? 180;
 
