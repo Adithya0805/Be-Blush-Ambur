@@ -32,6 +32,7 @@ import {
   getChairLabel,
   isSlotLockExpired,
   PureDualChairLocks,
+  rescheduleAdminBooking,
   subscribeDateSlotLocksByChair,
 } from '../../lib/bookingService';
 import { getChairHoursFromSettings, useStudioSettings } from '../../lib/studioSettings';
@@ -95,6 +96,14 @@ export const AdminCalendarTab: React.FC<AdminCalendarTabProps> = ({
   const [viewMonth0, setViewMonth0] = useState(initialParts.monthIndex0);
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [chairFilter, setChairFilter] = useState<CalendarChairFilter>('all');
+  const [viewMode, setViewMode] = useState<'month' | 'week'>('month');
+
+  // Admin reschedule modal
+  const [rescheduleTarget, setRescheduleTarget] = useState<BookingRecord | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState(todayStr);
+  const [rescheduleHour, setRescheduleHour] = useState<number>(10);
+  const [rescheduleBusy, setRescheduleBusy] = useState(false);
+  const [rescheduleError, setRescheduleError] = useState('');
 
   const [monthBookings, setMonthBookings] = useState<BookingRecord[]>([]);
   const [monthLocks, setMonthLocks] = useState<Record<string, PureDualChairLocks>>({});
@@ -304,6 +313,26 @@ export const AdminCalendarTab: React.FC<AdminCalendarTabProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
+              <div className="inline-flex rounded-xl bg-surface-container-low p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('month')}
+                  className={`px-2.5 py-1.5 rounded-lg cursor-pointer ${
+                    viewMode === 'month' ? 'bg-white text-primary shadow-sm' : 'text-on-surface-variant'
+                  }`}
+                >
+                  {lang === 'ta' ? 'மாதம்' : 'Month'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('week')}
+                  className={`px-2.5 py-1.5 rounded-lg cursor-pointer ${
+                    viewMode === 'week' ? 'bg-white text-primary shadow-sm' : 'text-on-surface-variant'
+                  }`}
+                >
+                  {lang === 'ta' ? 'வாரம்' : 'Week'}
+                </button>
+              </div>
               <span className="text-[11px] font-medium text-on-surface-variant hidden sm:inline">
                 {monthFromCache ? t.monthCachedBadge : t.monthSyncedBadge}
               </span>
@@ -367,7 +396,14 @@ export const AdminCalendarTab: React.FC<AdminCalendarTabProps> = ({
 
         {/* 7-Column Month Cells */}
         <div className="grid grid-cols-7 divide-x divide-y divide-outline-variant/20 tabular-nums">
-          {calendarCells.map((cell) => {
+          {(viewMode === 'week'
+            ? (() => {
+                const idx = calendarCells.findIndex((c) => c.dateStr === selectedDate);
+                const start = idx >= 0 ? Math.floor(idx / 7) * 7 : 0;
+                return calendarCells.slice(start, start + 7);
+              })()
+            : calendarCells
+          ).map((cell) => {
             const summary = daySummaryMap[cell.dateStr];
             const isSelected = cell.dateStr === selectedDate;
             const isToday = cell.dateStr === todayStr;
@@ -584,11 +620,39 @@ export const AdminCalendarTab: React.FC<AdminCalendarTabProps> = ({
                           <XCircle className="w-4 h-4" />
                           <span>{t.rejectBtn}</span>
                         </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setRescheduleTarget(booking);
+                            setRescheduleDate(booking.date);
+                            setRescheduleHour(booking.hour);
+                            setRescheduleError('');
+                          }}
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-on-surface text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <Clock className="w-3.5 h-3.5 text-primary" />
+                          <span>{lang === 'ta' ? 'நேரம் மாற்று' : 'Reschedule'}</span>
+                        </button>
                       </>
                     )}
 
                     {booking.status === 'confirmed' && (
                       <>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setRescheduleTarget(booking);
+                            setRescheduleDate(booking.date);
+                            setRescheduleHour(booking.hour);
+                            setRescheduleError('');
+                          }}
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-on-surface text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <Clock className="w-3.5 h-3.5 text-primary" />
+                          <span>{lang === 'ta' ? 'நேரம் மாற்று' : 'Reschedule'}</span>
+                        </button>
                         <button
                           type="button"
                           disabled={isBusy}
@@ -755,6 +819,92 @@ export const AdminCalendarTab: React.FC<AdminCalendarTabProps> = ({
             })}
         </div>
       </section>
+
+      {/* Admin Reschedule Modal */}
+      {rescheduleTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-surface-container-lowest rounded-2xl border border-outline-variant/40 p-5 space-y-4 shadow-xl">
+            <div>
+              <h4 className="font-serif-display text-lg font-semibold text-on-surface">
+                {lang === 'ta' ? 'நேரம் மாற்றுக' : 'Reschedule Booking'}
+              </h4>
+              <p className="text-xs text-on-surface-variant mt-1">
+                {rescheduleTarget.referenceCode} · {rescheduleTarget.customerName}
+              </p>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                  {lang === 'ta' ? 'புதிய தேதி' : 'New Date'}
+                </label>
+                <input
+                  type="date"
+                  value={rescheduleDate}
+                  min={todayStr}
+                  onChange={(e) => setRescheduleDate(e.target.value)}
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-outline-variant/60 bg-surface text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                  {lang === 'ta' ? 'புதிய நேரம்' : 'New Hour'}
+                </label>
+                <select
+                  value={rescheduleHour}
+                  onChange={(e) => setRescheduleHour(Number(e.target.value))}
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-outline-variant/60 bg-surface text-sm"
+                >
+                  {getChairHoursFromSettings(studioSettings, rescheduleTarget.chairId).map((hr) => (
+                    <option key={hr} value={hr}>
+                      {formatHourLabel(hr)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {rescheduleError && (
+                <p className="text-xs text-error" role="alert">
+                  {rescheduleError}
+                </p>
+              )}
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={rescheduleBusy}
+                onClick={() => setRescheduleTarget(null)}
+                className="min-h-[40px] px-4 rounded-xl bg-surface-container text-xs font-semibold text-on-surface cursor-pointer"
+              >
+                {lang === 'ta' ? 'ரத்து' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={rescheduleBusy}
+                onClick={async () => {
+                  setRescheduleBusy(true);
+                  setRescheduleError('');
+                  try {
+                    await rescheduleAdminBooking(rescheduleTarget, rescheduleDate, rescheduleHour);
+                    setRescheduleTarget(null);
+                    setSelectedDate(rescheduleDate);
+                    await loadMonthData(true);
+                  } catch (err) {
+                    setRescheduleError(
+                      err instanceof Error ? err.message : 'Unable to reschedule booking.'
+                    );
+                  } finally {
+                    setRescheduleBusy(false);
+                  }
+                }}
+                className="min-h-[40px] px-4 rounded-xl bg-primary text-on-primary text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {rescheduleBusy
+                  ? lang === 'ta' ? 'சேமிக்கிறது…' : 'Saving…'
+                  : lang === 'ta' ? 'மாற்றுக' : 'Confirm Reschedule'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

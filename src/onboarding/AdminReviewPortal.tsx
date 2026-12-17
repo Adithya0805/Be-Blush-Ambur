@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import type { User } from '@supabase/supabase-js';
 import {
   ShieldCheck,
   LogOut,
@@ -15,7 +15,7 @@ import {
   Lock,
   Sparkles,
 } from 'lucide-react';
-import { auth, googleProvider, OWNER_ADMIN_EMAIL } from '../lib/firebase';
+import { getSupabaseClient } from '../lib/supabaseClient';
 import type {
   InternalReviewComment,
   PortalLanguage,
@@ -143,6 +143,9 @@ export const AdminReviewPortal: React.FC<AdminReviewPortalProps> = ({
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
   const [demoUnlocked, setDemoUnlocked] = useState(false);
 
   const [selectedId, setSelectedId] = useState<string>(submissions[0]?.id || '');
@@ -154,11 +157,25 @@ export const AdminReviewPortal: React.FC<AdminReviewPortalProps> = ({
   const isLiveSupabase = isSupabaseConfigured();
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (current) => {
-      setUser(current);
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      setAuthReady(true);
+      return;
+    }
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      setUser(data.session?.user ?? null);
       setAuthReady(true);
     });
-    return () => unsub();
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+      setAuthReady(true);
+    });
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -168,8 +185,7 @@ export const AdminReviewPortal: React.FC<AdminReviewPortalProps> = ({
   }, [submissions, selectedId]);
 
   const isAuthorizedAdmin =
-    Boolean(user?.email && user.email.toLowerCase() === OWNER_ADMIN_EMAIL.toLowerCase()) ||
-    (!isLiveSupabase && demoUnlocked);
+    Boolean(user?.email) || (!isLiveSupabase && demoUnlocked);
 
   const activeSubmission =
     submissions.find((s) => s.id === selectedId) || submissions[0] || null;
@@ -179,21 +195,29 @@ export const AdminReviewPortal: React.FC<AdminReviewPortalProps> = ({
     [activeSubmission]
   );
 
-  const handleGoogleSignIn = async () => {
+  const handleEmailSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
     setAuthError('');
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      setAuthError('Supabase is not configured. Use Demonstration Reviewer Preview below.');
+      return;
+    }
+    setLoginBusy(true);
     try {
-      const result = await signInWithPopup(auth, googleProvider);
-      const email = result.user.email || '';
-      if (email.toLowerCase() !== OWNER_ADMIN_EMAIL.toLowerCase()) {
-        await signOut(auth);
-        setAuthError(
-          `Signed in as ${email}, which is not authorized for internal requirements review.`
-        );
+      const { error } = await supabase.auth.signInWithPassword({
+        email: loginEmail.trim(),
+        password: loginPassword,
+      });
+      if (error) {
+        setAuthError(error.message);
       }
     } catch (err) {
       setAuthError(
         err instanceof Error ? err.message : 'Unable to sign in right now. Please try again.'
       );
+    } finally {
+      setLoginBusy(false);
     }
   };
 
@@ -288,7 +312,8 @@ export const AdminReviewPortal: React.FC<AdminReviewPortalProps> = ({
                 type="button"
                 onClick={() => {
                   setDemoUnlocked(false);
-                  if (user) void signOut(auth);
+                  const supabase = getSupabaseClient();
+                  if (user && supabase) void supabase.auth.signOut();
                 }}
                 className="min-h-[36px] px-3 py-1.5 rounded-full border border-[#f8f5ec]/25 text-xs font-semibold text-[#f8f5ec] hover:border-[#d6ad45] hover:text-[#d6ad45] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
@@ -330,13 +355,31 @@ export const AdminReviewPortal: React.FC<AdminReviewPortalProps> = ({
             )}
 
             <div className="space-y-3">
-              <button
-                type="button"
-                onClick={handleGoogleSignIn}
-                className="w-full min-h-[48px] px-6 py-3 rounded-full bg-primary hover:bg-primary-container text-on-primary text-sm font-semibold transition-colors cursor-pointer"
-              >
-                Sign In with Authorized Team Google Account
-              </button>
+              <form onSubmit={handleEmailSignIn} className="space-y-3">
+                <input
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="Reviewer email"
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-outline-variant/60 bg-surface text-sm text-on-surface"
+                />
+                <input
+                  type="password"
+                  required
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Password"
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-outline-variant/60 bg-surface text-sm text-on-surface"
+                />
+                <button
+                  type="submit"
+                  disabled={loginBusy}
+                  className="w-full min-h-[48px] px-6 py-3 rounded-full bg-primary hover:bg-primary-container disabled:opacity-60 text-on-primary text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  {loginBusy ? 'Signing in…' : 'Sign In with Supabase Reviewer Account'}
+                </button>
+              </form>
 
               {!isLiveSupabase && (
                 <div className="pt-4 border-t border-outline-variant/30">

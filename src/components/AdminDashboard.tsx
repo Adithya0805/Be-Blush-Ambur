@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import type { User } from '@supabase/supabase-js';
 import {
   AlertCircle,
   ArrowLeft,
@@ -18,7 +18,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { PortalLanguage } from '../onboarding/types';
-import { auth, googleProvider, OWNER_ADMIN_EMAIL } from '../lib/firebase';
+import { getSupabaseClient } from '../lib/supabaseClient';
 import {
   invalidateAdminBookingCache,
   invalidateAdminSlotLocksCache,
@@ -60,7 +60,7 @@ import { ConfirmActionModal } from './admin/ConfirmActionModal';
 import { WalkInBookingModal } from './admin/WalkInBookingModal';
 import {
   invalidateServicesCache,
-  seedDefaultServicesToFirestore,
+  seedDefaultServicesToSupabase,
 } from '../lib/servicesCatalog';
 import { invalidateAdminCustomersCache } from '../lib/customerService';
 import {
@@ -120,6 +120,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const studioSettings = useStudioSettings();
 
   const [user, setUser] = useState<User | null>(null);
+  const [isAdminVerified, setIsAdminVerified] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState('');
 
@@ -167,22 +168,60 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [confirmError, setConfirmError] = useState('');
   const [decisionBanner, setDecisionBanner] = useState<DecisionWhatsAppBanner | null>(null);
 
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
+
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
+    const supabase = getSupabaseClient();
+    if (!supabase) {
       setAuthReady(true);
+      return;
+    }
+    let active = true;
+
+    const verifyUserAndAdmin = async (currentUser: User | null) => {
+      if (!active) return;
+      setUser(currentUser);
+      if (!currentUser) {
+        setIsAdminVerified(false);
+        setAuthReady(true);
+        return;
+      }
+      try {
+        const { data } = await supabase
+          .from('admins')
+          .select('user_id')
+          .eq('user_id', currentUser.id)
+          .maybeSingle();
+        if (!active) return;
+        setIsAdminVerified(Boolean(data?.user_id));
+      } catch {
+        if (!active) return;
+        setIsAdminVerified(false);
+      } finally {
+        if (active) setAuthReady(true);
+      }
+    };
+
+    void supabase.auth.getSession().then(({ data }) => {
+      void verifyUserAndAdmin(data.session?.user ?? null);
     });
-    return () => unsub();
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      void verifyUserAndAdmin(session?.user ?? null);
+    });
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
-  const isAuthorizedOwner = Boolean(
-    user && user.emailVerified && user.email?.toLowerCase() === OWNER_ADMIN_EMAIL.toLowerCase()
-  );
+  const isAuthorizedOwner = Boolean(user?.id && isAdminVerified);
 
-  // Seed `public/services` and `public/site` ONCE if missing on verified owner sign-in
+  // Seed services and site settings ONCE if missing on verified owner sign-in
   useEffect(() => {
     if (!authReady || !isAuthorizedOwner) return;
-    void seedDefaultServicesToFirestore().catch(() => {});
+    void seedDefaultServicesToSupabase().catch(() => {});
     void seedDefaultStudioSettingsOnce().catch(() => {});
   }, [authReady, isAuthorizedOwner]);
 
@@ -233,19 +272,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     [bookings]
   );
 
-  const handleSignIn = async () => {
+  const handleSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
     setAuthError('');
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      setAuthError('Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+      return;
+    }
+    setLoginBusy(true);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const { error } = await supabase.auth.signInWithPassword({
+        email: loginEmail.trim(),
+        password: loginPassword,
+      });
+      if (error) {
+        setAuthError(error.message);
+      }
     } catch (err) {
       setAuthError(
-        err instanceof Error ? err.message : 'Unable to sign in with Google right now.'
+        err instanceof Error ? err.message : 'Unable to sign in right now.'
       );
+    } finally {
+      setLoginBusy(false);
     }
   };
 
   const handleSignOut = async () => {
-    await signOut(auth);
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
     setDecisionBanner(null);
     setConfirmError('');
     setActionToast('');
@@ -552,7 +609,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {t.signInTitle}
             </h1>
             <p className="text-sm text-on-surface-variant leading-relaxed mt-2">
-              {t.signInBody} ({OWNER_ADMIN_EMAIL})
+              {t.signInBody}
             </p>
           </div>
 
@@ -562,13 +619,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </p>
           )}
 
-          <button
-            type="button"
-            onClick={handleSignIn}
-            className="w-full min-h-[48px] py-3 px-6 rounded-full bg-primary hover:bg-primary-container text-on-primary text-sm font-semibold shadow-sm transition-colors cursor-pointer"
-          >
-            {t.signInButton}
-          </button>
+          <form onSubmit={handleSignIn} className="space-y-3 text-left">
+            <input
+              type="email"
+              required
+              value={loginEmail}
+              onChange={(e) => setLoginEmail(e.target.value)}
+              placeholder="Admin email"
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-outline-variant/60 bg-surface text-sm text-on-surface"
+            />
+            <input
+              type="password"
+              required
+              value={loginPassword}
+              onChange={(e) => setLoginPassword(e.target.value)}
+              placeholder="Password"
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-outline-variant/60 bg-surface text-sm text-on-surface"
+            />
+            <button
+              type="submit"
+              disabled={loginBusy}
+              className="w-full min-h-[48px] py-3 px-6 rounded-full bg-primary hover:bg-primary-container disabled:opacity-60 text-on-primary text-sm font-semibold shadow-sm transition-colors cursor-pointer"
+            >
+              {loginBusy ? t.checkingAuth : t.signInButton}
+            </button>
+          </form>
         </div>
       </div>
     );
@@ -586,8 +661,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </h1>
           <p className="text-sm text-on-surface-variant leading-relaxed">
             {t.restrictedPrefix}{' '}
-            <span className="font-semibold text-on-surface">{user.email}</span>. {t.restrictedBody} (
-            {OWNER_ADMIN_EMAIL})
+            <span className="font-semibold text-on-surface">{user.email}</span>. {t.restrictedBody}
           </p>
           <div className="flex flex-col gap-2.5">
             <button

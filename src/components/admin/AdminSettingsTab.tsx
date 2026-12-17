@@ -12,9 +12,17 @@ import {
   Send,
   Sparkles,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import type { PortalLanguage } from '../../onboarding/types';
+import {
+  deleteGalleryItem,
+  fetchAdminGalleryItems,
+  GalleryRecord,
+  toggleGalleryItemPublished,
+  uploadAndCreateGalleryItem,
+} from '../../lib/galleryService';
 import { formatHourLabel, formatPrettyDate, getTodayDateString } from '../../lib/bookingService';
 import {
   clearSiteDraftBuffer,
@@ -80,6 +88,13 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
   const [pendingDiscard, setPendingDiscard] = useState(false);
   const [pendingPublish, setPendingPublish] = useState(false);
 
+  // Gallery upload (< 200 KB) & management
+  const [galleryItems, setGalleryItems] = useState<GalleryRecord[]>([]);
+  const [galleryTitle, setGalleryTitle] = useState('');
+  const [galleryCategory, setGalleryCategory] = useState<GalleryRecord['category']>('bridal');
+  const [galleryFile, setGalleryFile] = useState<File | null>(null);
+  const [galleryUploading, setGalleryUploading] = useState(false);
+
   const loadSettings = useCallback(
     async (forceRefresh = false) => {
       setLoading(true);
@@ -108,6 +123,9 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
 
   useEffect(() => {
     void loadSettings(false);
+    void fetchAdminGalleryItems()
+      .then(setGalleryItems)
+      .catch(() => {});
   }, [loadSettings, reloadSignal]);
 
   const updateDraft = (
@@ -838,6 +856,136 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                   <Trash2 className="w-4 h-4" />
                   <span>{t.svcDeleteBtn}</span>
                 </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Gallery Upload (< 200 KB) & Management */}
+      <section className="bg-surface-container-lowest border border-outline-variant/35 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div>
+          <h3 className="font-serif-display text-lg font-semibold text-on-surface">
+            {lang === 'ta' ? 'கேலரி புகைப்படங்கள் (200 KB-க்குள்)' : 'Studio Gallery (< 200 KB Auto-Compressed)'}
+          </h3>
+          <p className="text-xs text-on-surface-variant mt-0.5">
+            {lang === 'ta'
+              ? 'படங்கள் 200 KB-க்குள் சுருக்கப்பட்டு Supabase Storage-இல் பதிவேற்றப்படும்.'
+              : 'Photos are automatically compressed under 200 KB before uploading to Supabase Storage.'}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <input
+            type="text"
+            value={galleryTitle}
+            onChange={(e) => setGalleryTitle(e.target.value)}
+            placeholder={lang === 'ta' ? 'படத்தின் தலைப்பு' : 'Look title (e.g. Muhurtham Bridal)'}
+            className="min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant/45 text-xs"
+          />
+          <select
+            value={galleryCategory}
+            onChange={(e) => setGalleryCategory(e.target.value as GalleryRecord['category'])}
+            className="min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant/45 text-xs font-semibold"
+          >
+            <option value="bridal">Bridal</option>
+            <option value="hair">Hair</option>
+            <option value="skincare">Skincare</option>
+            <option value="transformations">Transformations</option>
+            <option value="salon">Salon</option>
+          </select>
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(e) => setGalleryFile(e.target.files?.[0] ?? null)}
+            className="min-h-[44px] px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/45 text-xs"
+          />
+        </div>
+
+        <button
+          type="button"
+          disabled={galleryUploading || !galleryFile || !galleryTitle.trim()}
+          onClick={async () => {
+            if (!galleryFile || !galleryTitle.trim()) return;
+            setGalleryUploading(true);
+            try {
+              const created = await uploadAndCreateGalleryItem({
+                file: galleryFile,
+                title: galleryTitle,
+                category: galleryCategory,
+                categoryLabel: galleryCategory.toUpperCase(),
+              });
+              setGalleryItems((prev) => [created, ...prev]);
+              setGalleryTitle('');
+              setGalleryFile(null);
+              onToast(lang === 'ta' ? 'படம் பதிவேற்றப்பட்டது.' : 'Gallery image uploaded (< 200 KB).');
+            } catch (err) {
+              onToast(err instanceof Error ? err.message : 'Unable to upload gallery image.');
+            } finally {
+              setGalleryUploading(false);
+            }
+          }}
+          className="min-h-[44px] px-5 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+        >
+          <Upload className="w-4 h-4" />
+          <span>
+            {galleryUploading
+              ? lang === 'ta' ? 'பதிவேற்றுகிறது…' : 'Compressing & Uploading…'
+              : lang === 'ta' ? 'கேலரியில் சேர்' : 'Compress & Upload Photo'}
+          </span>
+        </button>
+
+        {galleryItems.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+            {galleryItems.map((item) => (
+              <div
+                key={item.id}
+                className="p-3 rounded-xl border border-outline-variant/30 bg-surface/40 flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {item.imageUrl ? (
+                    <img
+                      src={item.imageUrl}
+                      alt={item.imageAlt || item.title}
+                      className="w-12 h-12 rounded-lg object-cover shrink-0"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-lg bg-surface-container flex items-center justify-center text-[10px] text-on-surface-variant shrink-0">
+                      {item.category}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-on-surface truncate">{item.title}</p>
+                    <p className="text-[11px] text-on-surface-variant">
+                      {item.category} · {item.published ? 'Published' : 'Hidden'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const next = !item.published;
+                      await toggleGalleryItemPublished(item.id, next);
+                      setGalleryItems((prev) =>
+                        prev.map((g) => (g.id === item.id ? { ...g, published: next } : g))
+                      );
+                    }}
+                    className="min-h-[36px] px-2.5 rounded-lg bg-surface-container text-[11px] font-semibold cursor-pointer"
+                  >
+                    {item.published ? (lang === 'ta' ? 'மறை' : 'Hide') : (lang === 'ta' ? 'காட்டு' : 'Show')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await deleteGalleryItem(item.id);
+                      setGalleryItems((prev) => prev.filter((g) => g.id !== item.id));
+                    }}
+                    className="min-h-[36px] px-2.5 rounded-lg bg-error-container text-error text-[11px] font-semibold cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>

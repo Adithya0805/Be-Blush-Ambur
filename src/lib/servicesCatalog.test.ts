@@ -12,7 +12,7 @@ import {
   getLocalizedServiceName,
   sanitizeCatalogServiceItem,
   sanitizePublicServicesList,
-  serializeServiceItemForFirestore,
+  serializeServiceItemRecord,
   validateServiceRecordBounds,
 } from './serviceCatalogRules.js';
 
@@ -101,7 +101,7 @@ test('services and hidden items resolve consistently in both English and Tamil',
   assert.equal(formatServicePriceLocalized(3000, true, 'ta'), '₹3,000 முதல்');
   assert.equal(getLocalizedCategoryLabel('skincare', 'Skin & Wax', 'ta'), 'சருமம் & வாக்ஸ்');
 
-  // Verify draft diff & Firestore payload serialization omits undefined values
+  // Verify draft diff & record serialization omits undefined values
   const draft = sanitizePublicServicesList([
     { ...live[0], price: 3500 },
     live[1],
@@ -110,7 +110,7 @@ test('services and hidden items resolve consistently in both English and Tamil',
   assert.equal(diff.hasChanges, true);
   assert.equal(diff.changedCount, 1);
 
-  const serialized = serializeServiceItemForFirestore(
+  const serialized = serializeServiceItemRecord(
     sanitizeCatalogServiceItem({
       id: 'svc-new',
       name: 'Organic Glow Facial',

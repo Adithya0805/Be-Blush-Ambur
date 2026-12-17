@@ -231,7 +231,7 @@ export function sanitizeCatalogServiceItem(
   return clean;
 }
 
-export function serializeServiceItemForFirestore(
+export function serializeServiceItemRecord(
   svc: CatalogServiceRecord
 ): Record<string, unknown> {
   const clean: Record<string, unknown> = {
@@ -273,9 +273,9 @@ export function diffServicesCatalog(
   draftItems: CatalogServiceRecord[],
   liveItems: CatalogServiceRecord[]
 ): { changedCount: number; hasChanges: boolean } {
-  const liveMap = new Map(liveItems.map((item) => [item.id, serializeServiceItemForFirestore(item)]));
+  const liveMap = new Map(liveItems.map((item) => [item.id, serializeServiceItemRecord(item)]));
   const draftMap = new Map(
-    draftItems.map((item) => [item.id, serializeServiceItemForFirestore(item)])
+    draftItems.map((item) => [item.id, serializeServiceItemRecord(item)])
   );
 
   let changedCount = 0;

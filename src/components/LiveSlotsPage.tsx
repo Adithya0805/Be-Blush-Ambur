@@ -494,7 +494,7 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     [activeEstimatedMinutes]
   );
 
-  // Real-time Firestore live slot locks subscription for selectedDate
+  // Real-time Supabase live slot locks subscription for selectedDate
   useEffect(() => {
     setLoadingSlots(true);
     setStreamError('');

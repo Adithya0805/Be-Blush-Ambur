@@ -7,6 +7,7 @@ import { HOME_IMAGES } from '../data/reineHomeData';
 import sareeDrapeImg from '../assets/images/saree_temple_jewellery_styling_1797324811710.webp';
 import { ResilientImage } from './ResilientImage';
 import { GoldShimmerAura, LUXURY_EASE, LUXURY_SPRING } from './EditorialMotion';
+import { usePublishedGallery } from '../lib/galleryService';
 
 interface GalleryHubProps {
   lang: PortalLanguage;
@@ -260,13 +261,50 @@ export const GalleryHub: React.FC<GalleryHubProps> = ({
     return base;
   }, [isTa, savedLookIds.length]);
 
+  const liveGallery = usePublishedGallery();
+
+  const allLooks = useMemo<LookbookEntry[]>(() => {
+    const uploaded: LookbookEntry[] = liveGallery
+      .filter((g) => Boolean(g.imageUrl))
+      .map((g) => ({
+        id: g.id,
+        title: g.title,
+        kicker: g.kicker || g.categoryLabel || 'Studio Look',
+        category: g.category,
+        categoryLabel: g.categoryLabel || g.category,
+        lookbookGroup:
+          g.category === 'skincare'
+            ? 'hydra'
+            : g.category === 'hair'
+            ? 'saree'
+            : g.category === 'salon'
+            ? 'academy'
+            : 'muhurtham',
+        description: g.description || g.title,
+        priceLabel: g.priceLabel || 'Book Studio',
+        priceNumeric: 0,
+        priceUnitLabel: 'BE BLUSH Studio',
+        rating: 4.9,
+        reviewCount: 1,
+        location: 'Krishnapuram, Ambur',
+        finishBadge: 'Studio Signature',
+        durationOrTier: 'By Appointment',
+        image: g.imageUrl,
+        imageAlt: g.imageAlt || g.title,
+        inclusions: ['Customized at BE BLUSH Studio, Ambur'],
+        inquiryValue: 'mk-hd',
+        whatsappText: `Hi BE BLUSH Ambur, I loved "${g.title}" in your gallery and would like to book.`,
+      }));
+    return [...uploaded, ...LOOKBOOK_PORTFOLIO];
+  }, [liveGallery]);
+
   const filteredLooks = useMemo(() => {
-    if (activeTab === 'all') return LOOKBOOK_PORTFOLIO;
+    if (activeTab === 'all') return allLooks;
     if (activeTab === 'saved') {
-      return LOOKBOOK_PORTFOLIO.filter((look) => savedLookIds.includes(look.id));
+      return allLooks.filter((look) => savedLookIds.includes(look.id));
     }
-    return LOOKBOOK_PORTFOLIO.filter((look) => look.lookbookGroup === activeTab);
-  }, [activeTab, savedLookIds]);
+    return allLooks.filter((look) => look.lookbookGroup === activeTab);
+  }, [activeTab, savedLookIds, allLooks]);
 
   return (
     <div className="min-h-screen bg-[#FAF8F4] text-[#13221B] pb-28 md:pb-16">

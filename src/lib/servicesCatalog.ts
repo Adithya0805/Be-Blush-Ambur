@@ -1,23 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  Timestamp,
-  updateDoc,
-} from 'firebase/firestore';
-import {
-  db,
-  handleFirestoreError,
-  isFirestoreQuotaOrUnavailableError,
-  OperationType,
-} from './firebase';
+import { getSupabaseClient } from './supabaseClient';
 import {
   ALL_MENU_SERVICES,
   EnrichedMenuServiceItem,
@@ -41,7 +23,7 @@ import {
   PUBLIC_SERVICES_DOC_ID,
   sanitizeCatalogServiceItem,
   sanitizePublicServicesList,
-  serializeServiceItemForFirestore,
+  serializeServiceItemRecord,
   sortServicesByOrder,
 } from './serviceCatalogRules';
 
@@ -109,9 +91,10 @@ const statusListeners = new Set<(status: PublicSyncStatus) => void>();
 
 function readTimestampMs(raw: unknown): number | undefined {
   if (!raw) return undefined;
-  if (raw instanceof Timestamp) return raw.toMillis();
-  if (typeof (raw as { toMillis?: () => number }).toMillis === 'function') {
-    return (raw as { toMillis: () => number }).toMillis();
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string') {
+    const ms = Date.parse(raw);
+    return Number.isNaN(ms) ? undefined : ms;
   }
   return undefined;
 }
@@ -211,18 +194,107 @@ function parsePublicServicesDocData(d: Record<string, unknown>): {
   };
 }
 
+function mapServiceRowFromDb(d: Record<string, unknown>, fallbackOrder = 1000): CatalogServiceRecord | null {
+  const categoryId = (d.category_id ?? d.categoryId ?? 'additional') as ServiceCategoryId;
+  const catMeta = CATEGORY_META_MAP.get(categoryId);
+  const price = Math.max(0, Math.round(Number(d.price ?? 0)));
+  const isOnwards = Boolean(d.is_onwards ?? d.isOnwards);
+  return sanitizeCatalogServiceItem(
+    {
+      id: String(d.id || ''),
+      name: String(d.name || ''),
+      nameTa: (d.name_ta ?? d.nameTa) ? String(d.name_ta ?? d.nameTa) : undefined,
+      price,
+      priceDisplay: String(
+        d.price_display ?? d.priceDisplay ?? formatServicePriceDisplay(price, isOnwards)
+      ),
+      qualifier: d.qualifier ? String(d.qualifier) : undefined,
+      isOnwards,
+      bookingServiceId: String(d.booking_service_id ?? d.bookingServiceId ?? 'hydrafacial'),
+      waxingVariant: (d.waxing_variant ?? d.waxingVariant) as WaxingVariantId | undefined,
+      categoryId,
+      categoryLabel: String(d.category_label ?? d.categoryLabel ?? catMeta?.shortLabel ?? categoryId),
+      subgroupTitle: String(d.subgroup_title ?? d.subgroupTitle ?? catMeta?.title ?? 'Services'),
+      estimatedMinutes: Number(d.estimated_minutes ?? d.estimatedMinutes ?? 30),
+      isRegularEssential: Boolean(d.is_regular_essential ?? d.isRegularEssential),
+      isEffectivePick: Boolean(d.is_effective_pick ?? d.isEffectivePick),
+      benefitHint: (d.benefit_hint ?? d.benefitHint) ? String(d.benefit_hint ?? d.benefitHint) : undefined,
+      benefitHintTa: (d.benefit_hint_ta ?? d.benefitHintTa)
+        ? String(d.benefit_hint_ta ?? d.benefitHintTa)
+        : undefined,
+      published: d.published !== false,
+      sortOrder: Number(d.sort_order ?? d.sortOrder ?? fallbackOrder),
+      createdAtMs: readTimestampMs(d.created_at ?? d.createdAt),
+      updatedAtMs: readTimestampMs(d.updated_at ?? d.updatedAt),
+    },
+    fallbackOrder
+  );
+}
+
+function mapServiceRecordToDb(svc: CatalogServiceRecord): Record<string, unknown> {
+  return {
+    id: svc.id,
+    category_id: svc.categoryId,
+    category_label: svc.categoryLabel.trim().slice(0, 40),
+    subgroup_title: svc.subgroupTitle.trim().slice(0, 60),
+    name: svc.name.trim().slice(0, 80),
+    name_ta: svc.nameTa?.trim() ? svc.nameTa.trim().slice(0, 100) : null,
+    price: Math.max(0, Math.min(500000, Math.round(svc.price))),
+    price_display: formatServicePriceDisplay(svc.price, Boolean(svc.isOnwards)),
+    is_onwards: Boolean(svc.isOnwards),
+    qualifier: svc.qualifier?.trim() ? svc.qualifier.trim().slice(0, 40) : null,
+    waxing_variant: svc.waxingVariant || null,
+    booking_service_id: svc.bookingServiceId.trim().slice(0, 40),
+    estimated_minutes: Math.min(480, Math.max(5, Math.round(svc.estimatedMinutes))),
+    is_regular_essential: Boolean(svc.isRegularEssential),
+    is_effective_pick: Boolean(svc.isEffectivePick),
+    benefit_hint: svc.benefitHint?.trim() ? svc.benefitHint.trim().slice(0, 140) : null,
+    benefit_hint_ta: svc.benefitHintTa?.trim() ? svc.benefitHintTa.trim().slice(0, 160) : null,
+    published: Boolean(svc.published),
+    sort_order: Math.min(10000, Math.max(0, Math.round(svc.sortOrder))),
+  };
+}
+
+function mapServiceRows(rows: unknown[]): CatalogServiceRecord[] {
+  const mapped: CatalogServiceRecord[] = [];
+  rows.forEach((row, idx) => {
+    if (!row || typeof row !== 'object') return;
+    const item = mapServiceRowFromDb(row as Record<string, unknown>, (idx + 1) * 10);
+    if (item) mapped.push(item);
+  });
+  return sanitizePublicServicesList(mapped);
+}
+
 /**
- * Starts ONE shared real-time onSnapshot listener on `public/services` per tab.
- * Falls back cleanly to localStorage cache or built-in defaults if missing or offline/quota-limited.
+ * Starts ONE shared public services listener per tab.
+ * Falls back cleanly to localStorage cache or built-in defaults if Supabase is unconfigured or offline.
  */
 export function ensurePublicServicesListener(): void {
   if (sharedUnsubscribe || typeof window === 'undefined') return;
 
-  const ref = doc(db, 'public', PUBLIC_SERVICES_DOC_ID);
-  sharedUnsubscribe = onSnapshot(
-    ref,
-    (docSnap) => {
-      if (!docSnap.exists()) {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    const fallback = readCachedAllServices() ?? DEFAULT_CATALOG_SERVICES;
+    publishStateToSubscribers(fallback, {
+      source: 'fallback_empty',
+      fromCache: true,
+      isQuotaError: false,
+      lastError: '',
+    });
+    return;
+  }
+
+  let active = true;
+  const loadFromSupabase = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('services')
+        .select('*')
+        .order('sort_order', { ascending: true });
+      if (!active) return;
+      if (error) throw error;
+      const items = mapServiceRows(data ?? []);
+      if (items.length === 0) {
         const fallback = readCachedAllServices() ?? DEFAULT_CATALOG_SERVICES;
         publishStateToSubscribers(fallback, {
           source: 'fallback_empty',
@@ -232,39 +304,50 @@ export function ensurePublicServicesListener(): void {
         });
         return;
       }
-
-      const parsed = parsePublicServicesDocData(docSnap.data() as Record<string, unknown>);
-      if (parsed.items.length === 0) {
-        const fallback = readCachedAllServices() ?? DEFAULT_CATALOG_SERVICES;
-        publishStateToSubscribers(fallback, {
-          source: 'fallback_empty',
-          fromCache: docSnap.metadata.fromCache,
-          isQuotaError: false,
-          lastError: '',
-          updatedAtMs: parsed.updatedAtMs,
-        });
-        return;
-      }
-
-      writeCachedAllServices(parsed.items);
-      publishStateToSubscribers(parsed.items, {
-        source: docSnap.metadata.fromCache ? 'cache' : 'live',
-        fromCache: docSnap.metadata.fromCache,
+      writeCachedAllServices(items);
+      publishStateToSubscribers(items, {
+        source: 'live',
+        fromCache: false,
         isQuotaError: false,
         lastError: '',
-        updatedAtMs: parsed.updatedAtMs,
+        updatedAtMs: Date.now(),
       });
-    },
-    (error) => {
+    } catch (error) {
+      if (!active) return;
       const fallback = memoryAllServices ?? readCachedAllServices() ?? DEFAULT_CATALOG_SERVICES;
       publishStateToSubscribers(fallback, {
         source: 'fallback_error',
         fromCache: true,
-        isQuotaError: isFirestoreQuotaOrUnavailableError(error),
+        isQuotaError: false,
         lastError: error instanceof Error ? error.message : String(error),
       });
     }
-  );
+  };
+
+  void loadFromSupabase();
+
+  const channel = supabase
+    .channel('public-services-realtime')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'services' },
+      () => {
+        void loadFromSupabase();
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'categories' },
+      () => {
+        void loadFromSupabase();
+      }
+    )
+    .subscribe();
+
+  sharedUnsubscribe = () => {
+    active = false;
+    void supabase.removeChannel(channel);
+  };
 }
 
 export function getInitialAllServicesSync(): CatalogServiceRecord[] {
@@ -461,33 +544,19 @@ export async function publishAdminServicesCatalog(
   if (cleanList.length === 0) {
     throw new Error('Add at least one service before publishing the menu.');
   }
-  const serialized = cleanList.map(serializeServiceItemForFirestore);
-  const publishedCount = cleanList.filter((s) => s.published).length;
-  const hiddenCount = cleanList.length - publishedCount;
-  const ref = doc(db, 'public', PUBLIC_SERVICES_DOC_ID);
-
-  try {
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      await setDoc(ref, {
-        id: PUBLIC_SERVICES_DOC_ID,
-        items: serialized,
-        publishedCount,
-        hiddenCount,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await updateDoc(ref, {
-        id: PUBLIC_SERVICES_DOC_ID,
-        items: serialized,
-        publishedCount,
-        hiddenCount,
-        updatedAt: serverTimestamp(),
-      });
+  const serialized = cleanList.map(mapServiceRecordToDb);
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    const { error } = await supabase.from('services').upsert(serialized, { onConflict: 'id' });
+    if (error) throw error;
+    const { data: existingRows } = await supabase.from('services').select('id');
+    const keepIds = new Set(cleanList.map((s) => s.id));
+    const toDelete = (existingRows ?? [])
+      .map((r: { id: string }) => r.id)
+      .filter((id) => !keepIds.has(id));
+    if (toDelete.length > 0) {
+      await supabase.from('services').delete().in('id', toDelete);
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `public/${PUBLIC_SERVICES_DOC_ID}`);
   }
 
   writeCachedAllServices(cleanList);
@@ -503,40 +572,23 @@ export async function publishAdminServicesCatalog(
 }
 
 /**
- * Seeds `public/services` ONCE if it does not exist yet (migrating legacy `/services/*` docs if any).
- * Never overwrites an already-existing `public/services` document.
+ * Seeds `services` ONCE if empty.
  */
-export async function seedDefaultServicesToFirestore(): Promise<{
+export async function seedDefaultServicesToSupabase(): Promise<{
   seeded: boolean;
   items: CatalogServiceRecord[];
 }> {
-  const ref = doc(db, 'public', PUBLIC_SERVICES_DOC_ID);
-  const existing = await getDoc(ref);
-  if (existing.exists()) {
-    const parsed = parsePublicServicesDocData(existing.data() as Record<string, unknown>);
-    if (parsed.items.length > 0) {
-      return { seeded: false, items: parsed.items };
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    const { data, error } = await supabase.from('services').select('*').order('sort_order', { ascending: true });
+    if (!error && data && data.length > 0) {
+      return {
+        seeded: false,
+        items: mapServiceRows(data),
+      };
     }
   }
-
-  let sourceItems: CatalogServiceRecord[] = DEFAULT_CATALOG_SERVICES;
-  try {
-    const legacySnap = await getDocs(query(collection(db, 'services'), limit(200)));
-    if (!legacySnap.empty) {
-      const legacyParsed: CatalogServiceRecord[] = [];
-      legacySnap.forEach((d) => {
-        const parsed = parseLegacyServiceDoc(d.id, d.data() as Record<string, unknown>);
-        if (parsed) legacyParsed.push(parsed);
-      });
-      if (legacyParsed.length > 0) {
-        sourceItems = sortServicesByOrder(legacyParsed);
-      }
-    }
-  } catch {
-    // Fallback silently to built-in data files
-  }
-
-  const published = await publishAdminServicesCatalog(sourceItems);
+  const published = await publishAdminServicesCatalog(DEFAULT_CATALOG_SERVICES);
   return { seeded: true, items: published };
 }
 
@@ -547,32 +599,30 @@ export async function fetchAllAdminServices(options?: {
     return { items: memoryAllServices, fromCache: true, seededNow: false };
   }
 
-  try {
-    const ref = doc(db, 'public', PUBLIC_SERVICES_DOC_ID);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      const seededRes = await seedDefaultServicesToFirestore();
-      return { items: seededRes.items, fromCache: false, seededNow: seededRes.seeded };
-    }
-
-    const parsed = parsePublicServicesDocData(snap.data() as Record<string, unknown>);
-    if (parsed.items.length === 0) {
-      const seededRes = await seedDefaultServicesToFirestore();
-      return { items: seededRes.items, fromCache: false, seededNow: seededRes.seeded };
-    }
-
-    writeCachedAllServices(parsed.items);
-    publishStateToSubscribers(parsed.items, {
-      source: snap.metadata.fromCache ? 'cache' : 'live',
-      fromCache: snap.metadata.fromCache,
-      isQuotaError: false,
-      lastError: '',
-      updatedAtMs: parsed.updatedAtMs,
-    });
-    return { items: parsed.items, fromCache: snap.metadata.fromCache, seededNow: false };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `public/${PUBLIC_SERVICES_DOC_ID}`);
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    const fallback = readCachedAllServices() ?? DEFAULT_CATALOG_SERVICES;
+    return { items: fallback, fromCache: true, seededNow: false };
   }
+
+  const { data, error } = await supabase.from('services').select('*').order('sort_order', { ascending: true });
+  if (error) throw error;
+
+  if (!data || data.length === 0) {
+    const seededRes = await seedDefaultServicesToSupabase();
+    return { items: seededRes.items, fromCache: false, seededNow: seededRes.seeded };
+  }
+
+  const items = mapServiceRows(data);
+  writeCachedAllServices(items);
+  publishStateToSubscribers(items, {
+    source: 'live',
+    fromCache: false,
+    isQuotaError: false,
+    lastError: '',
+    updatedAtMs: Date.now(),
+  });
+  return { items, fromCache: false, seededNow: false };
 }
 
 export function buildDraftServiceRecord(

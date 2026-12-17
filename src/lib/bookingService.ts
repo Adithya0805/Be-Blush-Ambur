@@ -1,20 +1,4 @@
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  onSnapshot,
-  orderBy,
-  query,
-  runTransaction,
-  serverTimestamp,
-  setDoc,
-  Timestamp,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase';
+﻿import { getSupabaseClient } from './supabaseClient';
 import {
   getCachedBookingsRange,
   getCachedSlotLocksRange,
@@ -127,7 +111,7 @@ export type {
 } from './bookingRules';
 
 export interface SlotLockRecord extends PureSlotLock {
-  expiresAt?: Timestamp | null;
+  expiresAt?: string | null;
 }
 
 export type DualChairDateLocksMap = Record<ChairId, Record<number, SlotLockRecord>>;
@@ -157,8 +141,8 @@ export interface BookingRecord {
   paymentTerms: PaymentTerms;
   expiresAtMs?: number | null;
   createdAtMs?: number;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface BookingPassRecord {
@@ -180,7 +164,7 @@ export interface BookingPassRecord {
   status: BookingStatus;
   paymentTerms: PaymentTerms;
   expiresAtMs?: number | null;
-  updatedAt?: Timestamp | null;
+  updatedAt?: string | null;
 }
 
 export interface WaitlistRequestRecord {
@@ -197,8 +181,8 @@ export interface WaitlistRequestRecord {
   customerPhone: string;
   notes: string;
   status: WaitlistStatus;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface CreateSlotHoldInput {
@@ -429,7 +413,7 @@ export function buildPreBookingWhatsAppUrl(params: {
   const chairText = getChairLabel(params.chairId === 'bridal' ? 'bridal' : 'salon');
   const windowText =
     params.hour !== null
-      ? `${formatPrettyDate(params.date)} · ${formatSlotRange(params.hour, params.slotCount)}${
+      ? `${formatPrettyDate(params.date)} Â· ${formatSlotRange(params.hour, params.slotCount)}${
           params.slotCount > 1 ? ` (${params.slotCount} consecutive slots)` : ''
         }`
       : `${formatPrettyDate(params.date)} (checking open slots)`;
@@ -448,11 +432,11 @@ export function buildPreBookingWhatsAppUrl(params: {
 
 export function formatWaitlistWindowLabel(window: WaitlistWindow, lang: 'en' | 'ta' = 'en'): string {
   const labels: Record<WaitlistWindow, { en: string; ta: string }> = {
-    muhurtham: { en: 'Early Muhurtham (4 AM – 8 AM)', ta: 'அதிகாலை முகூர்த்தம் (4 AM – 8 AM)' },
-    morning: { en: 'Morning (9 AM – 12 PM)', ta: 'காலை (9 AM – 12 PM)' },
-    afternoon: { en: 'Afternoon (12 PM – 4 PM)', ta: 'மதியம் (12 PM – 4 PM)' },
-    evening: { en: 'Evening (4 PM – 9 PM)', ta: 'மாலை (4 PM – 9 PM)' },
-    any: { en: 'Any Open Hour', ta: 'எந்த நேரமும் சரி' },
+    muhurtham: { en: 'Early Muhurtham (4 AM â€“ 8 AM)', ta: 'à®…à®¤à®¿à®•à®¾à®²à¯ˆ à®®à¯à®•à¯‚à®°à¯à®¤à¯à®¤à®®à¯ (4 AM â€“ 8 AM)' },
+    morning: { en: 'Morning (9 AM â€“ 12 PM)', ta: 'à®•à®¾à®²à¯ˆ (9 AM â€“ 12 PM)' },
+    afternoon: { en: 'Afternoon (12 PM â€“ 4 PM)', ta: 'à®®à®¤à®¿à®¯à®®à¯ (12 PM â€“ 4 PM)' },
+    evening: { en: 'Evening (4 PM â€“ 9 PM)', ta: 'à®®à®¾à®²à¯ˆ (4 PM â€“ 9 PM)' },
+    any: { en: 'Any Open Hour', ta: 'à®Žà®¨à¯à®¤ à®¨à¯‡à®°à®®à¯à®®à¯ à®šà®°à®¿' },
   };
   return labels[window]?.[lang] || labels.any[lang];
 }
@@ -476,7 +460,7 @@ export function buildWaitlistStudioWhatsAppUrl(
     `Phone: +${req.customerPhone}\n` +
     `Chair: ${getChairLabel(req.chairId)}\n` +
     `Service: ${req.serviceName} (${req.priceLabel})\n` +
-    `Date & Window: ${formatPrettyDate(req.date)} · ${formatWaitlistWindowLabel(
+    `Date & Window: ${formatPrettyDate(req.date)} Â· ${formatWaitlistWindowLabel(
       req.preferredWindow
     )}` +
     `${req.notes ? `\nNotes: ${req.notes}` : ''}\n\n` +
@@ -490,57 +474,102 @@ export function buildOwnerWaitlistReplyUrl(req: WaitlistRequestRecord): string {
     `Hello ${req.customerName}, good news from BE BLUSH Ambur! A ${getChairLabel(
       req.chairId
     )} slot has opened on ${formatPrettyDate(req.date)} for your ${req.serviceName}. ` +
-    `Reply YES to confirm your appointment (No advance fee · Pay at Studio).`;
+    `Reply YES to confirm your appointment (No advance fee Â· Pay at Studio).`;
   return `https://wa.me/${req.customerPhone}?text=${encodeURIComponent(text)}`;
 }
 
+
 function readTimestampMs(raw: unknown): number | null {
   if (!raw) return null;
-  if (raw instanceof Timestamp) return raw.toMillis();
-  if (typeof (raw as { toMillis?: () => number }).toMillis === 'function') {
-    return (raw as { toMillis: () => number }).toMillis();
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string') {
+    const ms = Date.parse(raw);
+    return Number.isNaN(ms) ? null : ms;
   }
   return null;
 }
 
-function parseSlotLockDoc(id: string, d: Record<string, unknown>): SlotLockRecord | null {
-  if (typeof d.hour !== 'number') return null;
-  const chairId: ChairId =
-    d.chairId === 'bridal' || id.includes('_bridal_') ? 'bridal' : 'salon';
+function parseSlotLockRow(d: Record<string, unknown>): SlotLockRecord | null {
+  const hour = Number(d.time ?? d.hour);
+  if (!Number.isFinite(hour)) return null;
+  const chairId: ChairId = d.chair === 'bridal' || d.chairId === 'bridal' ? 'bridal' : 'salon';
+  const date = String(d.date || '');
+  const slotKey = String(d.slot_key || d.slotKey || buildSlotKey(date, hour, chairId));
   return {
-    slotKey: id,
-    date: String(d.date || ''),
+    slotKey,
+    date,
     chairId,
-    hour: d.hour,
+    hour,
     status: (d.status as SlotLockStatus) || 'held',
-    bookingId: String(d.bookingId || ''),
-    expiresAtMs: readTimestampMs(d.expiresAt),
+    bookingId: String(d.booking_id || d.bookingId || ''),
+    expiresAtMs: readTimestampMs(d.expires_at ?? d.expiresAt),
   };
 }
 
-function parseBookingPassDoc(passKey: string, d: Record<string, unknown>): BookingPassRecord {
-  const chairId: ChairId = d.chairId === 'bridal' ? 'bridal' : 'salon';
+function parseBookingRow(d: Record<string, unknown>): BookingRecord {
+  const chairId: ChairId = d.chair === 'bridal' || d.chairId === 'bridal' ? 'bridal' : 'salon';
+  const date = String(d.date || '');
+  const hour = Number(d.time ?? d.hour ?? 9);
+  const slotCount = Number(d.slot_count ?? d.slotCount ?? 1);
+  const slotKey = String(d.slot_key || d.slotKey || buildSlotKey(date, hour, chairId));
+  const slotKeys = Array.isArray(d.slot_keys)
+    ? d.slot_keys.map(String)
+    : getConsecutiveSlotKeys(date, hour, slotCount, chairId);
+  const startEpochMs = Number(d.start_epoch_ms ?? d.startEpochMs ?? computeSlotStartEpochMs(date, hour));
   return {
-    passKey,
-    bookingId: String(d.bookingId || ''),
-    referenceCode: String(d.referenceCode || ''),
+    id: String(d.id || ''),
+    referenceCode: String(d.reference_code || d.referenceCode || ''),
+    passKey: String(d.pass_key || d.passKey || ''),
     chairId,
-    date: String(d.date || ''),
-    hour: Number(d.hour ?? 9),
-    slotKey: String(d.slotKey || ''),
-    slotCount: Number(d.slotCount || 1),
-    slotKeys: Array.isArray(d.slotKeys) ? d.slotKeys.map(String) : [String(d.slotKey || '')],
-    estimatedMinutes: Number(d.estimatedMinutes || 60),
-    startEpochMs: Number(d.startEpochMs || 0),
-    serviceName: String(d.serviceName || ''),
-    priceLabel: String(d.priceLabel || ''),
-    customerName: String(d.customerName || ''),
+    slotKey,
+    slotCount,
+    slotKeys,
+    estimatedMinutes: Number(d.estimated_minutes ?? d.estimatedMinutes ?? 60),
+    date,
+    hour,
+    startEpochMs,
+    serviceId: String(d.service_id || d.serviceId || ''),
+    serviceName: String(d.service_name || d.serviceName || ''),
+    priceLabel: String(d.price_label || d.priceLabel || ''),
+    customerName: String(d.customer_name || d.customerName || ''),
+    customerPhone: String(d.customer_phone || d.customerPhone || ''),
     notes: String(d.notes || ''),
     status: (d.status as BookingStatus) || 'held',
+    source: (d.source as BookingSource) || 'online',
     paymentTerms: 'pay_at_studio',
-    expiresAtMs: readTimestampMs(d.expiresAt),
-    updatedAt: (d.updatedAt as Timestamp) || null,
+    expiresAtMs: readTimestampMs(d.expires_at ?? d.expiresAt),
+    createdAtMs: readTimestampMs(d.created_at ?? d.createdAt) ?? startEpochMs,
+    createdAt: d.created_at ? String(d.created_at) : null,
+    updatedAt: d.updated_at ? String(d.updated_at) : null,
   };
+}
+
+function parseWaitlistRow(d: Record<string, unknown>): WaitlistRequestRecord {
+  return {
+    id: String(d.id || ''),
+    date: String(d.date || ''),
+    chairId: d.chair === 'bridal' || d.chairId === 'bridal' ? 'bridal' : 'salon',
+    preferredWindow: (d.preferred_window as WaitlistWindow) || 'morning',
+    serviceId: String(d.service_id || ''),
+    serviceName: String(d.service_name || ''),
+    priceLabel: String(d.price_label || ''),
+    estimatedMinutes: Number(d.estimated_minutes ?? 60),
+    slotCount: Number(d.slot_count ?? 1),
+    customerName: String(d.customer_name || ''),
+    customerPhone: String(d.customer_phone || ''),
+    notes: String(d.notes || ''),
+    status: (d.status as WaitlistStatus) || 'waiting',
+    createdAt: d.created_at ? String(d.created_at) : null,
+    updatedAt: d.updated_at ? String(d.updated_at) : null,
+  };
+}
+
+function requireSupabase() {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    throw new Error('Studio booking database is currently unreachable. Please call us directly.');
+  }
+  return supabase;
 }
 
 export function subscribeDateSlotLocksByChair(
@@ -548,1165 +577,626 @@ export function subscribeDateSlotLocksByChair(
   onData: (locks: DualChairDateLocksMap) => void,
   onError?: (err: Error) => void
 ): () => void {
-  const q = query(collection(db, 'slotLocks'), where('date', '==', date));
-  return onSnapshot(
-    q,
-    (snapshot) => {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    onData(createEmptyDualChairLocks());
+    if (onError) {
+      onError(new Error('Booking database is unreachable. Please call us directly.'));
+    }
+    return () => {};
+  }
+
+  let active = true;
+  const load = async () => {
+    try {
+      const [{ data: slotsData, error: slotsErr }, { data: blockedData, error: blockedErr }] =
+        await Promise.all([
+          supabase.from('booking_slots').select('*').eq('date', date),
+          supabase.from('blocked_slots').select('*').eq('date', date),
+        ]);
+      if (!active) return;
+      if (slotsErr) throw slotsErr;
+      if (blockedErr) throw blockedErr;
+
       const grouped: DualChairDateLocksMap = createEmptyDualChairLocks();
-      snapshot.forEach((docSnap) => {
-        const parsed = parseSlotLockDoc(docSnap.id, docSnap.data() as Record<string, unknown>);
-        if (parsed) {
-          grouped[parsed.chairId][parsed.hour] = parsed;
-        }
+      (slotsData ?? []).forEach((row: Record<string, unknown>) => {
+        const parsed = parseSlotLockRow(row);
+        if (parsed) grouped[parsed.chairId][parsed.hour] = parsed;
+      });
+      (blockedData ?? []).forEach((row: Record<string, unknown>) => {
+        const parsed = parseSlotLockRow({ ...row, status: 'blocked' });
+        if (parsed) grouped[parsed.chairId][parsed.hour] = parsed;
       });
       onData(grouped);
-    },
-    (error) => {
-      if (onError) {
-        onError(error);
-      } else {
-        handleFirestoreError(error, OperationType.LIST, 'slotLocks');
+    } catch (err) {
+      if (active && onError) {
+        onError(err instanceof Error ? err : new Error(String(err)));
       }
     }
-  );
+  };
+
+  void load();
+
+  const channel = supabase
+    .channel(`public-slots-${date}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'booking_slots', filter: `date=eq.${date}` },
+      () => {
+        void load();
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'blocked_slots', filter: `date=eq.${date}` },
+      () => {
+        void load();
+      }
+    )
+    .subscribe();
+
+  return () => {
+    active = false;
+    void supabase.removeChannel(channel);
+  };
 }
 
 export function subscribeDateSlotLocks(
   date: string,
   onData: (locks: Record<number, SlotLockRecord>) => void,
-  onError?: (err: Error) => void,
-  chairId: ChairId = 'salon'
+  onError?: (err: Error) => void
 ): () => void {
-  return subscribeDateSlotLocksByChair(date, (dual) => onData(dual[chairId]), onError);
+  return subscribeDateSlotLocksByChair(date, (dual) => onData(dual.salon), onError);
 }
 
 export function subscribeUpcomingSlotLocks(
-  startDate: string,
-  endDate: string,
+  dates: string[],
   onData: (locksByDate: Record<string, DualChairDateLocksMap>) => void,
   onError?: (err: Error) => void
 ): () => void {
-  const q = query(
-    collection(db, 'slotLocks'),
-    where('date', '>=', startDate),
-    where('date', '<=', endDate)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
+  if (dates.length === 0) {
+    onData({});
+    return () => {};
+  }
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    onData({});
+    return () => {};
+  }
+
+  let active = true;
+  const load = async () => {
+    try {
+      const [{ data: slotsData, error: slotsErr }, { data: blockedData, error: blockedErr }] =
+        await Promise.all([
+          supabase.from('booking_slots').select('*').in('date', dates),
+          supabase.from('blocked_slots').select('*').in('date', dates),
+        ]);
+      if (!active) return;
+      if (slotsErr) throw slotsErr;
+      if (blockedErr) throw blockedErr;
+
       const byDate: Record<string, DualChairDateLocksMap> = {};
-      snapshot.forEach((docSnap) => {
-        const parsed = parseSlotLockDoc(docSnap.id, docSnap.data() as Record<string, unknown>);
-        if (!parsed || !parsed.date) return;
-        if (!byDate[parsed.date]) {
-          byDate[parsed.date] = createEmptyDualChairLocks();
+      dates.forEach((d) => {
+        byDate[d] = createEmptyDualChairLocks();
+      });
+      (slotsData ?? []).forEach((row: Record<string, unknown>) => {
+        const parsed = parseSlotLockRow(row);
+        if (parsed && byDate[parsed.date]) {
+          byDate[parsed.date][parsed.chairId][parsed.hour] = parsed;
         }
-        byDate[parsed.date][parsed.chairId][parsed.hour] = parsed;
+      });
+      (blockedData ?? []).forEach((row: Record<string, unknown>) => {
+        const parsed = parseSlotLockRow({ ...row, status: 'blocked' });
+        if (parsed && byDate[parsed.date]) {
+          byDate[parsed.date][parsed.chairId][parsed.hour] = parsed;
+        }
       });
       onData(byDate);
-    },
-    (error) => {
-      console.warn('Upcoming slot lock sync warning:', error);
-      if (onError) onError(error);
+    } catch (err) {
+      if (active && onError) {
+        onError(err instanceof Error ? err : new Error(String(err)));
+      }
     }
-  );
+  };
+
+  void load();
+
+  const channel = supabase
+    .channel(`public-upcoming-slots-${dates[0]}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'booking_slots' },
+      () => {
+        void load();
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'blocked_slots' },
+      () => {
+        void load();
+      }
+    )
+    .subscribe();
+
+  return () => {
+    active = false;
+    void supabase.removeChannel(channel);
+  };
 }
 
-/**
- * Real-time listener on an exact-key guest appointment pass (list disabled in rules).
- */
 export function subscribeBookingPass(
   passKey: string,
   onData: (pass: BookingPassRecord | null) => void,
   onError?: (err: Error) => void
 ): () => void {
-  if (!passKey) return () => {};
-  return onSnapshot(
-    doc(db, 'bookingPasses', passKey),
-    (docSnap) => {
-      if (!docSnap.exists()) {
-        onData(null);
-        return;
-      }
-      onData(parseBookingPassDoc(passKey, docSnap.data() as Record<string, unknown>));
-    },
-    (error) => {
-      if (onError) onError(error);
-    }
-  );
-}
+  const supabase = getSupabaseClient();
+  if (!supabase || !passKey) {
+    onData(null);
+    return () => {};
+  }
+  const [referenceCode, phone] = passKey.split('_');
+  if (!referenceCode || !phone) {
+    onData(null);
+    return () => {};
+  }
 
-function parseBookingDoc(id: string, d: Record<string, unknown>): BookingRecord {
-  const dateStr = String(d.date || '');
-  const startHour = Number(d.hour ?? 9);
-  const chairId: ChairId =
-    d.chairId === 'bridal' || String(d.slotKey || '').includes('_bridal_')
-      ? 'bridal'
-      : 'salon';
-  const slotKey = String(d.slotKey || buildSlotKey(dateStr, startHour, chairId));
-  const slotCount =
-    typeof d.slotCount === 'number' && d.slotCount >= 1
-      ? Math.min(MAX_CONSECUTIVE_SLOTS, Math.floor(d.slotCount))
-      : Array.isArray(d.slotKeys) && d.slotKeys.length >= 1
-      ? Math.min(MAX_CONSECUTIVE_SLOTS, d.slotKeys.length)
-      : 1;
-  const slotKeys =
-    Array.isArray(d.slotKeys) && d.slotKeys.length >= 1
-      ? d.slotKeys.map((k: unknown) => String(k))
-      : slotCount > 1
-      ? getConsecutiveSlotKeys(dateStr, startHour, slotCount, chairId)
-      : [slotKey];
-  const estimatedMinutes =
-    typeof d.estimatedMinutes === 'number' && d.estimatedMinutes > 0
-      ? Math.floor(d.estimatedMinutes)
-      : slotCount * 60;
-  const startEpochMs =
-    typeof d.startEpochMs === 'number' && d.startEpochMs > 0
-      ? d.startEpochMs
-      : computeSlotStartEpochMs(dateStr, startHour);
-  const createdAtMs = readTimestampMs(d.createdAt) ?? startEpochMs;
+  let active = true;
+  void lookupGuestBookingPass(referenceCode, phone)
+    .then((res) => {
+      if (active) onData(res);
+    })
+    .catch((err) => {
+      if (active && onError) onError(err instanceof Error ? err : new Error(String(err)));
+    });
 
-  return {
-    id,
-    referenceCode: String(d.referenceCode || ''),
-    passKey: typeof d.passKey === 'string' ? d.passKey : undefined,
-    chairId,
-    slotKey,
-    slotCount,
-    slotKeys,
-    estimatedMinutes,
-    date: dateStr,
-    hour: startHour,
-    startEpochMs,
-    serviceId: String(d.serviceId || ''),
-    serviceName: String(d.serviceName || ''),
-    priceLabel: String(d.priceLabel || ''),
-    customerName: String(d.customerName || ''),
-    customerPhone: String(d.customerPhone || ''),
-    notes: String(d.notes || ''),
-    status: (d.status as BookingStatus) || 'held',
-    source: (d.source as BookingSource) || 'online',
-    paymentTerms: 'pay_at_studio',
-    expiresAtMs: readTimestampMs(d.expiresAt),
-    createdAtMs,
-    createdAt: (d.createdAt as Timestamp) || null,
-    updatedAt: (d.updatedAt as Timestamp) || null,
-  };
-}
-
-function parseWaitlistDoc(id: string, d: Record<string, unknown>): WaitlistRequestRecord {
-  return {
-    id,
-    date: String(d.date || ''),
-    chairId: d.chairId === 'bridal' ? 'bridal' : 'salon',
-    preferredWindow: (d.preferredWindow as WaitlistWindow) || 'any',
-    serviceId: String(d.serviceId || ''),
-    serviceName: String(d.serviceName || ''),
-    priceLabel: String(d.priceLabel || ''),
-    estimatedMinutes: Number(d.estimatedMinutes || 60),
-    slotCount: Number(d.slotCount || 1),
-    customerName: String(d.customerName || ''),
-    customerPhone: String(d.customerPhone || ''),
-    notes: String(d.notes || ''),
-    status: (d.status as WaitlistStatus) || 'waiting',
-    createdAt: (d.createdAt as Timestamp) || null,
-    updatedAt: (d.updatedAt as Timestamp) || null,
+  return () => {
+    active = false;
   };
 }
 
 export function subscribeAdminBookings(
   onData: (bookings: BookingRecord[]) => void,
-  onError: (err: Error) => void
+  onError?: (err: Error) => void
 ): () => void {
-  const q = query(collection(db, 'bookings'), orderBy('createdAt', 'desc'));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items: BookingRecord[] = [];
-      snapshot.forEach((docSnap) => {
-        items.push(parseBookingDoc(docSnap.id, docSnap.data() as Record<string, unknown>));
-      });
-      onData(items);
-    },
-    (error) => {
-      onError(error);
-    }
-  );
-}
-
-/**
- * Low-read Today Desk subscription:
- * Subscribes only to today's bookings (date == todayStr) plus active pending holds (status == 'held')
- * so historical appointments are never re-read on mount, while seeding immediately from local cache.
- */
-export function subscribeAdminTodayBookings(
-  todayStr: string,
-  onData: (bookings: BookingRecord[], meta: { fromCache: boolean; syncedAt: number }) => void,
-  onError: (err: Error) => void
-): () => void {
-  const cachedToday = getCachedBookingsRange(todayStr, todayStr);
-  if (cachedToday) {
-    onData(cachedToday.bookings, { fromCache: true, syncedAt: cachedToday.fetchedAt });
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    onData([]);
+    return () => {};
   }
 
-  let todayMap = new Map<string, BookingRecord>();
-  let heldMap = new Map<string, BookingRecord>();
-  let gotToday = false;
-  let gotHeld = false;
-
-  const emitMerged = () => {
-    const merged = new Map<string, BookingRecord>();
-    for (const [id, item] of todayMap) merged.set(id, item);
-    for (const [id, item] of heldMap) merged.set(id, item);
-    const list = Array.from(merged.values());
-    if (gotToday) {
-      setCachedBookingsRange(todayStr, todayStr, Array.from(todayMap.values()), false);
-    }
-    onData(list, { fromCache: !(gotToday || gotHeld), syncedAt: Date.now() });
-  };
-
-  const unsubToday = onSnapshot(
-    query(collection(db, 'bookings'), where('date', '==', todayStr)),
-    (snapshot) => {
-      const next = new Map<string, BookingRecord>();
-      snapshot.forEach((docSnap) => {
-        next.set(docSnap.id, parseBookingDoc(docSnap.id, docSnap.data() as Record<string, unknown>));
-      });
-      todayMap = next;
-      gotToday = true;
-      emitMerged();
-    },
-    (error) => onError(error)
-  );
-
-  const unsubHeld = onSnapshot(
-    query(collection(db, 'bookings'), where('status', '==', 'held')),
-    (snapshot) => {
-      const next = new Map<string, BookingRecord>();
-      snapshot.forEach((docSnap) => {
-        next.set(docSnap.id, parseBookingDoc(docSnap.id, docSnap.data() as Record<string, unknown>));
-      });
-      heldMap = next;
-      gotHeld = true;
-      emitMerged();
-    },
-    (error) => onError(error)
-  );
+  let active = true;
+  void supabase
+    .from('bookings')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(200)
+    .then(({ data, error }) => {
+      if (!active) return;
+      if (error) {
+        if (onError) onError(new Error(error.message));
+        return;
+      }
+      onData((data ?? []).map((r) => parseBookingRow(r as Record<string, unknown>)));
+    });
 
   return () => {
-    unsubToday();
-    unsubHeld();
+    active = false;
   };
 }
 
-/**
- * Cache-first date-range query for Calendar, Customers & Reports to keep Spark reads minimal.
- */
+export function subscribeAdminTodayBookings(
+  todayDate: string,
+  onData: (bookings: BookingRecord[], meta: { fromCache: boolean }) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    onData([], { fromCache: true });
+    return () => {};
+  }
+
+  let active = true;
+  void supabase
+    .from('bookings')
+    .select('*')
+    .or(`date.eq.${todayDate},status.eq.held`)
+    .order('created_at', { ascending: false })
+    .limit(200)
+    .then(({ data, error }) => {
+      if (!active) return;
+      if (error) {
+        if (onError) onError(new Error(error.message));
+        return;
+      }
+      const list = (data ?? []).map((r) => parseBookingRow(r as Record<string, unknown>));
+      list.sort((a, b) => {
+        if (a.status === 'held' && b.status !== 'held') return -1;
+        if (b.status === 'held' && a.status !== 'held') return 1;
+        return (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
+      });
+      onData(list, { fromCache: false });
+    });
+
+  return () => {
+    active = false;
+  };
+}
+
 export async function fetchAdminBookingsByDateRange(
   startDate: string,
   endDate: string,
-  options?: { forceRefresh?: boolean; ttlMs?: number }
-): Promise<{ bookings: BookingRecord[]; fromCache: boolean; fetchedAt: number }> {
+  options?: { forceRefresh?: boolean }
+): Promise<{ bookings: BookingRecord[]; fromCache: boolean }> {
   if (!options?.forceRefresh) {
-    const cached = getCachedBookingsRange(startDate, endDate, options?.ttlMs);
-    if (cached) {
-      return { bookings: cached.bookings, fromCache: true, fetchedAt: cached.fetchedAt };
-    }
+    const cached = getCachedBookingsRange(startDate, endDate);
+    if (cached) return { bookings: cached.bookings, fromCache: true };
   }
 
-  try {
-    const q = query(
-      collection(db, 'bookings'),
-      where('date', '>=', startDate),
-      where('date', '<=', endDate)
-    );
-    const snapshot = await getDocs(q);
-    const items: BookingRecord[] = [];
-    snapshot.forEach((docSnap) => {
-      items.push(parseBookingDoc(docSnap.id, docSnap.data() as Record<string, unknown>));
-    });
-    const entry = setCachedBookingsRange(startDate, endDate, items, true);
-    return { bookings: entry.bookings, fromCache: false, fetchedAt: entry.fetchedAt };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, `bookings/${startDate}..${endDate}`);
-  }
+  const supabase = requireSupabase();
+  const { data, error } = await supabase
+    .from('bookings')
+    .select('*')
+    .gte('date', startDate)
+    .lte('date', endDate)
+    .order('date', { ascending: true })
+    .limit(500);
+  if (error) throw new Error(error.message);
+
+  const list = (data ?? []).map((r) => parseBookingRow(r as Record<string, unknown>));
+  setCachedBookingsRange(startDate, endDate, list);
+  return { bookings: list, fromCache: false };
 }
 
-/**
- * Cache-first date-range query on slotLocks for month Calendar indicators.
- */
 export async function fetchAdminSlotLocksByDateRange(
   startDate: string,
   endDate: string,
-  options?: { forceRefresh?: boolean; ttlMs?: number }
-): Promise<{ locksByDate: Record<string, PureDualChairLocks>; fromCache: boolean; fetchedAt: number }> {
+  options?: { forceRefresh?: boolean }
+): Promise<{ locksByDate: Record<string, DualChairDateLocksMap>; fromCache: boolean }> {
   if (!options?.forceRefresh) {
-    const cached = getCachedSlotLocksRange(startDate, endDate, options?.ttlMs);
+    const cached = getCachedSlotLocksRange(startDate, endDate);
     if (cached) {
-      return { locksByDate: cached.locksByDate, fromCache: true, fetchedAt: cached.fetchedAt };
+      return {
+        locksByDate: cached.locksByDate as Record<string, DualChairDateLocksMap>,
+        fromCache: true,
+      };
     }
   }
 
-  try {
-    const q = query(
-      collection(db, 'slotLocks'),
-      where('date', '>=', startDate),
-      where('date', '<=', endDate)
-    );
-    const snapshot = await getDocs(q);
-    const byDate: Record<string, PureDualChairLocks> = {};
-    snapshot.forEach((docSnap) => {
-      const parsed = parseSlotLockDoc(docSnap.id, docSnap.data() as Record<string, unknown>);
-      if (!parsed || !parsed.date) return;
-      if (!byDate[parsed.date]) {
-        byDate[parsed.date] = createEmptyDualChairLocks();
-      }
-      byDate[parsed.date][parsed.chairId][parsed.hour] = parsed;
-    });
-    const entry = setCachedSlotLocksRange(startDate, endDate, byDate);
-    return { locksByDate: entry.locksByDate, fromCache: false, fetchedAt: entry.fetchedAt };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, `slotLocks/${startDate}..${endDate}`);
-  }
+  const supabase = requireSupabase();
+  const [{ data: slotsData, error: slotsErr }, { data: blockedData, error: blockedErr }] =
+    await Promise.all([
+      supabase.from('booking_slots').select('*').gte('date', startDate).lte('date', endDate),
+      supabase.from('blocked_slots').select('*').gte('date', startDate).lte('date', endDate),
+    ]);
+  if (slotsErr) throw new Error(slotsErr.message);
+  if (blockedErr) throw new Error(blockedErr.message);
+
+  const grouped: Record<string, DualChairDateLocksMap> = {};
+  const ensureDate = (d: string) => {
+    if (!grouped[d]) grouped[d] = createEmptyDualChairLocks();
+    return grouped[d];
+  };
+  (slotsData ?? []).forEach((row: Record<string, unknown>) => {
+    const parsed = parseSlotLockRow(row);
+    if (parsed) ensureDate(parsed.date)[parsed.chairId][parsed.hour] = parsed;
+  });
+  (blockedData ?? []).forEach((row: Record<string, unknown>) => {
+    const parsed = parseSlotLockRow({ ...row, status: 'blocked' });
+    if (parsed) ensureDate(parsed.date)[parsed.chairId][parsed.hour] = parsed;
+  });
+
+  setCachedSlotLocksRange(startDate, endDate, grouped);
+  return { locksByDate: grouped, fromCache: false };
 }
 
 export function subscribeAdminActiveWaitlist(
-  minDateStr: string,
-  onData: (requests: WaitlistRequestRecord[]) => void,
-  onError: (err: Error) => void
+  minDate: string,
+  onData: (items: WaitlistRequestRecord[]) => void,
+  onError?: (err: Error) => void
 ): () => void {
-  const q = query(collection(db, 'waitlistRequests'), where('date', '>=', minDateStr));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items: WaitlistRequestRecord[] = [];
-      snapshot.forEach((docSnap) => {
-        items.push(parseWaitlistDoc(docSnap.id, docSnap.data() as Record<string, unknown>));
-      });
-      items.sort((a, b) => {
-        const aScore = a.status === 'waiting' ? 0 : a.status === 'contacted' ? 1 : 2;
-        const bScore = b.status === 'waiting' ? 0 : b.status === 'contacted' ? 1 : 2;
-        if (aScore !== bScore) return aScore - bScore;
-        return a.date.localeCompare(b.date);
-      });
-      onData(items);
-    },
-    (error) => onError(error)
-  );
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    onData([]);
+    return () => {};
+  }
+
+  let active = true;
+  void supabase
+    .from('waitlist')
+    .select('*')
+    .eq('status', 'waiting')
+    .gte('date', minDate)
+    .order('created_at', { ascending: false })
+    .limit(100)
+    .then(({ data, error }) => {
+      if (!active) return;
+      if (error) {
+        if (onError) onError(new Error(error.message));
+        return;
+      }
+      onData((data ?? []).map((r) => parseWaitlistRow(r as Record<string, unknown>)));
+    });
+
+  return () => {
+    active = false;
+  };
 }
 
 export function subscribeAdminWaitlist(
-  onData: (requests: WaitlistRequestRecord[]) => void,
-  onError: (err: Error) => void
+  onData: (items: WaitlistRequestRecord[]) => void,
+  onError?: (err: Error) => void
 ): () => void {
-  const q = query(collection(db, 'waitlistRequests'), orderBy('createdAt', 'desc'));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items: WaitlistRequestRecord[] = [];
-      snapshot.forEach((docSnap) => {
-        items.push(parseWaitlistDoc(docSnap.id, docSnap.data() as Record<string, unknown>));
-      });
-      onData(items);
-    },
-    (error) => onError(error)
-  );
+  return subscribeAdminActiveWaitlist('2000-01-01', onData, onError);
 }
 
-/**
- * Creates a held booking, slotLock(s), and bookingPass in ONE Firestore transaction.
- * Hold expires 3 hours ahead (`expiresAt`), after which another booking can overwrite the lock.
- */
 export async function createSlotHold(input: CreateSlotHoldInput): Promise<BookingRecord> {
-  const cleanName = input.customerName.trim().slice(0, 80);
-  const cleanPhone = normalizeIndianPhone(input.customerPhone);
-  const cleanNotes = input.notes.trim().slice(0, 280);
-  const rawServiceId = input.serviceId.trim().slice(0, 40);
-  const cleanServiceId = rawServiceId.length >= 2 ? rawServiceId : 'studio-visit';
-  const rawServiceName = input.serviceName.trim().slice(0, 80);
-  const cleanServiceName = rawServiceName.length >= 2 ? rawServiceName : 'Studio Visit';
-  const rawPrice = input.priceLabel.trim().slice(0, 32);
-  const cleanPrice = rawPrice.length >= 1 ? rawPrice : 'Pay at Studio';
-  const chairId: ChairId = input.chairId === 'bridal' ? 'bridal' : 'salon';
-  const minHour = getMinHourForChair(chairId);
-
-  if (cleanName.length < 2) {
-    throw new Error('Please enter your full name.');
+  const supabase = requireSupabase();
+  const chairId: ChairId = input.chairId || 'salon';
+  const normalizedPhone = normalizeIndianPhone(input.customerPhone);
+  if (!normalizedPhone) {
+    throw new Error('Please enter a valid 10-digit Indian mobile / WhatsApp number.');
   }
-  if (!cleanPhone) {
-    throw new Error('Please enter a valid 10-digit WhatsApp mobile number.');
-  }
-
-  const estimatedMinutes =
-    typeof input.estimatedMinutes === 'number' && input.estimatedMinutes > 0
-      ? Math.min(480, Math.max(5, Math.round(input.estimatedMinutes)))
-      : 60;
-  const slotCount =
-    typeof input.slotCount === 'number' && input.slotCount >= 1
-      ? Math.min(MAX_CONSECUTIVE_SLOTS, Math.max(1, Math.floor(input.slotCount)))
-      : calculateRequiredSlots(estimatedMinutes);
-
-  if (input.hour < minHour || input.hour + slotCount > CLOSING_HOUR) {
-    throw new Error(
-      `This visit needs ${slotCount} consecutive ${
-        slotCount === 1 ? 'hour' : 'hours'
-      } and does not fit within ${getChairLabel(chairId)} studio hours. Please choose another start hour.`
-    );
-  }
-
-  const consecutiveHours = getConsecutiveHours(input.hour, slotCount);
-  const slotKeys = consecutiveHours.map((hr) => buildSlotKey(input.date, hr, chairId));
-  const primarySlotKey = slotKeys[0];
-  const { bookingId, referenceCode } = generateBookingIds(input.date, input.hour);
-  const passKey = buildBookingPassKey(referenceCode, cleanPhone);
-  const startEpochMs = computeSlotStartEpochMs(input.date, input.hour);
-  const nowMs = Date.now();
-  const expiresAtMs = computeHoldExpiryMs(nowMs);
-  const expiresAtTs = Timestamp.fromMillis(expiresAtMs);
-
-  const bookingRef = doc(db, 'bookings', bookingId);
-  const passRef = doc(db, 'bookingPasses', passKey);
-  const slotRefs = slotKeys.map((sk) => doc(db, 'slotLocks', sk));
-
-  try {
-    await runTransaction(db, async (tx) => {
-      const existingLockSnaps = await Promise.all(slotRefs.map((ref) => tx.get(ref)));
-      const txNowMs = Date.now();
-
-      for (const lockSnap of existingLockSnaps) {
-        if (!lockSnap.exists()) continue;
-        const parsed = parseSlotLockDoc(
-          lockSnap.id,
-          lockSnap.data() as Record<string, unknown>
-        );
-        if (parsed && isSlotLockBlocking(parsed, txNowMs)) {
-          throw new Error(
-            slotCount > 1
-              ? `One or more of the ${slotCount} consecutive hours on ${getChairLabel(
-                  chairId
-                )} was just reserved by another guest. Please select another open block.`
-              : `This ${getChairLabel(
-                  chairId
-                )} slot was just reserved by another guest. Please select another available hour.`
-          );
-        }
-      }
-
-      for (let i = 0; i < consecutiveHours.length; i++) {
-        tx.set(slotRefs[i], {
-          date: input.date,
-          chairId,
-          hour: consecutiveHours[i],
-          status: 'held',
-          bookingId,
-          expiresAt: expiresAtTs,
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      tx.set(bookingRef, {
-        referenceCode,
-        passKey,
-        chairId,
-        slotKey: primarySlotKey,
-        slotCount,
-        slotKeys,
-        estimatedMinutes,
-        date: input.date,
-        hour: input.hour,
-        startEpochMs,
-        serviceId: cleanServiceId,
-        serviceName: cleanServiceName,
-        priceLabel: cleanPrice,
-        customerName: cleanName,
-        customerPhone: cleanPhone,
-        notes: cleanNotes,
-        status: 'held',
-        source: 'online',
-        paymentTerms: 'pay_at_studio',
-        expiresAt: expiresAtTs,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      tx.set(passRef, {
-        bookingId,
-        referenceCode,
-        chairId,
-        date: input.date,
-        hour: input.hour,
-        slotKey: primarySlotKey,
-        slotCount,
-        slotKeys,
-        estimatedMinutes,
-        startEpochMs,
-        serviceName: cleanServiceName,
-        priceLabel: cleanPrice,
-        customerName: cleanName,
-        notes: cleanNotes,
-        status: 'held',
-        paymentTerms: 'pay_at_studio',
-        expiresAt: expiresAtTs,
-        updatedAt: serverTimestamp(),
-      });
-    });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    if (msg.includes('was just reserved by another guest')) {
-      throw error;
-    }
-    if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('already')) {
-      throw new Error(
-        slotCount > 1
-          ? `One or more of the ${slotCount} consecutive hours on ${getChairLabel(
-              chairId
-            )} could not be held (already reserved or active hold). Please choose another open time.`
-          : `This ${getChairLabel(
-              chairId
-            )} slot was just reserved or held by another guest. Please pick another open hour.`
-      );
-    }
-    handleFirestoreError(error, OperationType.WRITE, `bookings/${bookingId}`);
-  }
-
-  invalidateAdminBookingCache(input.date);
-  invalidateAdminSlotLocksCache(input.date);
-
-  return {
-    id: bookingId,
-    referenceCode,
-    passKey,
-    chairId,
-    slotKey: primarySlotKey,
-    slotCount,
-    slotKeys,
-    estimatedMinutes,
-    date: input.date,
-    hour: input.hour,
-    startEpochMs,
-    serviceId: cleanServiceId,
-    serviceName: cleanServiceName,
-    priceLabel: cleanPrice,
-    customerName: cleanName,
-    customerPhone: cleanPhone,
-    notes: cleanNotes,
-    status: 'held',
-    source: 'online',
-    paymentTerms: 'pay_at_studio',
-    expiresAtMs,
-    createdAtMs: nowMs,
-  };
+  const slotCount = input.slotCount ?? calculateRequiredSlots(input.estimatedMinutes ?? 60);
+  const { data, error } = await supabase.rpc('create_booking_request', {
+    p_date: input.date,
+    p_time: input.hour,
+    p_chair: chairId,
+    p_slot_count: slotCount,
+    p_service_id: input.serviceId,
+    p_customer_name: input.customerName.trim(),
+    p_customer_phone: normalizedPhone,
+    p_notes: input.notes.trim(),
+  });
+  if (error) throw new Error(error.message);
+  return parseBookingRow((data ?? {}) as Record<string, unknown>);
 }
 
-/**
- * Owner Admin 5-Second Walk-In / Phone Booking Desk inside a single transaction.
- */
 export async function createAdminWalkInBooking(
   input: CreateAdminWalkInInput
 ): Promise<BookingRecord> {
-  const cleanName = input.customerName.trim().slice(0, 80);
-  const cleanPhone = normalizeIndianPhone(input.customerPhone);
-  const cleanNotes = input.notes.trim().slice(0, 280);
-  const cleanServiceId = input.serviceId.trim().slice(0, 40);
-  const cleanServiceName = input.serviceName.trim().slice(0, 80);
-  const cleanPrice = input.priceLabel.trim().slice(0, 32);
-  const chairId: ChairId = input.chairId === 'bridal' ? 'bridal' : 'salon';
-  const minHour = getMinHourForChair(chairId);
-
-  if (cleanName.length < 2) {
-    throw new Error('Enter client name (min 2 characters).');
+  const supabase = requireSupabase();
+  const chairId: ChairId = input.chairId || 'salon';
+  const normalizedPhone = normalizeIndianPhone(input.customerPhone);
+  if (!normalizedPhone) {
+    throw new Error('Please enter a valid 10-digit Indian mobile / WhatsApp number.');
   }
-  if (!cleanPhone) {
-    throw new Error('Enter a valid 10-digit client phone number.');
-  }
-
-  const estimatedMinutes =
-    typeof input.estimatedMinutes === 'number' && input.estimatedMinutes > 0
-      ? Math.min(480, Math.max(5, Math.round(input.estimatedMinutes)))
-      : 60;
-  const slotCount =
-    typeof input.slotCount === 'number' && input.slotCount >= 1
-      ? Math.min(MAX_CONSECUTIVE_SLOTS, Math.max(1, Math.floor(input.slotCount)))
-      : calculateRequiredSlots(estimatedMinutes);
-
-  if (input.hour < minHour || input.hour + slotCount > CLOSING_HOUR) {
-    throw new Error(`Selected window exceeds ${getChairLabel(chairId)} studio hours.`);
-  }
-
-  const consecutiveHours = getConsecutiveHours(input.hour, slotCount);
-  const slotKeys = consecutiveHours.map((hr) => buildSlotKey(input.date, hr, chairId));
-  const primarySlotKey = slotKeys[0];
+  const slotCount = input.slotCount ?? calculateRequiredSlots(input.estimatedMinutes ?? 60);
   const { bookingId, referenceCode } = generateBookingIds(input.date, input.hour);
-  const passKey = buildBookingPassKey(referenceCode, cleanPhone);
-  const startEpochMs = computeSlotStartEpochMs(input.date, input.hour);
-  const source: BookingSource = input.source === 'waitlist' ? 'waitlist' : 'walkin';
-  const nowMs = Date.now();
-  const expiresAtMs = computeHoldExpiryMs(nowMs);
-  const expiresAtTs = Timestamp.fromMillis(expiresAtMs);
+  const passKey = buildBookingPassKey(referenceCode, normalizedPhone);
+  const hours = getConsecutiveHours(input.hour, slotCount);
+  const slotKeys = getConsecutiveSlotKeys(input.date, input.hour, slotCount, chairId);
 
-  const slotRefs = slotKeys.map((sk) => doc(db, 'slotLocks', sk));
-  const bookingRef = doc(db, 'bookings', bookingId);
-  const passRef = doc(db, 'bookingPasses', passKey);
+  const { data: bookingRow, error: bookingErr } = await supabase
+    .from('bookings')
+    .insert({
+      id: bookingId,
+      reference_code: referenceCode,
+      pass_key: passKey,
+      chair: chairId,
+      date: input.date,
+      time: input.hour,
+      slot_count: slotCount,
+      estimated_minutes: Math.max(15, Number(input.estimatedMinutes) || slotCount * 60),
+      service_id: input.serviceId,
+      service_name: input.serviceName.trim(),
+      price_label: input.priceLabel.trim(),
+      customer_name: input.customerName.trim(),
+      customer_phone: normalizedPhone,
+      notes: input.notes.trim(),
+      status: 'confirmed',
+      source: input.source || 'walkin',
+    })
+    .select('*')
+    .single();
+  if (bookingErr) throw new Error(bookingErr.message);
 
-  try {
-    await runTransaction(db, async (tx) => {
-      const existingLockSnaps = await Promise.all(slotRefs.map((ref) => tx.get(ref)));
-      const txNowMs = Date.now();
+  const slotRows = hours.map((hr, idx) => ({
+    date: input.date,
+    time: hr,
+    chair: chairId,
+    slot_key: slotKeys[idx],
+    status: 'confirmed',
+    booking_id: bookingId,
+  }));
+  const { error: slotsErr } = await supabase.from('booking_slots').insert(slotRows);
+  if (slotsErr) {
+    await supabase.from('bookings').delete().eq('id', bookingId);
+    throw new Error(slotsErr.message);
+  }
 
-      for (const lockSnap of existingLockSnaps) {
-        if (!lockSnap.exists()) continue;
-        const parsed = parseSlotLockDoc(
-          lockSnap.id,
-          lockSnap.data() as Record<string, unknown>
-        );
-        if (parsed && parsed.status !== 'blocked' && isSlotLockBlocking(parsed, txNowMs)) {
-          throw new Error(
-            'One or more hours in this slot block are currently held or confirmed by another guest.'
-          );
-        }
-      }
-
-      for (let i = 0; i < consecutiveHours.length; i++) {
-        tx.set(slotRefs[i], {
-          date: input.date,
-          chairId,
-          hour: consecutiveHours[i],
-          status: 'confirmed',
-          bookingId,
-          expiresAt: expiresAtTs,
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      tx.set(bookingRef, {
-        referenceCode,
-        passKey,
-        chairId,
-        slotKey: primarySlotKey,
-        slotCount,
-        slotKeys,
-        estimatedMinutes,
-        date: input.date,
-        hour: input.hour,
-        startEpochMs,
-        serviceId: cleanServiceId,
-        serviceName: cleanServiceName,
-        priceLabel: cleanPrice,
-        customerName: cleanName,
-        customerPhone: cleanPhone,
-        notes: cleanNotes,
-        status: 'confirmed',
-        source,
-        paymentTerms: 'pay_at_studio',
-        expiresAt: expiresAtTs,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      tx.set(passRef, {
-        bookingId,
-        referenceCode,
-        chairId,
-        date: input.date,
-        hour: input.hour,
-        slotKey: primarySlotKey,
-        slotCount,
-        slotKeys,
-        estimatedMinutes,
-        startEpochMs,
-        serviceName: cleanServiceName,
-        priceLabel: cleanPrice,
-        customerName: cleanName,
-        notes: cleanNotes,
-        status: 'confirmed',
-        paymentTerms: 'pay_at_studio',
-        expiresAt: expiresAtTs,
-        updatedAt: serverTimestamp(),
-      });
-
-      if (input.waitlistRequestId) {
-        tx.update(doc(db, 'waitlistRequests', input.waitlistRequestId), {
-          status: 'booked',
-          updatedAt: serverTimestamp(),
-        });
-      }
-    });
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('currently held or confirmed')) {
-      throw error;
-    }
-    handleFirestoreError(error, OperationType.WRITE, `bookings/${bookingId}`);
+  if (input.waitlistRequestId) {
+    await supabase
+      .from('waitlist')
+      .update({ status: 'booked' })
+      .eq('id', input.waitlistRequestId);
   }
 
   invalidateAdminBookingCache(input.date);
   invalidateAdminSlotLocksCache(input.date);
+  return parseBookingRow(bookingRow as Record<string, unknown>);
+}
 
+export async function lookupGuestBookingPass(
+  referenceCodeInput: string,
+  phoneInput: string
+): Promise<BookingPassRecord | null> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return null;
+  const ref = normalizeReferenceCode(referenceCodeInput);
+  const phone = normalizeIndianPhone(phoneInput);
+  if (!ref || !phone) return null;
+
+  const { data, error } = await supabase.rpc('lookup_booking_pass', {
+    p_reference: ref,
+    p_phone: phone,
+  });
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) return null;
+  const b = parseBookingRow(row as Record<string, unknown>);
   return {
-    id: bookingId,
-    referenceCode,
-    passKey,
-    chairId,
-    slotKey: primarySlotKey,
-    slotCount,
-    slotKeys,
-    estimatedMinutes,
-    date: input.date,
-    hour: input.hour,
-    startEpochMs,
-    serviceId: cleanServiceId,
-    serviceName: cleanServiceName,
-    priceLabel: cleanPrice,
-    customerName: cleanName,
-    customerPhone: cleanPhone,
-    notes: cleanNotes,
-    status: 'confirmed',
-    source,
+    passKey: buildBookingPassKey(b.referenceCode, phone),
+    bookingId: b.id,
+    referenceCode: b.referenceCode,
+    chairId: b.chairId,
+    date: b.date,
+    hour: b.hour,
+    slotKey: b.slotKey,
+    slotCount: b.slotCount,
+    slotKeys: b.slotKeys,
+    estimatedMinutes: b.estimatedMinutes,
+    startEpochMs: b.startEpochMs,
+    serviceName: b.serviceName,
+    priceLabel: b.priceLabel,
+    customerName: b.customerName,
+    notes: b.notes,
+    status: b.status,
     paymentTerms: 'pay_at_studio',
-    expiresAtMs,
-    createdAtMs: nowMs,
+    expiresAtMs: b.expiresAtMs ?? null,
+    updatedAt: b.updatedAt ?? null,
   };
 }
 
-/**
- * Exact-key guest self-service lookup requiring BOTH exact Reference Code and mobile number.
- */
-export async function lookupGuestBookingPass(
-  rawReferenceCode: string,
-  rawPhone: string
-): Promise<BookingPassRecord | null> {
-  const refCode = normalizeReferenceCode(rawReferenceCode);
-  const phone = normalizeIndianPhone(rawPhone);
-  if (!/^BB-[A-Z0-9-]{4,22}$/.test(refCode)) {
-    throw new Error('Please enter a valid booking reference (e.g., BB-261215-A4K9).');
-  }
-  if (!phone) {
-    throw new Error('Please enter the 10-digit mobile number used when booking.');
-  }
-
-  const passKey = buildBookingPassKey(refCode, phone);
-  const snap = await getDoc(doc(db, 'bookingPasses', passKey));
-  if (!snap.exists()) {
-    return null;
-  }
-  return parseBookingPassDoc(passKey, snap.data() as Record<string, unknown>);
-}
-
-/**
- * Atomic Guest Self-Service Reschedule using a single transaction (>= 2 hours before start).
- */
 export async function rescheduleGuestBooking(
   pass: BookingPassRecord,
   newDate: string,
   newHour: number
 ): Promise<BookingPassRecord> {
-  const eligibility = canModifyBookingOnline(pass);
-  if (!eligibility.allowed) {
-    throw new Error(
-      eligibility.reason === 'within_cutoff'
-        ? 'Online rescheduling closes 2 hours before your slot. Please call or WhatsApp our Ambur desk directly.'
-        : eligibility.reason === 'expired'
-        ? 'Your 3-hour slot hold expired. Please reserve a fresh open slot.'
-        : 'This appointment can no longer be rescheduled.'
-    );
+  const supabase = requireSupabase();
+  if (!canModifyBookingOnline(pass)) {
+    throw new Error('Online rescheduling closes 2 hours before the appointment.');
   }
-
-  const minHour = getMinHourForChair(pass.chairId);
-  if (newHour < minHour || newHour + pass.slotCount > CLOSING_HOUR) {
-    throw new Error('Please choose a valid time block within studio hours.');
-  }
-
-  const newStartEpochMs = computeSlotStartEpochMs(newDate, newHour);
-  if (newStartEpochMs <= Date.now()) {
-    throw new Error('Please choose a future appointment time.');
-  }
-
-  const newHours = getConsecutiveHours(newHour, pass.slotCount);
-  const newSlotKeys = newHours.map((hr) => buildSlotKey(newDate, hr, pass.chairId));
-  const newPrimarySlotKey = newSlotKeys[0];
-  const oldSlotKeys = pass.slotKeys;
-  const newExpiresAtTs = Timestamp.fromMillis(computeHoldExpiryMs());
-
-  const oldRefs = oldSlotKeys.map((k) => doc(db, 'slotLocks', k));
-  const newRefs = newSlotKeys.map((k) => doc(db, 'slotLocks', k));
-  const bookingRef = doc(db, 'bookings', pass.bookingId);
-  const passRef = doc(db, 'bookingPasses', pass.passKey);
-
-  try {
-    await runTransaction(db, async (tx) => {
-      const [oldSnaps, newSnaps] = await Promise.all([
-        Promise.all(oldRefs.map((ref) => tx.get(ref))),
-        Promise.all(newRefs.map((ref) => tx.get(ref))),
-      ]);
-      const txNowMs = Date.now();
-
-      for (const snap of newSnaps) {
-        if (!snap.exists()) continue;
-        const parsed = parseSlotLockDoc(snap.id, snap.data() as Record<string, unknown>);
-        if (parsed && parsed.bookingId !== pass.bookingId && isSlotLockBlocking(parsed, txNowMs)) {
-          throw new Error(
-            'That time block was just reserved by another guest. Please select another open slot.'
-          );
-        }
-      }
-
-      oldSnaps.forEach((snap, idx) => {
-        const key = oldSlotKeys[idx];
-        if (!newSlotKeys.includes(key) && snap.exists()) {
-          const parsed = parseSlotLockDoc(snap.id, snap.data() as Record<string, unknown>);
-          if (!parsed || parsed.bookingId === pass.bookingId) {
-            tx.delete(oldRefs[idx]);
-          }
-        }
-      });
-
-      for (let i = 0; i < newHours.length; i++) {
-        const newKey = newSlotKeys[i];
-        if (!oldSlotKeys.includes(newKey)) {
-          tx.set(newRefs[i], {
-            date: newDate,
-            chairId: pass.chairId,
-            hour: newHours[i],
-            status: pass.status === 'confirmed' ? 'confirmed' : 'held',
-            bookingId: pass.bookingId,
-            expiresAt:
-              pass.status === 'held'
-                ? newExpiresAtTs
-                : pass.expiresAtMs
-                ? Timestamp.fromMillis(pass.expiresAtMs)
-                : newExpiresAtTs,
-            updatedAt: serverTimestamp(),
-          });
-        }
-      }
-
-      tx.update(bookingRef, {
-        date: newDate,
-        hour: newHour,
-        slotKey: newPrimarySlotKey,
-        slotKeys: newSlotKeys,
-        startEpochMs: newStartEpochMs,
-        updatedAt: serverTimestamp(),
-      });
-
-      tx.update(passRef, {
-        date: newDate,
-        hour: newHour,
-        slotKey: newPrimarySlotKey,
-        slotKeys: newSlotKeys,
-        startEpochMs: newStartEpochMs,
-        updatedAt: serverTimestamp(),
-      });
-    });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    if (msg.includes('was just reserved by another guest')) {
-      throw error;
-    }
-    if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('already')) {
-      throw new Error(
-        'That time block was just reserved or your 2-hour reschedule window has closed. Please refresh and try another open slot.'
-      );
-    }
-    throw error;
-  }
-
+  const phone = pass.passKey.split('_')[1] || '';
+  const { data, error } = await supabase.rpc('reschedule_booking_pass', {
+    p_reference: pass.referenceCode,
+    p_phone: phone,
+    p_new_date: newDate,
+    p_new_time: newHour,
+  });
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  const b = parseBookingRow((row ?? {}) as Record<string, unknown>);
   return {
     ...pass,
-    date: newDate,
-    hour: newHour,
-    slotKey: newPrimarySlotKey,
-    slotKeys: newSlotKeys,
-    startEpochMs: newStartEpochMs,
+    date: b.date,
+    hour: b.hour,
+    slotKey: b.slotKey,
+    slotKeys: b.slotKeys,
+    startEpochMs: b.startEpochMs,
+    status: b.status,
+    expiresAtMs: b.expiresAtMs ?? null,
   };
 }
 
-/**
- * Atomic Guest Self-Service Cancellation inside a single transaction.
- */
 export async function cancelGuestBooking(pass: BookingPassRecord): Promise<BookingPassRecord> {
-  const eligibility = canModifyBookingOnline(pass);
-  if (!eligibility.allowed) {
-    throw new Error(
-      eligibility.reason === 'within_cutoff'
-        ? 'Online cancellation closes 2 hours before your slot. Please call or WhatsApp our studio desk directly.'
-        : eligibility.reason === 'expired'
-        ? 'This 3-hour hold has already expired.'
-        : 'This appointment is already closed.'
-    );
+  const supabase = requireSupabase();
+  if (!canModifyBookingOnline(pass)) {
+    throw new Error('Online cancellation closes 2 hours before the appointment.');
   }
-
-  const slotRefs = pass.slotKeys.map((k) => doc(db, 'slotLocks', k));
-  const bookingRef = doc(db, 'bookings', pass.bookingId);
-  const passRef = doc(db, 'bookingPasses', pass.passKey);
-
-  try {
-    await runTransaction(db, async (tx) => {
-      const snaps = await Promise.all(slotRefs.map((ref) => tx.get(ref)));
-      snaps.forEach((snap, idx) => {
-        if (snap.exists()) {
-          const parsed = parseSlotLockDoc(snap.id, snap.data() as Record<string, unknown>);
-          if (!parsed || parsed.bookingId === pass.bookingId) {
-            tx.delete(slotRefs[idx]);
-          }
-        }
-      });
-
-      tx.update(bookingRef, {
-        status: 'cancelled',
-        updatedAt: serverTimestamp(),
-      });
-      tx.update(passRef, {
-        status: 'cancelled',
-        updatedAt: serverTimestamp(),
-      });
-    });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    if (msg.toLowerCase().includes('permission')) {
-      throw new Error(
-        'Unable to cancel online (you may be within 2 hours of your appointment). Please call or WhatsApp our studio desk.'
-      );
-    }
-    throw error;
-  }
-
+  const phone = pass.passKey.split('_')[1] || '';
+  const { error } = await supabase.rpc('cancel_booking_pass', {
+    p_reference: pass.referenceCode,
+    p_phone: phone,
+  });
+  if (error) throw new Error(error.message);
   return {
     ...pass,
     status: 'cancelled',
+    expiresAtMs: null,
   };
 }
 
 export async function createWaitlistRequest(
   input: CreateWaitlistInput
 ): Promise<WaitlistRequestRecord> {
-  const cleanName = input.customerName.trim().slice(0, 80);
-  const cleanPhone = normalizeIndianPhone(input.customerPhone);
-  const cleanNotes = input.notes.trim().slice(0, 280);
-  const cleanServiceId = input.serviceId.trim().slice(0, 40);
-  const cleanServiceName = input.serviceName.trim().slice(0, 80);
-  const cleanPrice = input.priceLabel.trim().slice(0, 32);
-
-  if (cleanName.length < 2) {
-    throw new Error('Please enter your full name.');
+  const supabase = requireSupabase();
+  const normalizedPhone = normalizeIndianPhone(input.customerPhone);
+  if (!normalizedPhone) {
+    throw new Error('Please enter a valid 10-digit Indian mobile / WhatsApp number.');
   }
-  if (!cleanPhone) {
-    throw new Error('Please enter a valid 10-digit WhatsApp mobile number.');
-  }
-
-  const chairId: ChairId = input.chairId === 'bridal' ? 'bridal' : 'salon';
-  const preferredWindow: WaitlistWindow =
-    input.preferredWindow === 'muhurtham' && chairId !== 'bridal'
-      ? 'morning'
-      : input.preferredWindow;
-  const compactDate = input.date.replace(/-/g, '');
-  const requestId = `wl_${compactDate}_${randomToken(8).toLowerCase()}`;
-
-  await setDoc(doc(db, 'waitlistRequests', requestId), {
-    date: input.date,
-    chairId,
-    preferredWindow,
-    serviceId: cleanServiceId,
-    serviceName: cleanServiceName,
-    priceLabel: cleanPrice,
-    estimatedMinutes: Math.min(480, Math.max(5, Math.round(input.estimatedMinutes))),
-    slotCount: Math.min(MAX_CONSECUTIVE_SLOTS, Math.max(1, Math.floor(input.slotCount))),
-    customerName: cleanName,
-    customerPhone: cleanPhone,
-    notes: cleanNotes,
-    status: 'waiting',
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-
-  return {
-    id: requestId,
-    date: input.date,
-    chairId,
-    preferredWindow,
-    serviceId: cleanServiceId,
-    serviceName: cleanServiceName,
-    priceLabel: cleanPrice,
-    estimatedMinutes: input.estimatedMinutes,
-    slotCount: input.slotCount,
-    customerName: cleanName,
-    customerPhone: cleanPhone,
-    notes: cleanNotes,
-    status: 'waiting',
-  };
+  const { data, error } = await supabase
+    .from('waitlist')
+    .insert({
+      date: input.date,
+      chair: input.chairId,
+      preferred_window: input.preferredWindow,
+      service_id: input.serviceId,
+      service_name: input.serviceName,
+      price_label: input.priceLabel,
+      estimated_minutes: input.estimatedMinutes,
+      slot_count: input.slotCount,
+      customer_name: input.customerName.trim(),
+      customer_phone: normalizedPhone,
+      notes: input.notes.trim(),
+      status: 'waiting',
+    })
+    .select('*')
+    .single();
+  if (error) throw new Error(error.message);
+  return parseWaitlistRow(data as Record<string, unknown>);
 }
 
 export async function updateWaitlistStatus(
   requestId: string,
   status: WaitlistStatus
 ): Promise<void> {
-  try {
-    await runTransaction(db, async (tx) => {
-      tx.update(doc(db, 'waitlistRequests', requestId), {
-        status,
-        updatedAt: serverTimestamp(),
-      });
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `waitlistRequests/${requestId}`);
-  }
+  const supabase = requireSupabase();
+  const { error } = await supabase.from('waitlist').update({ status }).eq('id', requestId);
+  if (error) throw new Error(error.message);
 }
 
-/**
- * Owner confirms a held booking inside a transaction.
- * MUST FAIL if the slot lock is missing or was already claimed by another booking after expiry.
- */
 export async function confirmBookingSlot(booking: BookingRecord): Promise<void> {
-  const bookingRef = doc(db, 'bookings', booking.id);
-  const passRef = booking.passKey ? doc(db, 'bookingPasses', booking.passKey) : null;
-  const linkedSlotKeys = getBookingSlotKeys(booking);
-  const slotRefs = linkedSlotKeys.map((sk) => doc(db, 'slotLocks', sk));
+  const supabase = requireSupabase();
+  const { error: slotErr } = await supabase
+    .from('booking_slots')
+    .update({ status: 'confirmed', expires_at: null })
+    .eq('booking_id', booking.id);
+  if (slotErr) throw new Error(slotErr.message);
 
-  try {
-    await runTransaction(db, async (tx) => {
-      const [bookingSnap, lockSnaps, passSnap] = await Promise.all([
-        tx.get(bookingRef),
-        Promise.all(slotRefs.map((ref) => tx.get(ref))),
-        passRef ? tx.get(passRef) : Promise.resolve(null),
-      ]);
-      if (!bookingSnap.exists()) {
-        throw new Error('Booking record no longer exists.');
-      }
-      const currentStatus = String(bookingSnap.data().status || '');
-      if (currentStatus !== 'held') {
-        throw new Error(`Booking cannot be confirmed because its status is "${currentStatus}".`);
-      }
+  const { error: bookingErr } = await supabase
+    .from('bookings')
+    .update({ status: 'confirmed', expires_at: null })
+    .eq('id', booking.id);
+  if (bookingErr) throw new Error(bookingErr.message);
 
-      for (const lockSnap of lockSnaps) {
-        if (!lockSnap.exists()) {
-          throw new Error(
-            'Cannot confirm: the hold lock was already released or overtaken by another booking.'
-          );
-        }
-        const parsed = parseSlotLockDoc(
-          lockSnap.id,
-          lockSnap.data() as Record<string, unknown>
-        );
-        if (!parsed || parsed.bookingId !== booking.id) {
-          throw new Error(
-            'Cannot confirm: this hold expired and the slot was already taken by another customer.'
-          );
-        }
-      }
-
-      lockSnaps.forEach((_, idx) => {
-        tx.update(slotRefs[idx], {
-          status: 'confirmed',
-          updatedAt: serverTimestamp(),
-        });
-      });
-
-      tx.update(bookingRef, {
-        status: 'confirmed',
-        updatedAt: serverTimestamp(),
-      });
-
-      if (passRef && passSnap?.exists()) {
-        tx.update(passRef, {
-          status: 'confirmed',
-          updatedAt: serverTimestamp(),
-        });
-      }
-    });
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      (error.message.startsWith('Cannot confirm:') ||
-        error.message.includes('Booking record') ||
-        error.message.includes('Booking cannot be confirmed'))
-    ) {
-      throw error;
-    }
-    const msg = error instanceof Error ? error.message : String(error);
-    if (msg.toLowerCase().includes('permission')) {
-      console.error('confirmBookingSlot permission denied:', error);
-      throw new Error(
-        'Cannot confirm: permission denied updating this booking or slot lock. Please verify owner sign-in or deploy the latest Firestore security rules.'
-      );
-    }
-    handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
-  }
-  invalidateAdminBookingCache(booking.date);
-  invalidateAdminSlotLocksCache(booking.date);
-}
-
-async function releaseBookingWithStatus(
-  booking: BookingRecord,
-  nextStatus: 'rejected' | 'cancelled'
-): Promise<void> {
-  const bookingRef = doc(db, 'bookings', booking.id);
-  const passRef = booking.passKey ? doc(db, 'bookingPasses', booking.passKey) : null;
-  const linkedSlotKeys = getBookingSlotKeys(booking);
-  const slotRefs = linkedSlotKeys.map((sk) => doc(db, 'slotLocks', sk));
-
-  try {
-    await runTransaction(db, async (tx) => {
-      const [lockSnaps, passSnap] = await Promise.all([
-        Promise.all(slotRefs.map((ref) => tx.get(ref))),
-        passRef ? tx.get(passRef) : Promise.resolve(null),
-      ]);
-
-      tx.update(bookingRef, {
-        status: nextStatus,
-        updatedAt: serverTimestamp(),
-      });
-
-      if (passRef && passSnap?.exists()) {
-        tx.update(passRef, {
-          status: nextStatus,
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      // Safely release ONLY locks still belonging to this booking so newer bookings are untouched
-      lockSnaps.forEach((snap, idx) => {
-        if (!snap.exists()) return;
-        const parsed = parseSlotLockDoc(snap.id, snap.data() as Record<string, unknown>);
-        if (parsed && parsed.bookingId === booking.id) {
-          tx.delete(slotRefs[idx]);
-        }
-      });
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
-  }
   invalidateAdminBookingCache(booking.date);
   invalidateAdminSlotLocksCache(booking.date);
 }
 
 export async function rejectBookingSlot(booking: BookingRecord): Promise<void> {
-  return releaseBookingWithStatus(booking, 'rejected');
+  const supabase = requireSupabase();
+  await supabase.from('booking_slots').delete().eq('booking_id', booking.id);
+  const { error } = await supabase
+    .from('bookings')
+    .update({ status: 'rejected', expires_at: null })
+    .eq('id', booking.id);
+  if (error) throw new Error(error.message);
+  invalidateAdminBookingCache(booking.date);
+  invalidateAdminSlotLocksCache(booking.date);
 }
 
 export async function cancelAndReleaseBooking(booking: BookingRecord): Promise<void> {
-  return releaseBookingWithStatus(booking, 'cancelled');
+  const supabase = requireSupabase();
+  await supabase.from('booking_slots').delete().eq('booking_id', booking.id);
+  const { error } = await supabase
+    .from('bookings')
+    .update({ status: 'cancelled', expires_at: null })
+    .eq('id', booking.id);
+  if (error) throw new Error(error.message);
+  invalidateAdminBookingCache(booking.date);
+  invalidateAdminSlotLocksCache(booking.date);
 }
 
 export async function completeBooking(booking: BookingRecord): Promise<void> {
-  const bookingRef = doc(db, 'bookings', booking.id);
-  const passRef = booking.passKey ? doc(db, 'bookingPasses', booking.passKey) : null;
-
-  try {
-    await runTransaction(db, async (tx) => {
-      const passSnap = passRef ? await tx.get(passRef) : null;
-      tx.update(bookingRef, {
-        status: 'completed',
-        updatedAt: serverTimestamp(),
-      });
-      if (passRef && passSnap?.exists()) {
-        tx.update(passRef, {
-          status: 'completed',
-          updatedAt: serverTimestamp(),
-        });
-      }
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
-  }
+  const supabase = requireSupabase();
+  const { error } = await supabase
+    .from('bookings')
+    .update({ status: 'completed' })
+    .eq('id', booking.id);
+  if (error) throw new Error(error.message);
   invalidateAdminBookingCache(booking.date);
 }
 
@@ -1715,25 +1205,25 @@ export async function toggleStudioHourBlock(
   hour: number,
   currentlyBlocked: boolean,
   chairId: ChairId = 'salon',
-  existingSlotKey?: string
+  _existingSlotKey?: string
 ): Promise<void> {
-  const slotKey = existingSlotKey || buildSlotKey(date, hour, chairId);
-  const lockRef = doc(db, 'slotLocks', slotKey);
-  try {
-    if (currentlyBlocked) {
-      await deleteDoc(lockRef);
-    } else {
-      await setDoc(lockRef, {
-        date,
-        chairId,
-        hour,
-        status: 'blocked',
-        bookingId: 'studio_block',
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `slotLocks/${slotKey}`);
+  const supabase = requireSupabase();
+  if (currentlyBlocked) {
+    const { error } = await supabase
+      .from('blocked_slots')
+      .delete()
+      .eq('date', date)
+      .eq('chair', chairId)
+      .eq('time', hour);
+    if (error) throw new Error(error.message);
+  } else {
+    const { error } = await supabase
+      .from('blocked_slots')
+      .upsert(
+        { date, chair: chairId, time: hour, reason: 'Blocked by studio' },
+        { onConflict: 'date,time,chair' }
+      );
+    if (error) throw new Error(error.message);
   }
   invalidateAdminSlotLocksCache(date);
 }
@@ -1742,45 +1232,85 @@ export async function batchToggleDayChairBlocks(
   date: string,
   chairId: ChairId,
   mode: 'block_open' | 'unblock_all',
-  currentLocks: Record<number, SlotLockRecord>
+  locks: Record<number, SlotLockRecord>
 ): Promise<number> {
   const hours = getHoursForChair(chairId);
-  const batch = writeBatch(db);
-  const nowMs = Date.now();
-  let changed = 0;
-
-  for (const hour of hours) {
-    const existing = currentLocks[hour];
-    if (mode === 'block_open') {
-      const hasActiveGuest = Boolean(
-        existing && existing.status !== 'blocked' && !isSlotLockExpired(existing, nowMs)
-      );
-      if (hasActiveGuest || existing?.status === 'blocked') continue;
-      const slotKey = existing?.slotKey || buildSlotKey(date, hour, chairId);
-      batch.set(doc(db, 'slotLocks', slotKey), {
-        date,
-        chairId,
-        hour,
-        status: 'blocked',
-        bookingId: 'studio_block',
-        updatedAt: serverTimestamp(),
-      });
-      changed += 1;
-    } else {
-      if (existing?.status !== 'blocked') continue;
-      const slotKey = existing.slotKey || buildSlotKey(date, hour, chairId);
-      batch.delete(doc(db, 'slotLocks', slotKey));
-      changed += 1;
-    }
+  const supabase = requireSupabase();
+  if (mode === 'block_open') {
+    const openHours = hours.filter((hr) => {
+      const existing = locks[hr];
+      return !existing || (existing.status === 'held' && isSlotLockExpired(existing));
+    });
+    if (openHours.length === 0) return 0;
+    const rows = openHours.map((hr) => ({
+      date,
+      chair: chairId,
+      time: hr,
+      reason: 'Blocked by studio',
+    }));
+    const { error } = await supabase
+      .from('blocked_slots')
+      .upsert(rows, { onConflict: 'date,time,chair' });
+    if (error) throw new Error(error.message);
+    invalidateAdminSlotLocksCache(date);
+    return openHours.length;
+  } else {
+    const blockedHours = hours.filter((hr) => locks[hr]?.status === 'blocked');
+    if (blockedHours.length === 0) return 0;
+    const { error } = await supabase
+      .from('blocked_slots')
+      .delete()
+      .eq('date', date)
+      .eq('chair', chairId)
+      .in('time', blockedHours);
+    if (error) throw new Error(error.message);
+    invalidateAdminSlotLocksCache(date);
+    return blockedHours.length;
   }
+}
 
-  if (changed === 0) return 0;
+export async function rescheduleAdminBooking(
+  booking: BookingRecord,
+  newDate: string,
+  newHour: number
+): Promise<void> {
+  const supabase = requireSupabase();
+  const slotCount = getBookingSlotCount(booking);
+  const hours = getConsecutiveHours(newHour, slotCount);
+  const newSlotKeys = getConsecutiveSlotKeys(newDate, newHour, slotCount, booking.chairId);
+  const newStartEpochMs = computeSlotStartEpochMs(newDate, newHour);
+  const slotStatus = booking.status === 'confirmed' ? 'confirmed' : 'held';
+  const newExpiresAt = slotStatus === 'held' ? new Date(computeHoldExpiryMs()).toISOString() : null;
 
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `slotLocks/${date}/${chairId}`);
-  }
-  invalidateAdminSlotLocksCache(date);
-  return changed;
+  await supabase.from('booking_slots').delete().eq('booking_id', booking.id);
+
+  const slotRows = hours.map((hr, idx) => ({
+    date: newDate,
+    time: hr,
+    chair: booking.chairId,
+    slot_key: newSlotKeys[idx],
+    status: slotStatus,
+    booking_id: booking.id,
+    expires_at: newExpiresAt,
+  }));
+  const { error: slotsErr } = await supabase.from('booking_slots').insert(slotRows);
+  if (slotsErr) throw new Error(slotsErr.message);
+
+  const { error: bookingErr } = await supabase
+    .from('bookings')
+    .update({
+      date: newDate,
+      time: newHour,
+      slot_key: newSlotKeys[0],
+      slot_keys: newSlotKeys,
+      start_epoch_ms: newStartEpochMs,
+      expires_at: newExpiresAt,
+    })
+    .eq('id', booking.id);
+  if (bookingErr) throw new Error(bookingErr.message);
+
+  invalidateAdminBookingCache(booking.date);
+  invalidateAdminBookingCache(newDate);
+  invalidateAdminSlotLocksCache(booking.date);
+  invalidateAdminSlotLocksCache(newDate);
 }

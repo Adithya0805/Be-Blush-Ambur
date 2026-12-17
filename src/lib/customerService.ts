@@ -1,15 +1,4 @@
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  serverTimestamp,
-  setDoc,
-  Timestamp,
-  updateDoc,
-} from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { getSupabaseClient } from './supabaseClient';
 import {
   CustomerProfileRecord,
   normalizeCustomerPhoneKey,
@@ -26,9 +15,10 @@ let memoryCustomersFetchedAt = 0;
 
 function readTimestampMs(raw: unknown): number | undefined {
   if (!raw) return undefined;
-  if (raw instanceof Timestamp) return raw.toMillis();
-  if (typeof (raw as { toMillis?: () => number }).toMillis === 'function') {
-    return (raw as { toMillis: () => number }).toMillis();
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string') {
+    const ms = Date.parse(raw);
+    return Number.isNaN(ms) ? undefined : ms;
   }
   return undefined;
 }
@@ -104,49 +94,36 @@ export async function fetchAdminCustomerProfiles(options?: {
     }
   }
 
-  try {
-    // Standard Firestore getDocs (rather than db.pipeline()) is used so offline persistentLocalCache
-    // and owner-only security rules on /customers apply uniformly with low Spark-plan reads.
-    const snapshot = await getDocs(collection(db, 'customers'));
-    const items: CustomerProfileRecord[] = [];
-    snapshot.forEach((docSnap) => {
-      const d = docSnap.data() as Record<string, unknown>;
-      const parsed = sanitizeCustomerProfileInput({
-        ...(d as Partial<CustomerProfileRecord>),
-        id: docSnap.id,
-        createdAtMs: readTimestampMs(d.createdAt),
-        updatedAtMs: readTimestampMs(d.updatedAt),
-      });
-      if (parsed) {
-        items.push(parsed);
-      }
-    });
-    writeCustomersCache(items);
-    return { profiles: items, fromCache: false };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'customers');
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return { profiles: readCustomersCache() ?? [], fromCache: true };
   }
-}
 
-function buildCustomerFirestorePayload(
-  record: CustomerProfileRecord,
-  isCreate: boolean
-): Record<string, unknown> {
-  const payload: Record<string, unknown> = {
-    id: record.id,
-    phoneDigits: record.phoneDigits,
-    phoneDisplay: record.phoneDisplay,
-    name: record.name,
-    vip: Boolean(record.vip),
-    preferredChair: record.preferredChair,
-    tags: record.tags,
-    notes: record.notes,
-    updatedAt: serverTimestamp(),
-  };
-  if (isCreate) {
-    payload.createdAt = serverTimestamp();
-  }
-  return payload;
+  // Customer directory is derived from bookings in Supabase (and optional local/DB notes)
+  const { data, error } = await supabase
+    .from('bookings')
+    .select('id, customer_name, customer_phone, chair, created_at, updated_at')
+    .order('created_at', { ascending: false })
+    .limit(500);
+  if (error) throw error;
+
+  const byPhone = new Map<string, CustomerProfileRecord>();
+  (data ?? []).forEach((row: Record<string, unknown>) => {
+    const parsed = sanitizeCustomerProfileInput({
+      phoneDigits: String(row.customer_phone ?? ''),
+      phoneDisplay: String(row.customer_phone ?? ''),
+      name: String(row.customer_name ?? 'Guest'),
+      preferredChair: row.chair === 'bridal' ? 'bridal' : 'salon',
+      createdAtMs: readTimestampMs(row.created_at),
+      updatedAtMs: readTimestampMs(row.updated_at),
+    });
+    if (parsed && !byPhone.has(parsed.id)) {
+      byPhone.set(parsed.id, parsed);
+    }
+  });
+  const items = Array.from(byPhone.values());
+  writeCustomersCache(items);
+  return { profiles: items, fromCache: false };
 }
 
 export async function saveAdminCustomerProfile(
@@ -157,18 +134,6 @@ export async function saveAdminCustomerProfile(
     throw new Error(
       'Enter a valid customer name (min 2 chars) and 10-digit WhatsApp/mobile number.'
     );
-  }
-
-  const ref = doc(db, 'customers', clean.id);
-  try {
-    const existing = await getDoc(ref);
-    if (!existing.exists()) {
-      await setDoc(ref, buildCustomerFirestorePayload(clean, true));
-    } else {
-      await updateDoc(ref, buildCustomerFirestorePayload(clean, false));
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `customers/${clean.id}`);
   }
 
   const saved: CustomerProfileRecord = {
@@ -186,12 +151,6 @@ export async function deleteAdminCustomerProfile(phoneKeyOrId: string): Promise<
   if (!key || key.length < 10) {
     throw new Error('Invalid customer profile ID.');
   }
-  try {
-    await deleteDoc(doc(db, 'customers', key));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `customers/${key}`);
-  }
-
   const current = readCustomersCache() ?? memoryCustomers ?? [];
   writeCustomersCache(current.filter((c) => c.id !== key));
 }
