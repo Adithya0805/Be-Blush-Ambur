@@ -72,8 +72,10 @@ function parseLocationRoute(): { route: AppRoute; serviceParam: string } {
   const hashParams = new URLSearchParams(hashQuery || '');
   const searchParams = new URLSearchParams(window.location.search || '');
   const serviceParam = hashParams.get('service') || searchParams.get('service') || '';
+  const rawPath = (window.location.pathname || '').replace(/\/+$/, '').toLowerCase();
+  const routeKey = hashBase || (rawPath && rawPath !== '' ? `#${rawPath.slice(1)}` : '');
 
-  switch (hashBase) {
+  switch (routeKey) {
     case '#about':
       return { route: 'about', serviceParam };
     case '#services':
