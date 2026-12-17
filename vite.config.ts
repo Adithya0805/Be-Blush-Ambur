@@ -2,13 +2,48 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, loadEnv} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({mode}) => {
+  const env = loadEnv(mode, process.cwd(), '');
   return {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'local-api-book-slot',
+        apply: 'serve',
+        configureServer(server) {
+          server.middlewares.use('/api/book-slot', async (req, res, next) => {
+            if (req.method !== 'POST') return next();
+            Object.assign(process.env, env);
+            const chunks: Buffer[] = [];
+            req.on('data', (c: Buffer) => chunks.push(c));
+            req.on('end', async () => {
+              try {
+                const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+                const { default: handler } = await import('./api/book-slot.ts');
+                await handler(
+                  { method: 'POST', body, headers: req.headers as Record<string, string | string[] | undefined> },
+                  {
+                    status: (code: number) => ({
+                      json: (data: unknown) => {
+                        res.statusCode = code;
+                        res.setHeader('Content-Type', 'application/json');
+                        res.end(JSON.stringify(data));
+                      },
+                    }),
+                  }
+                );
+              } catch (err) {
+                res.statusCode = 500;
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Local API error' }));
+              }
+            });
+          });
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
