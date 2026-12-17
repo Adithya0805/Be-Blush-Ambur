@@ -953,55 +953,35 @@ export function subscribeAdminWaitlist(
 }
 
 export async function createSlotHold(input: CreateSlotHoldInput): Promise<BookingRecord> {
-  const supabase = requireSupabase();
+  requireSupabase();
   const chairId: ChairId = input.chairId || 'salon';
   const normalizedPhone = normalizeIndianPhone(input.customerPhone);
   if (!normalizedPhone) {
     throw new Error('Please enter a valid 10-digit Indian mobile / WhatsApp number.');
   }
   const slotCount = input.slotCount ?? calculateRequiredSlots(input.estimatedMinutes ?? 60);
-  const turnstileSiteKey =
-    typeof import.meta !== 'undefined' && import.meta.env
-      ? String(import.meta.env.VITE_TURNSTILE_SITE_KEY || '').trim()
-      : '';
 
-  if (turnstileSiteKey || input.turnstileToken) {
-    const resp = await fetch('/api/book-slot', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        turnstileToken: input.turnstileToken || '',
-        p_date: input.date,
-        p_time: input.hour,
-        p_chair: chairId,
-        p_slot_count: slotCount,
-        p_service_id: input.serviceId,
-        p_service_ids: input.serviceIds && input.serviceIds.length > 0 ? input.serviceIds : null,
-        p_customer_name: input.customerName.trim(),
-        p_customer_phone: normalizedPhone,
-        p_notes: input.notes.trim(),
-      }),
-    });
-    const json = (await resp.json()) as { data?: Record<string, unknown>; error?: string };
-    if (!resp.ok || json.error) {
-      throw new Error(json.error || 'Unable to create booking.');
-    }
-    return parseBookingRow((json.data ?? {}) as Record<string, unknown>);
-  }
-
-  const { data, error } = await supabase.rpc('create_booking_request', {
-    p_date: input.date,
-    p_time: input.hour,
-    p_chair: chairId,
-    p_slot_count: slotCount,
-    p_service_id: input.serviceId,
-    p_service_ids: input.serviceIds && input.serviceIds.length > 0 ? input.serviceIds : null,
-    p_customer_name: input.customerName.trim(),
-    p_customer_phone: normalizedPhone,
-    p_notes: input.notes.trim(),
+  const resp = await fetch('/api/book-slot', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      turnstileToken: input.turnstileToken || '',
+      p_date: input.date,
+      p_time: input.hour,
+      p_chair: chairId,
+      p_slot_count: slotCount,
+      p_service_id: input.serviceId,
+      p_service_ids: input.serviceIds && input.serviceIds.length > 0 ? input.serviceIds : null,
+      p_customer_name: input.customerName.trim(),
+      p_customer_phone: normalizedPhone,
+      p_notes: input.notes.trim(),
+    }),
   });
-  if (error) throw new Error(error.message);
-  return parseBookingRow((data ?? {}) as Record<string, unknown>);
+  const json = (await resp.json()) as { data?: Record<string, unknown>; error?: string };
+  if (!resp.ok || json.error) {
+    throw new Error(json.error || 'Unable to create booking.');
+  }
+  return parseBookingRow((json.data ?? {}) as Record<string, unknown>);
 }
 
 export async function createAdminWalkInBooking(
@@ -1014,59 +994,26 @@ export async function createAdminWalkInBooking(
     throw new Error('Please enter a valid 10-digit Indian mobile / WhatsApp number.');
   }
   const slotCount = input.slotCount ?? calculateRequiredSlots(input.estimatedMinutes ?? 60);
-  const { bookingId, referenceCode } = generateBookingIds(input.date, input.hour);
-  const passKey = buildBookingPassKey(referenceCode, normalizedPhone);
-  const hours = getConsecutiveHours(input.hour, slotCount);
-  const slotKeys = getConsecutiveSlotKeys(input.date, input.hour, slotCount, chairId);
-
-  const { data: bookingRow, error: bookingErr } = await supabase
-    .from('bookings')
-    .insert({
-      id: bookingId,
-      reference_code: referenceCode,
-      pass_key: passKey,
-      chair: chairId,
-      date: input.date,
-      time: input.hour,
-      slot_count: slotCount,
-      estimated_minutes: Math.max(15, Number(input.estimatedMinutes) || slotCount * 60),
-      service_id: input.serviceId,
-      service_name: input.serviceName.trim(),
-      price_label: input.priceLabel.trim(),
-      customer_name: input.customerName.trim(),
-      customer_phone: normalizedPhone,
-      notes: input.notes.trim(),
-      status: 'confirmed',
-      source: input.source || 'walkin',
-    })
-    .select('*')
-    .single();
-  if (bookingErr) throw new Error(bookingErr.message);
-
-  const slotRows = hours.map((hr, idx) => ({
-    date: input.date,
-    time: hr,
-    chair: chairId,
-    slot_key: slotKeys[idx],
-    status: 'confirmed',
-    booking_id: bookingId,
-  }));
-  const { error: slotsErr } = await supabase.from('booking_slots').insert(slotRows);
-  if (slotsErr) {
-    await supabase.from('bookings').delete().eq('id', bookingId);
-    throw new Error(slotsErr.message);
-  }
-
-  if (input.waitlistRequestId) {
-    await supabase
-      .from('waitlist')
-      .update({ status: 'booked' })
-      .eq('id', input.waitlistRequestId);
-  }
+  const { data, error } = await supabase.rpc('admin_create_walkin_booking', {
+    p_date: input.date,
+    p_time: input.hour,
+    p_chair: chairId,
+    p_slot_count: slotCount,
+    p_service_id: input.serviceId,
+    p_service_name: input.serviceName.trim(),
+    p_price_label: input.priceLabel.trim(),
+    p_estimated_minutes: Math.max(15, Number(input.estimatedMinutes) || slotCount * 60),
+    p_customer_name: input.customerName.trim(),
+    p_customer_phone: normalizedPhone,
+    p_notes: input.notes.trim(),
+    p_source: input.source || 'walkin',
+    p_waitlist_id: input.waitlistRequestId || null,
+  });
+  if (error) throw new Error(error.message);
 
   invalidateAdminBookingCache(input.date);
   invalidateAdminSlotLocksCache(input.date);
-  return parseBookingRow(bookingRow as Record<string, unknown>);
+  return parseBookingRow((data ?? {}) as Record<string, unknown>);
 }
 
 export async function lookupGuestBookingPass(
