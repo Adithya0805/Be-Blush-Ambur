@@ -10,7 +10,9 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test": "npx tsx --test src/lib/*.test.ts",
-    "test:e2e": "npx playwright test"
+    "test:staging": "npx tsx --test src/lib/supabaseRlsIntegration.test.ts src/lib/migration007Live.test.ts src/lib/staging011Live.test.ts",
+    "test:e2e": "npx playwright test e2e/express-booking.mocked.spec.ts",
+    "test:e2e:staging": "npx playwright test --config=playwright.staging.config.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

@@ -12,10 +12,13 @@
 3. Create two Supabase Auth users in the staging project:
    - **Admin user** (`TEST_ADMIN_EMAIL`): insert its `auth.users.id` into `public.admins`.
    - **Non-admin user** (`TEST_NON_ADMIN_EMAIL`): do **not** add to `public.admins`.
-4. Populate an untracked `.env.test.local` (never commit):
+4. Copy `.env.test.example` to `.env.test.local` (gitignored, never commit) and populate with staging values:
+   - `STAGING_SUPABASE_REF=<staging_project_ref>` (fail-fast guard in `src/lib/stagingEnv.ts` aborts if this matches production `.env.local`!)
    - `VITE_SUPABASE_URL=<staging_url>`
    - `VITE_SUPABASE_ANON_KEY=<staging_anon_key>`
    - `SUPABASE_SERVICE_ROLE_KEY=<staging_service_role_key>` (server/test only)
    - `TEST_ADMIN_EMAIL`, `TEST_ADMIN_PASSWORD`, `TEST_NON_ADMIN_EMAIL`, `TEST_NON_ADMIN_PASSWORD`, `TEST_008_LIVE=true`
 5. For Vercel Preview deployments, bind `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Vercel **Preview** scope exclusively to the **staging** project.
-6. Execute `npm.cmd test` and `npm.cmd run test:e2e` against staging.
+6. Execute:
+   - `npm.cmd run test:staging` (runs `supabaseRlsIntegration.test.ts`, `migration007Live.test.ts`, `staging011Live.test.ts` against `.env.test.local`)
+   - `npm.cmd run test:e2e:staging` (runs `playwright.staging.config.ts` on isolated port `3100` with `reuseExistingServer: false`)
