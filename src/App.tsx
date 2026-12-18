@@ -15,19 +15,40 @@ import { Header } from './components/Header';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Footer } from './components/Footer';
 import { HomePage } from './components/HomePage';
-import { AboutPage } from './components/pages/AboutPage';
-import { ServicesPage } from './components/pages/ServicesPage';
-import { BridalPage } from './components/pages/BridalPage';
-import { AcademyPage } from './components/pages/AcademyPage';
-import { ContactPage } from './components/pages/ContactPage';
-import { GalleryHub } from './components/GalleryHub';
-import { LiveSlotsPage } from './components/LiveSlotsPage';
-import { LookDetailModal } from './components/LookDetailModal';
 import { OpeningGlowIntro } from './components/OpeningGlowIntro';
-import { BookingBagSheet } from './components/menu/BookingBagSheet';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PageTransition } from './components/EditorialMotion';
 import type { SelectedMenuPayload } from './components/SalonRateCard';
+
+const AboutPage = lazy(() =>
+  import('./components/pages/AboutPage').then((m) => ({ default: m.AboutPage }))
+);
+const ServicesPage = lazy(() =>
+  import('./components/pages/ServicesPage').then((m) => ({ default: m.ServicesPage }))
+);
+const BridalPage = lazy(() =>
+  import('./components/pages/BridalPage').then((m) => ({ default: m.BridalPage }))
+);
+const AcademyPage = lazy(() =>
+  import('./components/pages/AcademyPage').then((m) => ({ default: m.AcademyPage }))
+);
+const ContactPage = lazy(() =>
+  import('./components/pages/ContactPage').then((m) => ({ default: m.ContactPage }))
+);
+const GalleryHub = lazy(() =>
+  import('./components/GalleryHub').then((m) => ({ default: m.GalleryHub }))
+);
+const ExpressBookingPage = lazy(() =>
+  import('./components/booking/ExpressBookingPage').then((m) => ({
+    default: m.ExpressBookingPage,
+  }))
+);
+const BookingBagSheet = lazy(() =>
+  import('./components/menu/BookingBagSheet').then((m) => ({ default: m.BookingBagSheet }))
+);
+const LookDetailModal = lazy(() =>
+  import('./components/LookDetailModal').then((m) => ({ default: m.LookDetailModal }))
+);
 
 const AdminDashboard = lazy(() =>
   import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
@@ -107,10 +128,15 @@ function parseLocationRoute(): { route: AppRoute; serviceParam: string } {
 export function App() {
   const [currentRoute, setCurrentRoute] = useState<AppRoute>(() => parseLocationRoute().route);
 
-  // Luxury Opening Curtain Reveal on initial public site visit
+  // Luxury Opening Curtain Reveal on initial public site visit (skip on direct booking/admin/portal routes)
   const [showOpeningIntro, setShowOpeningIntro] = useState<boolean>(() => {
     const initial = parseLocationRoute().route;
-    return initial !== 'admin' && initial !== 'onboarding' && initial !== 'review';
+    return (
+      initial !== 'admin' &&
+      initial !== 'onboarding' &&
+      initial !== 'review' &&
+      initial !== 'slots'
+    );
   });
 
   // Bilingual language state shared across Public Website, Sub-Pages, Booking & Portals
@@ -503,72 +529,75 @@ export function App() {
                     onToggleBagItem={handleToggleBagItem}
                   />
                 )}
-                {currentRoute === 'about' && (
-                  <AboutPage
-                    lang={portalLang}
-                    onBackHome={() => handleNavigate('home')}
-                    onOpenBooking={handleOpenLiveBooking}
-                    onOpenContact={() => handleNavigate('contact')}
-                  />
-                )}
-                {currentRoute === 'services' && (
-                  <ServicesPage
-                    lang={portalLang}
-                    onBackHome={() => handleNavigate('home')}
-                    selectedBagIds={selectedBagIds}
-                    onToggleBagItem={handleToggleBagItem}
-                    onOpenBag={() => setBagOpen(true)}
-                  />
-                )}
-                {currentRoute === 'bridal' && (
-                  <BridalPage
-                    lang={portalLang}
-                    onBackHome={() => handleNavigate('home')}
-                    onOpenBooking={handleOpenLiveBooking}
-                    onOpenServices={() => handleNavigate('services')}
-                  />
-                )}
-                {currentRoute === 'academy' && (
-                  <AcademyPage
-                    lang={portalLang}
-                    onBackHome={() => handleNavigate('home')}
-                    onOpenBooking={handleOpenLiveBooking}
-                  />
-                )}
-                {currentRoute === 'contact' && (
-                  <ContactPage
-                    lang={portalLang}
-                    onBackHome={() => handleNavigate('home')}
-                    onOpenBooking={handleOpenLiveBooking}
-                  />
-                )}
-                {currentRoute === 'gallery' && (
-                  <GalleryHub
-                    lang={portalLang}
-                    savedLookIds={savedLookIds}
-                    onToggleSave={handleToggleSave}
-                    onSelectLook={setSelectedLook}
-                    onOpenBooking={handleOpenLiveBooking}
-                    onBackHome={() => handleNavigate('home')}
-                  />
-                )}
-                {currentRoute === 'slots' && (
-                  <LiveSlotsPage
-                    lang={portalLang}
-                    onChangeLang={handleChangeLang}
-                    preselectedServiceId={bookingServiceId}
-                    preselectedNotes={bookingNotes}
-                    preselectedBag={bookingBagSelection}
-                    onClearBagSelection={() => setBookingBagSelection(null)}
-                    bagServiceIds={selectedBagIds}
-                    onToggleBagItem={handleToggleBagItem}
-                    onClearBag={handleClearBag}
-                    onOpenBag={() => setBagOpen(true)}
-                    focusStep3Tick={focusStep3Tick}
-                    onBackHome={() => handleNavigate('home')}
-                    onOpenAdmin={() => handleNavigate('admin')}
-                    onOpenServices={() => handleNavigate('services')}
-                  />
+                {currentRoute !== 'home' && currentRoute !== 'admin' && (
+                  <Suspense
+                    fallback={
+                      <div className="max-w-2xl mx-auto px-4 py-20 text-center text-sm text-[#65736C]">
+                        {portalLang === 'ta' ? 'ஏற்றுகிறது...' : 'Loading...'}
+                      </div>
+                    }
+                  >
+                    {currentRoute === 'about' && (
+                      <AboutPage
+                        lang={portalLang}
+                        onBackHome={() => handleNavigate('home')}
+                        onOpenBooking={handleOpenLiveBooking}
+                        onOpenContact={() => handleNavigate('contact')}
+                      />
+                    )}
+                    {currentRoute === 'services' && (
+                      <ServicesPage
+                        lang={portalLang}
+                        onBackHome={() => handleNavigate('home')}
+                        selectedBagIds={selectedBagIds}
+                        onToggleBagItem={handleToggleBagItem}
+                        onOpenBag={() => setBagOpen(true)}
+                      />
+                    )}
+                    {currentRoute === 'bridal' && (
+                      <BridalPage
+                        lang={portalLang}
+                        onBackHome={() => handleNavigate('home')}
+                        onOpenBooking={handleOpenLiveBooking}
+                        onOpenServices={() => handleNavigate('services')}
+                      />
+                    )}
+                    {currentRoute === 'academy' && (
+                      <AcademyPage
+                        lang={portalLang}
+                        onBackHome={() => handleNavigate('home')}
+                        onOpenBooking={handleOpenLiveBooking}
+                      />
+                    )}
+                    {currentRoute === 'contact' && (
+                      <ContactPage
+                        lang={portalLang}
+                        onBackHome={() => handleNavigate('home')}
+                        onOpenBooking={handleOpenLiveBooking}
+                      />
+                    )}
+                    {currentRoute === 'gallery' && (
+                      <GalleryHub
+                        lang={portalLang}
+                        savedLookIds={savedLookIds}
+                        onToggleSave={handleToggleSave}
+                        onSelectLook={setSelectedLook}
+                        onOpenBooking={handleOpenLiveBooking}
+                        onBackHome={() => handleNavigate('home')}
+                      />
+                    )}
+                    {currentRoute === 'slots' && (
+                      <ExpressBookingPage
+                        lang={portalLang}
+                        onChangeLang={handleChangeLang}
+                        preselectedServiceId={bookingServiceId}
+                        preselectedNotes={bookingNotes}
+                        bagServiceIds={selectedBagIds}
+                        onClearBag={handleClearBag}
+                        onBackHome={() => handleNavigate('home')}
+                      />
+                    )}
+                  </Suspense>
                 )}
                 {currentRoute === 'admin' && (
                   <Suspense
@@ -607,32 +636,40 @@ export function App() {
             />
           )}
 
-          {/* Global Shared Multi-Service Bag — Available Across Menu, Home, and Booking Pages */}
-          {isPublicCustomerRoute && (
-            <BookingBagSheet
-              lang={portalLang}
-              selectedItems={selectedBagItems}
-              quickAddOns={bagQuickAddOns}
-              estimatedTotal={bagEstimatedTotal}
-              totalMinutes={bagTotalMinutes}
-              hasOnwardsItem={bagHasOnwardsItem}
-              whatsappMessage={bagWhatsappMessage}
-              bagOpen={bagOpen}
-              isOnBookingPage={currentRoute === 'slots'}
-              onSetBagOpen={setBagOpen}
-              onToggleItem={handleToggleBagItem}
-              onClearAll={handleClearBag}
-              onProceedBooking={handleProceedGlobalBagBooking}
-            />
-          )}
+          {/* Global Shared Multi-Service Bag — Hidden on Express Booking route */}
+          {isPublicCustomerRoute &&
+            currentRoute !== 'slots' &&
+            (selectedBagIds.length > 0 || bagOpen) && (
+              <Suspense fallback={null}>
+                <BookingBagSheet
+                  lang={portalLang}
+                  selectedItems={selectedBagItems}
+                  quickAddOns={bagQuickAddOns}
+                  estimatedTotal={bagEstimatedTotal}
+                  totalMinutes={bagTotalMinutes}
+                  hasOnwardsItem={bagHasOnwardsItem}
+                  whatsappMessage={bagWhatsappMessage}
+                  bagOpen={bagOpen}
+                  isOnBookingPage={false}
+                  onSetBagOpen={setBagOpen}
+                  onToggleItem={handleToggleBagItem}
+                  onClearAll={handleClearBag}
+                  onProceedBooking={handleProceedGlobalBagBooking}
+                />
+              </Suspense>
+            )}
 
-          <LookDetailModal
-            look={selectedLook}
-            isSaved={selectedLook ? savedLookIds.includes(selectedLook.id) : false}
-            onToggleSave={handleToggleSave}
-            onClose={() => setSelectedLook(null)}
-            onBookLook={handleBookLook}
-          />
+          {selectedLook && (
+            <Suspense fallback={null}>
+              <LookDetailModal
+                look={selectedLook}
+                isSaved={savedLookIds.includes(selectedLook.id)}
+                onToggleSave={handleToggleSave}
+                onClose={() => setSelectedLook(null)}
+                onBookLook={handleBookLook}
+              />
+            </Suspense>
+          )}
         </div>
       </ErrorBoundary>
     </MotionConfig>

@@ -11,18 +11,23 @@ interface PageTransitionProps {
   children: React.ReactNode;
 }
 
-export const PageTransition: React.FC<PageTransitionProps> = ({ routeKey, children }) => (
-  <motion.div
-    key={routeKey}
-    initial={{ opacity: 0, y: 12 }}
-    animate={{ opacity: 1, y: 0 }}
-    exit={{ opacity: 0, y: -8 }}
-    transition={{ duration: 0.34, ease: LUXURY_EASE }}
-    className="w-full will-change-transform"
-  >
-    {children}
-  </motion.div>
-);
+export const PageTransition: React.FC<PageTransitionProps> = ({ routeKey, children }) => {
+  if (routeKey === 'slots') {
+    return <div className="w-full">{children}</div>;
+  }
+  return (
+    <motion.div
+      key={routeKey}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -8 }}
+      transition={{ duration: 0.34, ease: LUXURY_EASE }}
+      className="w-full will-change-transform"
+    >
+      {children}
+    </motion.div>
+  );
+};
 
 /**
  * Ultra-thin Champagne Gold hairline scroll progress bar anchored under the fixed header.
