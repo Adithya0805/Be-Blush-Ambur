@@ -1,9 +1,8 @@
 # BE BLUSH 2.0 — Progress Tracker
 
-## Current Phase: Phase 3.2 — Controlled Existing Supabase Upgrade Plan Ready (Awaiting Backup & Explicit Approval)
+## Current Phase: Phase 3.3 — Backup & Cutover Prepared (NO-GO Until Owner Runs Verified Backup)
 
 | Phase | Scope | Status | Notes |
 | --- | --- | --- | --- |
-| **Phase 0–2.1** | Audit, booking engine, Express 3-stage UI, P0/P1/P2 fixes | **COMPLETED (`d1d9b9b`)** | Pushed to `feat/beblush-v2-express-booking`. |
-| **Phase 3 / 3.1** | 4G perf, staging guard (`stagingEnv.ts`), `011` tx cleanup | **COMPLETED (`fe09dd7`)** | Separate cloud staging project unavailable due to plan limits. |
-| **Phase 3.2** | Controlled existing Supabase upgrade plan, `011` `SKIP LOCKED` concurrency hardening, schema reconciliation | **READY FOR OWNER BACKUP & APPROVAL** | Zero production DB mutations executed; automated backup blocked from local host (`docs/v2/phase-3.2-upgrade-plan.md`). |
+| **Phase 0–3.2** | Audit, booking engine, Express 3-stage UI, P0/P1/P2 fixes, `009`–`011`, upgrade plan | **COMPLETED (`f2e9abc`)** | Pushed to `feat/beblush-v2-express-booking`. |
+| **Phase 3.3** | `pg_dump` 19.0 located, backup/recovery procedure, `009`–`011` preflight, Vercel cutover guide | **NO-GO UNTIL BACKUP EXECUTED** | `SUPABASE_DB_URL` not set in session; owner must run local `pg_dump` + `pg_restore --list` (`docs/v2/phase-3.3-backup-and-cutover.md`) before migration/deploy approval. |
