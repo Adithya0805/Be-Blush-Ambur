@@ -219,6 +219,9 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       p_new_time: newTime,
     });
     if (error) {
+      if (error.message.includes('expired')) {
+        await supabase.rpc('release_expired_holds', { p_booking_id: null });
+      }
       const safe = toSafePassError(error.message);
       res.status(safe.status).json({ error: safe.error });
       return;
@@ -233,6 +236,9 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     p_phone: phone,
   });
   if (error) {
+    if (error.message.includes('expired')) {
+      await supabase.rpc('release_expired_holds', { p_booking_id: null });
+    }
     const safe = toSafePassError(error.message);
     res.status(safe.status).json({ error: safe.error });
     return;
