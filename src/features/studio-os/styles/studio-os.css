@@ -1,0 +1,39 @@
+/* Scoped strictly to BE BLUSH Studio OS (.studio-os-root) — zero impact on public website */
+.studio-os-root {
+  --so-sidebar: #062619;
+  --so-primary: #0b3d2e;
+  --so-primary-hover: #145a43;
+  --so-gold: #c9a96e;
+  --so-workspace: #f6f7f5;
+  --so-card: #ffffff;
+  --so-border: #e2e8e5;
+  --so-text: #172421;
+  --so-muted: #64748b;
+  --so-success: #15803d;
+  --so-warning: #d97706;
+  --so-error: #dc2626;
+  --so-info: #2563eb;
+
+  font-family: 'Inter', 'Noto Sans Tamil', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background-color: var(--so-workspace);
+  color: var(--so-text);
+  overflow-x: clip;
+}
+
+.studio-os-card {
+  background-color: var(--so-card);
+  border: 1px solid var(--so-border);
+  border-radius: 12px;
+}
+
+.studio-os-transition {
+  transition-property: color, background-color, border-color, opacity, transform, width;
+  transition-duration: 175ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-os-transition {
+    transition-duration: 1ms !important;
+  }
+}

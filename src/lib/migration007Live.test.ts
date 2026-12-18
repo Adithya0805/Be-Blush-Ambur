@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createClient } from '@supabase/supabase-js';
+import { loadStagingEnv } from './stagingEnv.js';
 
-const SUPABASE_URL = String(process.env.VITE_SUPABASE_URL || '').trim();
-const SUPABASE_ANON_KEY = String(process.env.VITE_SUPABASE_ANON_KEY || '').trim();
-const SERVICE_ROLE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-const ADMIN_EMAIL = String(process.env.TEST_ADMIN_EMAIL || '').trim();
-const ADMIN_PASSWORD = String(process.env.TEST_ADMIN_PASSWORD || '').trim();
-const HAS_008_LIVE = process.env.TEST_008_LIVE === 'true';
+const staging = loadStagingEnv();
+const SUPABASE_URL = staging.supabaseUrl;
+const SUPABASE_ANON_KEY = staging.supabaseAnonKey;
+const SERVICE_ROLE_KEY = staging.serviceRoleKey;
+const ADMIN_EMAIL = staging.adminEmail;
+const ADMIN_PASSWORD = staging.adminPassword;
+const HAS_008_LIVE = staging.configured && staging.has008Live;
 
 test(
   'Live 008: anon calling create_booking_request or admin_create_walkin_booking directly is refused',

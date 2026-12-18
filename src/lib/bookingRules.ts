@@ -4,8 +4,9 @@ export const BRIDAL_HOURS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 1
 export const STUDIO_HOURS = SALON_HOURS;
 
 export const CLOSING_HOUR = 21; // 9:00 PM
-export const GRACE_MINUTES_PER_SLOT = 15;
+export const SLOT_DURATION_MINUTES = 60;
 export const MAX_CONSECUTIVE_SLOTS = 6;
+export const MAX_ONLINE_BOOKING_MINUTES = MAX_CONSECUTIVE_SLOTS * SLOT_DURATION_MINUTES; // 360 min
 export const HOLD_EXPIRY_HOURS = 3;
 export const HOLD_EXPIRY_MS = HOLD_EXPIRY_HOURS * 60 * 60 * 1000;
 export const RESCHEDULE_CUTOFF_HOURS = 2;
@@ -45,12 +46,59 @@ export function pad2(num: number): string {
   return num < 10 ? `0${num}` : `${num}`;
 }
 
+const KOLKATA_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
 export function formatLocalDate(d: Date): string {
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  return KOLKATA_DATE_FORMATTER.format(d);
 }
 
 export function getTodayDateString(): string {
   return formatLocalDate(new Date());
+}
+
+export function getEligibleChairsForSelection(isBridalSelection: boolean): ChairId[] {
+  return isBridalSelection ? ['bridal'] : ['salon'];
+}
+
+export function localizeBookingErrorMessage(rawMessage: string, lang: 'en' | 'ta'): string {
+  if (lang !== 'ta') return rawMessage;
+  const msg = rawMessage || '';
+  if (msg.includes('Maximum 2 active holds')) {
+    return 'ஒரு மொபைல் எண்ணுக்கு அதிகபட்சம் 2 தற்காலிக முன்பதிவுகள் மட்டுமே அனுமதிக்கப்படும்.';
+  }
+  if (msg.includes('That time slot was just reserved') || msg.includes('already taken')) {
+    return 'நீங்கள் தேர்ந்தெடுத்த நேரம் இப்போது வேறொருவரால் முன்பதிவு செய்யப்பட்டது. தயவுசெய்து வேறு நேரத்தைத் தேர்ந்தெடுக்கவும்.';
+  }
+  if (msg.includes('Selected service is unknown or unpublished')) {
+    return 'தேர்ந்தெடுத்த சேவை தற்போது கிடைக்கவில்லை. தயவுசெய்து வேறு சேவையைத் தேர்ந்தெடுக்கவும்.';
+  }
+  if (msg.includes('Online bookings are limited to 360 minutes')) {
+    return 'ஆன்லைன் முன்பதிவு அதிகபட்சம் 360 நிமிடங்கள் (6 மணி நேரம்) மட்டுமே.';
+  }
+  if (msg.includes('Studio is closed on this date')) {
+    return 'இந்தத் தேதியில் ஸ்டுடியோ விடுமுறை. தயவுசெய்து வேறு தேதியைத் தேர்ந்தெடுக்கவும்.';
+  }
+  if (msg.includes('Cannot book a time slot in the past')) {
+    return 'கடந்த நேரத்தைத் தேர்ந்தெடுக்க முடியாது. எதிர்கால நேரத்தைத் தேர்ந்தெடுக்கவும்.';
+  }
+  if (msg.includes('One of the selected hours is blocked')) {
+    return 'தேர்ந்தெடுத்த நேரங்களில் ஒன்று ஸ்டுடியோவால் தடுக்கப்பட்டுள்ளது.';
+  }
+  if (msg.includes('Too many booking attempts') || msg.includes('temporarily busy')) {
+    return 'அதிக முயற்சிகள் காரணமாக சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.';
+  }
+  if (msg.includes('This temporary hold has expired') || msg.includes('already expired')) {
+    return 'இந்த தற்காலிக முன்பதிவு காலாவதியாகிவிட்டது. தயவுசெய்து புதிய முன்பதிவு செய்யவும்.';
+  }
+  if (msg.includes('Bridal and special-event services require')) {
+    return 'மணப்பெண் சேவைகளுக்கு பிரைடல் சூட் மட்டுமே அனுமதிக்கப்படும்.';
+  }
+  return rawMessage;
 }
 
 export function getHoursForChair(chairId: ChairId): readonly number[] {
@@ -92,9 +140,9 @@ export function normalizeIndianPhone(raw: string): string {
 }
 
 export function computeSlotStartEpochMs(dateStr: string, hour: number): number {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  if (!y || !m || !d) return Date.now();
-  return new Date(y, m - 1, d, hour, 0, 0, 0).getTime();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return Date.now();
+  const parsed = Date.parse(`${dateStr}T${pad2(hour)}:00:00+05:30`);
+  return Number.isFinite(parsed) ? parsed : Date.now();
 }
 
 export function computeHoldExpiryMs(nowMs: number = Date.now()): number {
@@ -123,10 +171,70 @@ export function isSlotLockBlocking(
   return !isSlotLockExpired(lock, nowMs);
 }
 
+export type DurationValidationResult =
+  | {
+      valid: true;
+      totalMinutes: number;
+      slotCount: number;
+    }
+  | {
+      valid: false;
+      reason: 'invalid_duration' | 'exceeds_max_duration';
+      totalMinutes: number;
+      slotCount: number;
+      maxMinutes: number;
+      messageEn: string;
+      messageTa: string;
+    };
+
+export function validateBookingDurationMinutes(
+  estimatedMinutes: number
+): DurationValidationResult {
+  if (!Number.isFinite(estimatedMinutes) || estimatedMinutes <= 0) {
+    return {
+      valid: false,
+      reason: 'invalid_duration',
+      totalMinutes: 0,
+      slotCount: 0,
+      maxMinutes: MAX_ONLINE_BOOKING_MINUTES,
+      messageEn: 'Please select at least one valid service before booking.',
+      messageTa: 'முன்பதிவு செய்ய குறைந்தபட்சம் ஒரு சரியான சேவையைத் தேர்ந்தெடுக்கவும்.',
+    };
+  }
+  const roundedMinutes = Math.ceil(estimatedMinutes);
+  const slotCount = Math.ceil(roundedMinutes / SLOT_DURATION_MINUTES);
+  if (roundedMinutes > MAX_ONLINE_BOOKING_MINUTES) {
+    const hrs = Math.floor(roundedMinutes / 60);
+    const mins = roundedMinutes % 60;
+    const durEn = mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+    return {
+      valid: false,
+      reason: 'exceeds_max_duration',
+      totalMinutes: roundedMinutes,
+      slotCount,
+      maxMinutes: MAX_ONLINE_BOOKING_MINUTES,
+      messageEn: `Selected services total ${durEn} (${roundedMinutes} min), which exceeds the 6-hour (360 min) online booking limit. Please split into two appointments or message us on WhatsApp.`,
+      messageTa: `தேர்ந்தெடுத்த சேவைகளின் மொத்த நேரம் (${roundedMinutes} நிமிடம்) 6 மணி நேர (360 நிமிடம்) ஆன்லைன் முன்பதிவு வரம்பை விட அதிகம். தயவுசெய்து இரண்டு முன்பதிவுகளாகப் பிரிக்கவும் அல்லது வாட்ஸ்அப்பில் தொடர்பு கொள்ளவும்.`,
+    };
+  }
+  return {
+    valid: true,
+    totalMinutes: roundedMinutes,
+    slotCount,
+  };
+}
+
+export function calculateStrictBookingSlots(estimatedMinutes: number): number {
+  const res = validateBookingDurationMinutes(estimatedMinutes);
+  if (!res.valid) {
+    throw new Error(res.messageEn);
+  }
+  return res.slotCount;
+}
+
 export function calculateRequiredSlots(estimatedMinutes: number): number {
   if (!Number.isFinite(estimatedMinutes) || estimatedMinutes <= 0) return 1;
-  const raw = Math.ceil((estimatedMinutes - GRACE_MINUTES_PER_SLOT) / 60);
-  return Math.min(MAX_CONSECUTIVE_SLOTS, Math.max(1, raw));
+  return Math.max(1, Math.ceil(estimatedMinutes / SLOT_DURATION_MINUTES));
 }
 
 export function getConsecutiveHours(startHour: number, slotCount = 1): number[] {

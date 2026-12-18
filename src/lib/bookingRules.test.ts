@@ -10,6 +10,8 @@ import {
   buildBookingCalendarIcs,
   buildClientHoldWhatsAppUrl,
   buildOwnerDecisionWhatsAppUrl,
+  calculateRequiredSlots,
+  calculateStrictBookingSlots,
   computeHoldExpiryMs,
   evaluateConsecutiveStartHourPure,
   getCustomerBookingStatusInfo,
@@ -18,6 +20,7 @@ import {
   isSlotLockExpired,
   PureSlotLock,
   sortBookingsOwnerFirst,
+  validateBookingDurationMinutes,
 } from './bookingRules.js';
 
 test('3-hour hold expiration marks only expired held locks as reclaimable', () => {
@@ -194,4 +197,41 @@ test('WhatsApp builders create valid wa.me URLs with zero automatic reminder pro
   );
   assert.match(taConfirmUrl, /உறுதி செய்யப்பட்டது/);
   assert.match(taConfirmUrl, /மணப்பெண் அறை/);
+});
+
+test('Strict ceiling duration boundaries (15..360 min) and 361 min rejection', () => {
+  const expected: Array<[number, number]> = [
+    [15, 1],
+    [30, 1],
+    [59, 1],
+    [60, 1],
+    [61, 2],
+    [75, 2],
+    [90, 2],
+    [120, 2],
+    [135, 3],
+    [180, 3],
+    [359, 6],
+    [360, 6],
+  ];
+
+  for (const [minutes, slots] of expected) {
+    assert.equal(calculateRequiredSlots(minutes), slots, `calculateRequiredSlots(${minutes})`);
+    assert.equal(calculateStrictBookingSlots(minutes), slots, `calculateStrictBookingSlots(${minutes})`);
+    const res = validateBookingDurationMinutes(minutes);
+    assert.equal(res.valid, true, `validateBookingDurationMinutes(${minutes})`);
+    if (res.valid) {
+      assert.equal(res.slotCount, slots);
+    }
+  }
+
+  for (const invalidMinutes of [0, -15, Number.NaN, 361]) {
+    const res = validateBookingDurationMinutes(invalidMinutes);
+    assert.equal(res.valid, false);
+    if (!res.valid) {
+      assert.ok(res.messageEn.length > 10);
+      assert.ok(res.messageTa.length > 10);
+    }
+    assert.throws(() => calculateStrictBookingSlots(invalidMinutes));
+  }
 });

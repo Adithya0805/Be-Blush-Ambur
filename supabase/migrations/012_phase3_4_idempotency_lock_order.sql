@@ -1,0 +1,365 @@
+-- ============================================================================
+-- BE BLUSH AMBUR — MIGRATION 012: IDEMPOTENCY & CLEANUP LOCK ORDERING
+-- Ensures create_booking_request acquires row locks in the exact same order
+-- (public.bookings -> public.booking_slots) as admin_confirm_booking,
+-- reschedule_booking_pass, cancel_booking_pass, and release_expired_holds(),
+-- eliminating deadlock risk during concurrent idempotency recovery & expiry.
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.create_booking_request(
+  p_date DATE,
+  p_time SMALLINT,
+  p_chair TEXT,
+  p_slot_count SMALLINT,
+  p_service_id TEXT,
+  p_customer_name TEXT,
+  p_customer_phone TEXT,
+  p_notes TEXT DEFAULT '',
+  p_service_ids TEXT[] DEFAULT NULL,
+  p_idempotency_key TEXT DEFAULT NULL,
+  p_request_hash TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_idem_key TEXT := nullif(left(btrim(coalesce(p_idempotency_key, '')), 128), '');
+  v_req_hash TEXT := nullif(left(btrim(coalesce(p_request_hash, '')), 128), '');
+  v_idem public.booking_idempotency%ROWTYPE;
+  v_existing public.bookings%ROWTYPE;
+  v_phone TEXT;
+  v_name TEXT;
+  v_svc public.services%ROWTYPE;
+  v_unique_ids TEXT[];
+  v_total_price INTEGER := 0;
+  v_total_minutes INTEGER := 0;
+  v_svc_count INTEGER := 0;
+  v_has_bridal BOOLEAN := FALSE;
+  v_svc_label TEXT;
+  v_svc_name TEXT;
+  v_settings public.site_settings%ROWTYPE;
+  v_open_hour SMALLINT;
+  v_close_hour SMALLINT;
+  v_db_slot_count SMALLINT;
+  v_slot_count SMALLINT;
+  v_active_holds INTEGER := 0;
+  v_hr INTEGER;
+  v_booking_id TEXT;
+  v_ref_code TEXT;
+  v_pass_key TEXT;
+  v_slot_key TEXT;
+  v_slot_keys TEXT[] := '{}';
+  v_start_epoch_ms BIGINT;
+  v_expires_at TIMESTAMPTZ := now() + interval '3 hours';
+  v_expired_booking_ids TEXT[];
+  v_result JSONB;
+BEGIN
+  -- 0. Durable idempotency check with FOR UPDATE lock on public.bookings first
+  IF v_idem_key IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtext('idem:' || v_idem_key));
+    DELETE FROM public.booking_idempotency WHERE expires_at <= now();
+
+    SELECT * INTO v_idem
+    FROM public.booking_idempotency
+    WHERE idempotency_key = v_idem_key;
+
+    IF FOUND THEN
+      IF coalesce(v_idem.request_hash, '') <> coalesce(v_req_hash, '') THEN
+        RAISE EXCEPTION 'Idempotency key conflict: request parameters do not match the original booking attempt.';
+      END IF;
+
+      -- Lock bookings row FIRST (consistent with admin_confirm_booking)
+      SELECT * INTO v_existing
+      FROM public.bookings
+      WHERE id = v_idem.booking_id
+      FOR UPDATE;
+
+      IF FOUND THEN
+        IF v_existing.status = 'held' AND v_existing.expires_at IS NOT NULL AND v_existing.expires_at <= now() THEN
+          DELETE FROM public.booking_slots WHERE booking_id = v_existing.id AND status = 'held';
+          UPDATE public.bookings SET status = 'cancelled', expires_at = NULL WHERE id = v_existing.id;
+          v_existing.status := 'cancelled';
+          v_existing.expires_at := NULL;
+        END IF;
+
+        RETURN jsonb_build_object(
+          'id', v_existing.id,
+          'reference_code', v_existing.reference_code,
+          'pass_key', v_existing.pass_key,
+          'chair', v_existing.chair,
+          'date', to_char(v_existing.date, 'YYYY-MM-DD'),
+          'time', v_existing.time,
+          'slot_count', v_existing.slot_count,
+          'slot_key', v_existing.slot_key,
+          'slot_keys', v_existing.slot_keys,
+          'estimated_minutes', v_existing.estimated_minutes,
+          'start_epoch_ms', v_existing.start_epoch_ms,
+          'service_id', v_existing.service_id,
+          'service_name', v_existing.service_name,
+          'price_label', v_existing.price_label,
+          'customer_name', v_existing.customer_name,
+          'customer_phone', v_existing.customer_phone,
+          'notes', v_existing.notes,
+          'status', v_existing.status,
+          'source', v_existing.source,
+          'payment_terms', v_existing.payment_terms,
+          'expires_at', v_existing.expires_at
+        );
+      END IF;
+
+      RETURN v_idem.response_json;
+    END IF;
+  END IF;
+
+  IF p_chair NOT IN ('salon', 'bridal') THEN
+    RAISE EXCEPTION 'Invalid chair selection.';
+  END IF;
+
+  v_name := btrim(coalesce(p_customer_name, ''));
+  IF length(v_name) < 2 OR length(v_name) > 80 THEN
+    RAISE EXCEPTION 'Please enter your full name (2 to 80 characters).';
+  END IF;
+
+  v_phone := public.normalize_indian_phone(p_customer_phone);
+  IF v_phone IS NULL THEN
+    RAISE EXCEPTION 'Please enter a valid 10-digit Indian mobile number.';
+  END IF;
+
+  -- 1. Release expired holds (> 3 hours) locking bookings FIRST with SKIP LOCKED
+  SELECT array_agg(id) INTO v_expired_booking_ids
+  FROM (
+    SELECT b.id
+    FROM public.bookings b
+    WHERE b.status = 'held'
+      AND b.expires_at IS NOT NULL
+      AND b.expires_at <= now()
+    ORDER BY b.id
+    FOR UPDATE SKIP LOCKED
+  ) locked_expired;
+
+  IF v_expired_booking_ids IS NOT NULL AND array_length(v_expired_booking_ids, 1) > 0 THEN
+    DELETE FROM public.booking_slots
+    WHERE booking_id = ANY(v_expired_booking_ids)
+      AND status = 'held';
+
+    UPDATE public.bookings
+    SET status = 'cancelled', expires_at = NULL
+    WHERE id = ANY(v_expired_booking_ids)
+      AND status = 'held';
+  END IF;
+
+  -- 2. Enforce max 2 active holds per phone number
+  SELECT count(*)::INTEGER INTO v_active_holds
+  FROM public.bookings
+  WHERE customer_phone = v_phone
+    AND status = 'held'
+    AND (expires_at IS NULL OR expires_at > now());
+
+  IF v_active_holds >= 2 THEN
+    RAISE EXCEPTION 'Maximum 2 active holds allowed per phone number.';
+  END IF;
+
+  -- 3. Strict service validation (reject unknown or unpublished service IDs)
+  IF p_service_ids IS NOT NULL AND array_length(p_service_ids, 1) > 0 THEN
+    SELECT array_agg(DISTINCT sid) INTO v_unique_ids
+    FROM unnest(p_service_ids) AS sid
+    WHERE btrim(coalesce(sid, '')) <> '';
+
+    IF v_unique_ids IS NULL OR array_length(v_unique_ids, 1) IS NULL THEN
+      RAISE EXCEPTION 'Selected service is unknown or unpublished.';
+    END IF;
+
+    SELECT
+      count(*)::INTEGER,
+      coalesce(sum(price), 0)::INTEGER,
+      coalesce(sum(estimated_minutes), 0)::INTEGER,
+      bool_or(
+        id LIKE 'mk-%'
+        OR id IN ('hd-bridal', 'muhurtham-bridal', 'reception-glam', 'party-event-look')
+        OR (lower(name) ~ '(bridal|muhurtham|reception|engagement|airbrush|party makeover)' AND lower(name) NOT LIKE '%pre-bridal%' AND lower(name) NOT LIKE '%pre bridal%')
+      )
+    INTO v_svc_count, v_total_price, v_total_minutes, v_has_bridal
+    FROM public.services
+    WHERE id = ANY(v_unique_ids) AND published = TRUE;
+
+    IF v_svc_count <> array_length(v_unique_ids, 1) THEN
+      RAISE EXCEPTION 'Selected service is unknown or unpublished.';
+    END IF;
+
+    SELECT * INTO v_svc
+    FROM public.services
+    WHERE id = ANY(v_unique_ids) AND published = TRUE
+    ORDER BY sort_order ASC
+    LIMIT 1;
+  ELSE
+    SELECT * INTO v_svc
+    FROM public.services
+    WHERE id = p_service_id AND published = TRUE
+    LIMIT 1;
+
+    IF v_svc.id IS NULL THEN
+      RAISE EXCEPTION 'Selected service is unknown or unpublished.';
+    END IF;
+
+    v_svc_count := 1;
+    v_total_price := v_svc.price;
+    v_total_minutes := v_svc.estimated_minutes;
+    v_has_bridal := (
+      v_svc.id LIKE 'mk-%'
+      OR v_svc.id IN ('hd-bridal', 'muhurtham-bridal', 'reception-glam', 'party-event-look')
+      OR (lower(v_svc.name) ~ '(bridal|muhurtham|reception|engagement|airbrush|party makeover)' AND lower(v_svc.name) NOT LIKE '%pre-bridal%' AND lower(v_svc.name) NOT LIKE '%pre bridal%')
+    );
+  END IF;
+
+  -- 3b. Explicit chair/resource eligibility enforcement
+  IF v_has_bridal AND p_chair <> 'bridal' THEN
+    RAISE EXCEPTION 'Bridal and special-event services require the Bridal Suite.';
+  END IF;
+  IF NOT v_has_bridal AND p_chair <> 'salon' THEN
+    RAISE EXCEPTION 'Regular salon services must be booked on the Salon Chair.';
+  END IF;
+
+  -- 4. Strict duration & max 360-minute cap (no silent truncation)
+  IF v_total_minutes IS NULL OR v_total_minutes <= 0 THEN
+    RAISE EXCEPTION 'Selected service duration is invalid.';
+  END IF;
+
+  IF v_total_minutes > 360 THEN
+    RAISE EXCEPTION 'Online bookings are limited to 360 minutes (6 hours) per appointment.';
+  END IF;
+
+  v_db_slot_count := GREATEST(1, ceil(v_total_minutes / 60.0)::SMALLINT);
+  IF p_slot_count IS NOT NULL AND p_slot_count < v_db_slot_count THEN
+    RAISE EXCEPTION 'Slot count cannot be smaller than required service duration (% slots).', v_db_slot_count;
+  END IF;
+  v_slot_count := v_db_slot_count;
+
+  v_svc_name := CASE
+    WHEN v_svc_count > 1 THEN v_svc.name || ' + ' || (v_svc_count - 1) || ' more'
+    ELSE v_svc.name
+  END;
+  v_svc_label := '₹' || trim(to_char(v_total_price, 'FM999,999,990'));
+
+  -- 5. Validate studio hours & holidays
+  SELECT * INTO v_settings FROM public.site_settings WHERE id = 'site';
+  IF p_chair = 'bridal' THEN
+    v_open_hour := coalesce(v_settings.bridal_open_hour, 4);
+    v_close_hour := coalesce(v_settings.bridal_close_hour, 21);
+  ELSE
+    v_open_hour := coalesce(v_settings.salon_open_hour, 9);
+    v_close_hour := coalesce(v_settings.salon_close_hour, 21);
+  END IF;
+
+  IF p_time < v_open_hour OR (p_time + v_slot_count) > v_close_hour THEN
+    RAISE EXCEPTION 'Selected time is outside studio operating hours.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.holidays
+    WHERE date = p_date AND published = TRUE AND chair_scope IN ('all', p_chair)
+  ) THEN
+    RAISE EXCEPTION 'Studio is closed on this date for a holiday.';
+  END IF;
+
+  v_start_epoch_ms := (extract(epoch FROM ((p_date::TEXT || ' ' || lpad(p_time::TEXT, 2, '0') || ':00:00+05:30')::TIMESTAMPTZ)) * 1000)::BIGINT;
+  IF v_start_epoch_ms <= (extract(epoch FROM now()) * 1000)::BIGINT THEN
+    RAISE EXCEPTION 'Cannot book a time slot in the past.';
+  END IF;
+
+  -- 6. Validate blocked_slots for each consecutive hour
+  FOR v_hr IN p_time .. (p_time + v_slot_count - 1) LOOP
+    IF EXISTS (
+      SELECT 1 FROM public.blocked_slots
+      WHERE date = p_date AND time = v_hr AND chair = p_chair
+    ) THEN
+      RAISE EXCEPTION 'One of the selected hours is blocked by the studio.';
+    END IF;
+    v_slot_keys := array_append(v_slot_keys, to_char(p_date, 'YYYY-MM-DD') || '_' || p_chair || '_' || lpad(v_hr::TEXT, 2, '0') || '-00');
+  END LOOP;
+
+  v_slot_key := v_slot_keys[1];
+  v_booking_id := 'bk_' || to_char(p_date, 'YYYYMMDD') || '_' || lpad(p_time::TEXT, 2, '0') || '_' || substr(replace(gen_random_uuid()::TEXT, '-', ''), 1, 8);
+  v_ref_code := 'BB-' || to_char(p_date, 'YYMMDD') || '-' || upper(substr(replace(gen_random_uuid()::TEXT, '-', ''), 1, 4));
+  v_pass_key := v_ref_code || '_' || v_phone;
+
+  -- 7. Insert booking + booking_slots atomically
+  INSERT INTO public.bookings (
+    id, reference_code, pass_key, chair, date, time, slot_count,
+    slot_key, slot_keys, estimated_minutes, start_epoch_ms,
+    service_id, service_name, price_inr, price_label,
+    customer_name, customer_phone, notes, status, source, payment_terms, expires_at
+  ) VALUES (
+    v_booking_id, v_ref_code, v_pass_key, p_chair, p_date, p_time, v_slot_count,
+    v_slot_key, v_slot_keys, v_total_minutes, v_start_epoch_ms,
+    v_svc.id, v_svc_name, v_total_price, v_svc_label,
+    v_name, v_phone, left(btrim(coalesce(p_notes, '')), 400), 'held', 'online', 'pay_at_studio', v_expires_at
+  );
+
+  FOR v_hr IN p_time .. (p_time + v_slot_count - 1) LOOP
+    INSERT INTO public.booking_slots (date, time, chair, slot_key, status, booking_id, expires_at)
+    VALUES (
+      p_date,
+      v_hr::SMALLINT,
+      p_chair,
+      to_char(p_date, 'YYYY-MM-DD') || '_' || p_chair || '_' || lpad(v_hr::TEXT, 2, '0') || '-00',
+      'held',
+      v_booking_id,
+      v_expires_at
+    );
+  END LOOP;
+
+  v_result := jsonb_build_object(
+    'id', v_booking_id,
+    'reference_code', v_ref_code,
+    'pass_key', v_pass_key,
+    'chair', p_chair,
+    'date', to_char(p_date, 'YYYY-MM-DD'),
+    'time', p_time,
+    'slot_count', v_slot_count,
+    'slot_key', v_slot_key,
+    'slot_keys', v_slot_keys,
+    'estimated_minutes', v_total_minutes,
+    'start_epoch_ms', v_start_epoch_ms,
+    'service_id', v_svc.id,
+    'service_name', v_svc_name,
+    'price_label', v_svc_label,
+    'customer_name', v_name,
+    'customer_phone', v_phone,
+    'notes', left(btrim(coalesce(p_notes, '')), 400),
+    'status', 'held',
+    'source', 'online',
+    'payment_terms', 'pay_at_studio',
+    'expires_at', v_expires_at
+  );
+
+  IF v_idem_key IS NOT NULL THEN
+    INSERT INTO public.booking_idempotency (idempotency_key, request_hash, booking_id, response_json)
+    VALUES (v_idem_key, coalesce(v_req_hash, ''), v_booking_id, v_result);
+  END IF;
+
+  RETURN v_result;
+EXCEPTION
+  WHEN unique_violation THEN
+    RAISE EXCEPTION 'That time slot was just reserved by another guest. Please pick another hour.';
+END;
+$$;
+
+DO $$
+DECLARE
+  fn RECORD;
+BEGIN
+  FOR fn IN
+    SELECT p.oid::regprocedure AS sig
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname = 'create_booking_request'
+  LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC;', fn.sig);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM anon;', fn.sig);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM authenticated;', fn.sig);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role;', fn.sig);
+  END LOOP;
+END $$;

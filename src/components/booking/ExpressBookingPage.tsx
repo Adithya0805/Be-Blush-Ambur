@@ -1,0 +1,230 @@
+import React, { useState } from 'react';
+import { ArrowLeft, Search } from 'lucide-react';
+import { useBookingFlow } from '../../hooks/useBookingFlow';
+import {
+  getLocalizedServiceName,
+  usePublishedServicesCatalog,
+} from '../../lib/servicesCatalog';
+import type { PortalLanguage } from '../../onboarding/types';
+import { BeBlushOfficialLogo } from '../BeBlushOfficialLogo';
+import { LanguageSwitcher } from '../LanguageSwitcher';
+import { AvailabilitySelectionStep } from './AvailabilitySelectionStep';
+import { BookingProgress } from './BookingProgress';
+import { BookingSuccess } from './BookingSuccess';
+import { CustomerDetailsStep } from './CustomerDetailsStep';
+import { MyBookingModal } from './MyBookingModal';
+import { ServiceSelectionStep } from './ServiceSelectionStep';
+import { WaitlistCard } from './WaitlistCard';
+
+export interface ExpressBookingPageProps {
+  lang: PortalLanguage;
+  onChangeLang: (lang: PortalLanguage) => void;
+  preselectedServiceId?: string;
+  preselectedNotes?: string;
+  bagServiceIds?: string[];
+  onClearBag?: () => void;
+  onBackHome: () => void;
+}
+
+export const ExpressBookingPage: React.FC<ExpressBookingPageProps> = ({
+  lang,
+  onChangeLang,
+  preselectedServiceId,
+  preselectedNotes,
+  bagServiceIds = [],
+  onClearBag,
+  onBackHome,
+}) => {
+  const isTa = lang === 'ta';
+  const publishedServices = usePublishedServicesCatalog();
+  const flow = useBookingFlow({
+    lang,
+    publishedServices,
+    preselectedServiceId,
+    preselectedNotes,
+    bagServiceIds,
+    onClearBag,
+  });
+
+  const [myBookingOpen, setMyBookingOpen] = useState<boolean>(false);
+  const [myBookingRef, setMyBookingRef] = useState<string>('');
+  const [myBookingPhone, setMyBookingPhone] = useState<string>('');
+  const [waitlistOpen, setWaitlistOpen] = useState<boolean>(false);
+
+  const primaryService = flow.selectedServices[0];
+
+  return (
+    <div className="min-h-screen bg-[#FAF7F0] text-[#19241F] flex flex-col">
+      {/* Compact Sticky Top Header */}
+      <header className="sticky top-0 z-30 bg-[#FAF7F0]/95 backdrop-blur-sm border-b border-[#E5DED1]">
+        <div className="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="min-h-[44px] px-2.5 py-1.5 rounded-sm text-xs font-semibold text-[#19241F] hover:bg-white inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span className="hidden sm:inline">{isTa ? 'முகப்பு' : 'Home'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onBackHome}
+            aria-label="BE BLUSH Home"
+            className="flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <BeBlushOfficialLogo className="h-9 w-auto" />
+          </button>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setMyBookingRef('');
+                setMyBookingPhone('');
+                setMyBookingOpen(true);
+              }}
+              className="min-h-[44px] px-2.5 py-1.5 rounded-sm border border-[#E5DED1] bg-white hover:border-[#C9A96E] text-xs font-semibold text-[#062619] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5 text-[#C9A96E]" />
+              <span className="hidden sm:inline">
+                {isTa ? 'என் முன்பதிவு' : 'My Booking'}
+              </span>
+            </button>
+
+            <LanguageSwitcher lang={lang} onChange={onChangeLang} />
+          </div>
+        </div>
+      </header>
+
+      {/* Main Express Flow */}
+      <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-5 sm:py-8 space-y-5">
+        {flow.confirmedBooking ? (
+          <BookingSuccess
+            lang={lang}
+            booking={flow.confirmedBooking}
+            onViewMyBooking={(ref, phone) => {
+              setMyBookingRef(ref);
+              setMyBookingPhone(phone);
+              setMyBookingOpen(true);
+            }}
+            onBookAnother={flow.resetForNewBooking}
+            onReturnHome={onBackHome}
+          />
+        ) : (
+          <>
+            <BookingProgress
+              step={flow.step}
+              lang={lang}
+              canGoStep2={flow.selectedServices.length > 0 && flow.durationValidation.valid}
+              canGoStep3={flow.selectedServices.length > 0 && flow.selectedHour !== null}
+              onSelectStep={flow.goToStep}
+            />
+
+            {flow.step === 1 && (
+              <ServiceSelectionStep
+                lang={lang}
+                publishedServices={publishedServices}
+                selectedServiceIds={flow.selectedServiceIds}
+                selectedServices={flow.selectedServices}
+                totalMinutes={flow.totalMinutes}
+                totalPriceLabel={flow.totalPriceLabel}
+                durationValidation={flow.durationValidation}
+                onToggleService={flow.toggleService}
+                onRemoveService={flow.removeService}
+                onContinue={() => flow.goToStep(2)}
+              />
+            )}
+
+            {flow.step === 2 && (
+              <AvailabilitySelectionStep
+                lang={lang}
+                todayStr={flow.todayStr}
+                tomorrowStr={flow.tomorrowStr}
+                selectedDate={flow.selectedDate}
+                selectedHour={flow.selectedHour}
+                totalMinutes={flow.totalMinutes}
+                loading={flow.availability.loading}
+                streamError={flow.availability.streamError}
+                holidayInfo={flow.availability.holidayInfo}
+                availableSlots={flow.availability.availableSlots}
+                earliestSlot={flow.availability.earliestSlot}
+                slotConflictNotice={flow.slotConflictNotice}
+                studioSettings={flow.studioSettings}
+                onSelectDate={flow.selectDate}
+                onSelectTime={flow.selectTimeSlot}
+                onRetryAvailability={flow.availability.retry}
+                onOpenWaitlist={() => setWaitlistOpen(true)}
+                onBack={() => flow.goToStep(1)}
+                onContinue={() => flow.goToStep(3)}
+              />
+            )}
+
+            {flow.step === 3 && (
+              <CustomerDetailsStep
+                lang={lang}
+                selectedServices={flow.selectedServices}
+                selectedDate={flow.selectedDate}
+                selectedHour={flow.selectedHour}
+                requiredSlots={flow.requiredSlots}
+                totalMinutes={flow.totalMinutes}
+                totalPriceLabel={flow.totalPriceLabel}
+                customerName={flow.customerName}
+                customerPhone={flow.customerPhone}
+                isBridalSelection={flow.isBridalSelection}
+                eventPlace={flow.eventPlace}
+                eventAddress={flow.eventAddress}
+                notes={flow.notes}
+                notesExpanded={flow.notesExpanded}
+                submitting={flow.submitting}
+                submitError={flow.submitError}
+                studioSettings={flow.studioSettings}
+                onChangeName={flow.setCustomerName}
+                onChangePhone={flow.setCustomerPhone}
+                onChangeEventPlace={flow.setEventPlace}
+                onChangeEventAddress={flow.setEventAddress}
+                onChangeNotes={flow.setNotes}
+                onToggleNotes={() => flow.setNotesExpanded((v) => !v)}
+                onEditServices={() => flow.goToStep(1)}
+                onEditTime={() => flow.goToStep(2)}
+                onSubmit={flow.submitBooking}
+              />
+            )}
+
+            {waitlistOpen && primaryService && (
+              <WaitlistCard
+                lang={lang}
+                date={flow.selectedDate}
+                chairId={flow.selectedChairId}
+                initialWindow="any"
+                serviceId={primaryService.id}
+                serviceIds={flow.selectedServiceIds}
+                serviceName={
+                  flow.selectedServices.length === 1
+                    ? getLocalizedServiceName(primaryService, lang)
+                    : flow.selectedServices
+                        .map((s) => getLocalizedServiceName(s, lang))
+                        .join(' + ')
+                }
+                priceLabel={flow.totalPriceLabel}
+                estimatedMinutes={flow.totalMinutes || 60}
+                slotCount={flow.requiredSlots}
+                initialName={flow.customerName}
+                initialPhone={flow.customerPhone}
+                onClose={() => setWaitlistOpen(false)}
+              />
+            )}
+          </>
+        )}
+      </main>
+
+      <MyBookingModal
+        isOpen={myBookingOpen}
+        lang={lang}
+        initialRef={myBookingRef}
+        initialPhone={myBookingPhone}
+        onClose={() => setMyBookingOpen(false)}
+      />
+    </div>
+  );
+};

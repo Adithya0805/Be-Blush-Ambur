@@ -14,6 +14,7 @@ import {
   buildBookingPassKey,
   buildSlotKey,
   calculateRequiredSlots,
+  calculateStrictBookingSlots,
   CalendarIcsInput,
   ChairId,
   CLOSING_HOUR,
@@ -30,6 +31,7 @@ import {
   getChairLabel,
   getConsecutiveHours,
   getConsecutiveSlotKeys,
+  getEligibleChairsForSelection,
   getHoursForChair,
   getMinHourForChair,
   getTodayDateString,
@@ -38,11 +40,15 @@ import {
   isSlotInPast,
   isSlotLockBlocking,
   isSlotLockExpired,
+  localizeBookingErrorMessage,
   MAX_CONSECUTIVE_SLOTS,
+  MAX_ONLINE_BOOKING_MINUTES,
   normalizeIndianPhone,
   normalizeReferenceCode,
   pad2,
   PaymentTerms,
+  SLOT_DURATION_MINUTES,
+  validateBookingDurationMinutes,
   PureSlotLock,
   RESCHEDULE_CUTOFF_HOURS,
   RESCHEDULE_CUTOFF_MS,
@@ -59,10 +65,11 @@ export {
   SALON_HOURS,
   STUDIO_HOURS,
   CLOSING_HOUR,
-  GRACE_MINUTES_PER_SLOT,
   HOLD_EXPIRY_HOURS,
   HOLD_EXPIRY_MS,
   MAX_CONSECUTIVE_SLOTS,
+  MAX_ONLINE_BOOKING_MINUTES,
+  SLOT_DURATION_MINUTES,
   RESCHEDULE_CUTOFF_HOURS,
   RESCHEDULE_CUTOFF_MS,
   SALON_WHATSAPP_NUMBER,
@@ -71,6 +78,8 @@ export {
   getTodayDateString,
   getHoursForChair,
   getMinHourForChair,
+  getEligibleChairsForSelection,
+  localizeBookingErrorMessage,
   getChairLabel,
   createEmptyDualChairLocks,
   buildSlotKey,
@@ -82,6 +91,8 @@ export {
   isSlotLockExpired,
   isSlotLockBlocking,
   calculateRequiredSlots,
+  calculateStrictBookingSlots,
+  validateBookingDurationMinutes,
   getConsecutiveHours,
   getConsecutiveSlotKeys,
   formatHourLabel,
@@ -198,6 +209,7 @@ export interface CreateSlotHoldInput {
   customerName: string;
   customerPhone: string;
   notes: string;
+  idempotencyKey?: string;
 }
 
 export interface CreateAdminWalkInInput extends CreateSlotHoldInput {
@@ -210,6 +222,7 @@ export interface CreateWaitlistInput {
   chairId: ChairId;
   preferredWindow: WaitlistWindow;
   serviceId: string;
+  serviceIds?: string[];
   serviceName: string;
   priceLabel: string;
   estimatedMinutes: number;
@@ -251,13 +264,17 @@ export function isBridalServiceSelection(serviceId: string, serviceName = ''): b
   if (hay.includes('pre-bridal') || hay.includes('pre bridal')) {
     return false;
   }
+  if (serviceId.toLowerCase().startsWith('mk-')) {
+    return true;
+  }
   return (
     hay.includes('bridal') ||
     hay.includes('muhurtham') ||
     hay.includes('reception') ||
     hay.includes('saree') ||
     hay.includes('party') ||
-    hay.includes('event')
+    hay.includes('event') ||
+    hay.includes('airbrush')
   );
 }
 
@@ -634,10 +651,29 @@ export function subscribeDateSlotLocksByChair(
         void load();
       }
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (!active) return;
+      if (status === 'SUBSCRIBED') {
+        void load();
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        if (onError) onError(new Error('Live availability connection interrupted. Reconnecting...'));
+      }
+    });
+
+  const onVisibility = () => {
+    if (active && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void load();
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
 
   return () => {
     active = false;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
     void supabase.removeChannel(channel);
   };
 }
@@ -744,16 +780,74 @@ export function subscribeBookingPass(
   }
 
   let active = true;
-  void lookupGuestBookingPass(referenceCode, phone)
-    .then((res) => {
-      if (active) onData(res);
-    })
-    .catch((err) => {
-      if (active && onError) onError(err instanceof Error ? err : new Error(String(err)));
-    });
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let failureStreak = 0;
+  let isTerminal = false;
+
+  const scheduleNext = (delayMs: number) => {
+    if (!active || isTerminal) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      void refresh();
+    }, delayMs);
+  };
+
+  const refresh = async () => {
+    if (!active || isTerminal) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      scheduleNext(30_000);
+      return;
+    }
+    try {
+      const res = await lookupGuestBookingPass(referenceCode, phone, 'status');
+      if (!active) return;
+      failureStreak = 0;
+      onData(res);
+      if (!res) {
+        isTerminal = true;
+        return;
+      }
+      const expired = isSlotLockExpired(
+        { status: res.status === 'held' ? 'held' : 'confirmed', expiresAtMs: res.expiresAtMs },
+        Date.now()
+      );
+      if (
+        res.status === 'confirmed' ||
+        res.status === 'rejected' ||
+        res.status === 'completed' ||
+        res.status === 'cancelled' ||
+        expired
+      ) {
+        isTerminal = true;
+        return;
+      }
+      scheduleNext(15_000);
+    } catch (err) {
+      if (!active) return;
+      failureStreak += 1;
+      if (onError) onError(err instanceof Error ? err : new Error(String(err)));
+      const backoffMs = Math.min(60_000, 15_000 * Math.pow(2, Math.min(2, failureStreak - 1)));
+      scheduleNext(backoffMs);
+    }
+  };
+
+  const onVisibility = () => {
+    if (active && !isTerminal && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void refresh();
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
+
+  void refresh();
 
   return () => {
     active = false;
+    if (timer) clearTimeout(timer);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
   };
 }
 
@@ -783,15 +877,39 @@ export function subscribeAdminBookings(
   };
 
   void load();
+  // Listen to booking_slots (which IS in supabase_realtime with zero PII) + bounded fallback poll
   const channel = supabase
     .channel(`admin-all-bookings-realtime-${Math.random().toString(36).slice(2, 8)}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'booking_slots' }, () => {
       void load();
     })
-    .subscribe();
+    .subscribe((status) => {
+      if (active && status === 'SUBSCRIBED') {
+        void load();
+      }
+    });
+
+  const pollId = setInterval(() => {
+    if (active && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+      void load();
+    }
+  }, 20_000);
+
+  const onVisibility = () => {
+    if (active && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void load();
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
 
   return () => {
     active = false;
+    clearInterval(pollId);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
     void supabase.removeChannel(channel);
   };
 }
@@ -832,13 +950,36 @@ export function subscribeAdminTodayBookings(
   void load();
   const channel = supabase
     .channel(`admin-today-bookings-${todayDate}-${Math.random().toString(36).slice(2, 8)}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'booking_slots' }, () => {
       void load();
     })
-    .subscribe();
+    .subscribe((status) => {
+      if (active && status === 'SUBSCRIBED') {
+        void load();
+      }
+    });
+
+  const pollId = setInterval(() => {
+    if (active && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+      void load();
+    }
+  }, 20_000);
+
+  const onVisibility = () => {
+    if (active && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void load();
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
 
   return () => {
     active = false;
+    clearInterval(pollId);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
     void supabase.removeChannel(channel);
   };
 }
@@ -847,10 +988,16 @@ export async function fetchAdminBookingsByDateRange(
   startDate: string,
   endDate: string,
   options?: { forceRefresh?: boolean }
-): Promise<{ bookings: BookingRecord[]; fromCache: boolean }> {
+): Promise<{ bookings: BookingRecord[]; fromCache: boolean; isTruncated: boolean }> {
   if (!options?.forceRefresh) {
     const cached = getCachedBookingsRange(startDate, endDate);
-    if (cached) return { bookings: cached.bookings, fromCache: true };
+    if (cached) {
+      return {
+        bookings: cached.bookings,
+        fromCache: true,
+        isTruncated: cached.bookings.length >= 500,
+      };
+    }
   }
 
   const supabase = requireSupabase();
@@ -865,7 +1012,83 @@ export async function fetchAdminBookingsByDateRange(
 
   const list = (data ?? []).map((r) => parseBookingRow(r as Record<string, unknown>));
   setCachedBookingsRange(startDate, endDate, list);
-  return { bookings: list, fromCache: false };
+  return { bookings: list, fromCache: false, isTruncated: list.length >= 500 };
+}
+
+export interface AdminDirectoryQueryParams {
+  startDate?: string;
+  endDate?: string;
+  status?: BookingRecord['status'] | 'all';
+  chairId?: ChairId | 'all';
+  source?: BookingRecord['source'] | 'all';
+  search?: string;
+  page?: number;
+  pageSize?: number;
+  sortOrder?: 'date_asc' | 'date_desc' | 'created_desc';
+}
+
+export interface AdminDirectoryQueryResult {
+  bookings: BookingRecord[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+}
+
+/**
+ * Server-backed paginated directory query for AppointmentsModule.
+ * Uses bounded .range() queries with exact counts so >200 records are never silently truncated.
+ */
+export async function fetchAdminBookingsDirectory(
+  params: AdminDirectoryQueryParams
+): Promise<AdminDirectoryQueryResult> {
+  const supabase = requireSupabase();
+  const page = Math.max(1, params.page ?? 1);
+  const pageSize = Math.min(100, Math.max(10, params.pageSize ?? 25));
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  let query = supabase.from('bookings').select('*', { count: 'exact' });
+
+  if (params.startDate) query = query.gte('date', params.startDate);
+  if (params.endDate) query = query.lte('date', params.endDate);
+  if (params.status && params.status !== 'all') query = query.eq('status', params.status);
+  if (params.chairId && params.chairId !== 'all') query = query.eq('chair', params.chairId);
+  if (params.source && params.source !== 'all') query = query.eq('source', params.source);
+
+  const rawSearch = (params.search ?? '').trim();
+  if (rawSearch) {
+    const safeTerm = rawSearch.replace(/[,()%*]/g, ' ').trim();
+    const digitsOnly = rawSearch.replace(/\D/g, '').slice(-10);
+    const orParts = [
+      `customer_name.ilike.%${safeTerm}%`,
+      `reference_code.ilike.%${safeTerm}%`,
+      `service_name.ilike.%${safeTerm}%`,
+      `customer_phone.ilike.%${digitsOnly || safeTerm}%`,
+    ];
+    query = query.or(orParts.join(','));
+  }
+
+  if (params.sortOrder === 'date_asc') {
+    query = query.order('date', { ascending: true }).order('time', { ascending: true });
+  } else if (params.sortOrder === 'date_desc') {
+    query = query.order('date', { ascending: false }).order('time', { ascending: false });
+  } else {
+    query = query.order('created_at', { ascending: false });
+  }
+
+  const { data, error, count } = await query.range(from, to);
+  if (error) throw new Error(error.message);
+
+  const bookings = (data ?? []).map((r) => parseBookingRow(r as Record<string, unknown>));
+  const totalCount = typeof count === 'number' ? count : from + bookings.length;
+  return {
+    bookings,
+    totalCount,
+    page,
+    pageSize,
+    hasMore: from + bookings.length < totalCount,
+  };
 }
 
 export async function fetchAdminSlotLocksByDateRange(
@@ -922,24 +1145,57 @@ export function subscribeAdminActiveWaitlist(
   }
 
   let active = true;
-  void supabase
-    .from('waitlist')
-    .select('*')
-    .eq('status', 'waiting')
-    .gte('date', minDate)
-    .order('created_at', { ascending: false })
-    .limit(100)
-    .then(({ data, error }) => {
+  let inFlight = false;
+
+  const load = async () => {
+    if (!active || inFlight) return;
+    inFlight = true;
+    try {
+      const { data, error } = await supabase
+        .from('waitlist')
+        .select('*')
+        .eq('status', 'waiting')
+        .gte('date', minDate)
+        .order('created_at', { ascending: false })
+        .limit(100);
       if (!active) return;
       if (error) {
         if (onError) onError(new Error(error.message));
         return;
       }
       onData((data ?? []).map((r) => parseWaitlistRow(r as Record<string, unknown>)));
-    });
+    } catch (err) {
+      if (active && onError) {
+        onError(err instanceof Error ? err : new Error('Unable to load waitlist.'));
+      }
+    } finally {
+      inFlight = false;
+    }
+  };
+
+  void load();
+
+  const pollId = setInterval(() => {
+    if (active && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+      void load();
+    }
+  }, 30_000);
+
+  const onVisibility = () => {
+    if (active && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void load();
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
 
   return () => {
     active = false;
+    clearInterval(pollId);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
   };
 }
 
@@ -957,7 +1213,24 @@ export async function createSlotHold(input: CreateSlotHoldInput): Promise<Bookin
   if (!normalizedPhone) {
     throw new Error('Please enter a valid 10-digit Indian mobile / WhatsApp number.');
   }
-  const slotCount = input.slotCount ?? calculateRequiredSlots(input.estimatedMinutes ?? 60);
+  if (typeof input.estimatedMinutes === 'number') {
+    const durationCheck = validateBookingDurationMinutes(input.estimatedMinutes);
+    if (!durationCheck.valid) {
+      throw new Error(durationCheck.messageEn);
+    }
+  }
+  const slotCount =
+    input.slotCount ??
+    (typeof input.estimatedMinutes === 'number'
+      ? calculateStrictBookingSlots(input.estimatedMinutes)
+      : 1);
+
+  const idempotencyKey =
+    input.idempotencyKey && /^[a-zA-Z0-9_-]{8,128}$/.test(input.idempotencyKey)
+      ? input.idempotencyKey
+      : typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '')
+      : `bkidem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
   const resp = await fetch('/api/book-slot', {
     method: 'POST',
@@ -972,6 +1245,7 @@ export async function createSlotHold(input: CreateSlotHoldInput): Promise<Bookin
       p_customer_name: input.customerName.trim(),
       p_customer_phone: normalizedPhone,
       p_notes: input.notes.trim(),
+      p_idempotency_key: idempotencyKey,
     }),
   });
   const json = (await resp.json()) as { data?: Record<string, unknown>; error?: string };
@@ -1015,7 +1289,8 @@ export async function createAdminWalkInBooking(
 
 export async function lookupGuestBookingPass(
   referenceCodeInput: string,
-  phoneInput: string
+  phoneInput: string,
+  actionMode: 'lookup' | 'status' = 'lookup'
 ): Promise<BookingPassRecord | null> {
   const supabase = getSupabaseClient();
   if (!supabase) return null;
@@ -1023,11 +1298,21 @@ export async function lookupGuestBookingPass(
   const phone = normalizeIndianPhone(phoneInput);
   if (!ref || !phone) return null;
 
-  const { data, error } = await supabase.rpc('lookup_booking_pass', {
-    p_reference: ref,
-    p_phone: phone,
+  const resp = await fetch('/api/booking-pass', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: actionMode,
+      p_reference: ref,
+      p_phone: phone,
+    }),
   });
-  if (error) throw new Error(error.message);
+  if (resp.status === 404) return null;
+  const json = (await resp.json()) as { data?: Record<string, unknown> | null; error?: string };
+  if (!resp.ok || json.error) {
+    throw new Error(json.error || 'Unable to look up booking pass.');
+  }
+  const data = json.data;
   if (!data) return null;
   const row = Array.isArray(data) ? data[0] : data;
   if (!row) return null;
@@ -1060,19 +1345,27 @@ export async function rescheduleGuestBooking(
   newDate: string,
   newHour: number
 ): Promise<BookingPassRecord> {
-  const supabase = requireSupabase();
+  requireSupabase();
   if (!canModifyBookingOnline(pass)) {
     throw new Error('Online rescheduling closes 2 hours before the appointment.');
   }
   const phone = pass.passKey.split('_')[1] || '';
-  const { data, error } = await supabase.rpc('reschedule_booking_pass', {
-    p_reference: pass.referenceCode,
-    p_phone: phone,
-    p_new_date: newDate,
-    p_new_time: newHour,
+  const resp = await fetch('/api/booking-pass', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'reschedule',
+      p_reference: pass.referenceCode,
+      p_phone: phone,
+      p_new_date: newDate,
+      p_new_time: newHour,
+    }),
   });
-  if (error) throw new Error(error.message);
-  const row = Array.isArray(data) ? data[0] : data;
+  const json = (await resp.json()) as { data?: Record<string, unknown>; error?: string };
+  if (!resp.ok || json.error) {
+    throw new Error(json.error || 'Unable to reschedule booking.');
+  }
+  const row = Array.isArray(json.data) ? json.data[0] : json.data;
   const b = parseBookingRow((row ?? {}) as Record<string, unknown>);
   return {
     ...pass,
@@ -1087,16 +1380,24 @@ export async function rescheduleGuestBooking(
 }
 
 export async function cancelGuestBooking(pass: BookingPassRecord): Promise<BookingPassRecord> {
-  const supabase = requireSupabase();
+  requireSupabase();
   if (!canModifyBookingOnline(pass)) {
     throw new Error('Online cancellation closes 2 hours before the appointment.');
   }
   const phone = pass.passKey.split('_')[1] || '';
-  const { error } = await supabase.rpc('cancel_booking_pass', {
-    p_reference: pass.referenceCode,
-    p_phone: phone,
+  const resp = await fetch('/api/booking-pass', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'cancel',
+      p_reference: pass.referenceCode,
+      p_phone: phone,
+    }),
   });
-  if (error) throw new Error(error.message);
+  const json = (await resp.json()) as { data?: unknown; error?: string };
+  if (!resp.ok || json.error) {
+    throw new Error(json.error || 'Unable to cancel booking.');
+  }
   return {
     ...pass,
     status: 'cancelled',
@@ -1120,6 +1421,11 @@ export async function createWaitlistRequest(
     p_customer_name: input.customerName.trim(),
     p_customer_phone: normalizedPhone,
     p_notes: input.notes.trim(),
+    p_service_ids: input.serviceIds && input.serviceIds.length > 0 ? input.serviceIds : null,
+    p_service_name: input.serviceName,
+    p_price_label: input.priceLabel,
+    p_estimated_minutes: input.estimatedMinutes,
+    p_slot_count: input.slotCount,
   });
   if (error) throw new Error(error.message);
   return {
@@ -1290,6 +1596,13 @@ export async function rescheduleAdminBooking(
 ): Promise<void> {
   const supabase = requireSupabase();
   const slotCount = getBookingSlotCount(booking);
+  const oldHours = getConsecutiveHours(booking.hour, slotCount);
+  const oldSlotKeys = getConsecutiveSlotKeys(booking.date, booking.hour, slotCount, booking.chairId);
+  const oldExpiresAt =
+    booking.status === 'held' && typeof booking.expiresAtMs === 'number'
+      ? new Date(booking.expiresAtMs).toISOString()
+      : null;
+
   const hours = getConsecutiveHours(newHour, slotCount);
   const newSlotKeys = getConsecutiveSlotKeys(newDate, newHour, slotCount, booking.chairId);
   const newStartEpochMs = computeSlotStartEpochMs(newDate, newHour);
@@ -1308,7 +1621,20 @@ export async function rescheduleAdminBooking(
     expires_at: newExpiresAt,
   }));
   const { error: slotsErr } = await supabase.from('booking_slots').insert(slotRows);
-  if (slotsErr) throw new Error(slotsErr.message);
+  if (slotsErr) {
+    // Best-effort rollback of previous slots if target slot insert failed
+    const restoreRows = oldHours.map((hr, idx) => ({
+      date: booking.date,
+      time: hr,
+      chair: booking.chairId,
+      slot_key: oldSlotKeys[idx],
+      status: slotStatus,
+      booking_id: booking.id,
+      expires_at: oldExpiresAt,
+    }));
+    await supabase.from('booking_slots').insert(restoreRows);
+    throw new Error(slotsErr.message);
+  }
 
   const { data: bookingRows, error: bookingErr } = await supabase
     .from('bookings')
