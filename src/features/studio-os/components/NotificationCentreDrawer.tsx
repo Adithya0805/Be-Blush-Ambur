@@ -33,6 +33,7 @@ export const NotificationCentreDrawer: React.FC<NotificationCentreDrawerProps> =
           ? `${notifications.length} ${copy.actionRequired.toLowerCase()}`
           : undefined
       }
+      closeLabel={copy.closePanel}
       onClose={onClose}
       footer={
         <div className="flex items-center justify-between gap-2">

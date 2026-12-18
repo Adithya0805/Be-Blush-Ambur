@@ -74,7 +74,7 @@ export const StudioOsShell: React.FC<StudioOsShellProps> = ({
   const groupTitle = lang === 'ta' ? activeGroup.ta : activeGroup.en;
 
   return (
-    <div className="studio-os-root min-h-screen flex bg-[#F6F7F5]">
+    <div id="studio-os-shell-root" className="studio-os-root min-h-screen flex bg-[#F6F7F5]">
       <StudioSidebar
         lang={lang}
         studioName={studioName}

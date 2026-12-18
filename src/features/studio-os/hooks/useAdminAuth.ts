@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   invalidateAdminBookingCache,
@@ -14,8 +14,11 @@ import {
   seedDefaultStudioSettingsOnce,
 } from '../../../lib/studioSettings';
 import { getSupabaseClient } from '../../../lib/supabaseClient';
+import { createAuthVerificationTracker } from './adminSessionState';
 
-function clearAllAdminCaches(): void {
+export { createAuthVerificationTracker };
+
+export function clearAllAdminCaches(): void {
   invalidateAdminBookingCache();
   invalidateAdminSlotLocksCache();
   invalidateAdminCustomersCache();
@@ -25,10 +28,13 @@ function clearAllAdminCaches(): void {
 
 export function useAdminAuth() {
   const [user, setUser] = useState<User | null>(null);
-  const [isAdminVerified, setIsAdminVerified] = useState<boolean>(false);
+  const [verifiedUserId, setVerifiedUserId] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string>('');
   const [loginBusy, setLoginBusy] = useState<boolean>(false);
+
+  const trackerRef = useRef(createAuthVerificationTracker());
+  const lastIdentityIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const supabase = getSupabaseClient();
@@ -40,30 +46,52 @@ export function useAdminAuth() {
 
     const verifyUserAndAdmin = async (currentUser: User | null) => {
       if (!active) return;
-      setUser(currentUser);
-      if (!currentUser) {
+      const nextUserId = currentUser?.id ?? null;
+
+      if (lastIdentityIdRef.current !== nextUserId) {
         clearAllAdminCaches();
-        setIsAdminVerified(false);
+        lastIdentityIdRef.current = nextUserId;
+        setVerifiedUserId(null);
+      }
+
+      setUser(currentUser);
+
+      if (!currentUser || !nextUserId) {
+        trackerRef.current.invalidate();
+        clearAllAdminCaches();
+        setVerifiedUserId(null);
         setAuthReady(true);
         return;
       }
+
+      const verificationEpoch = trackerRef.current.beginVerification(nextUserId);
+      setAuthReady(false);
+
       try {
         const { data, error } = await supabase
           .from('admins')
           .select('user_id')
-          .eq('user_id', currentUser.id)
+          .eq('user_id', nextUserId)
           .maybeSingle();
-        if (!active) return;
+
+        if (!active || !trackerRef.current.isResultValid(verificationEpoch, nextUserId)) {
+          return;
+        }
+
         if (error) {
-          setIsAdminVerified(false);
+          setVerifiedUserId(null);
         } else {
-          setIsAdminVerified(Boolean(data?.user_id));
+          setVerifiedUserId(data?.user_id === nextUserId ? nextUserId : null);
         }
       } catch {
-        if (!active) return;
-        setIsAdminVerified(false);
+        if (!active || !trackerRef.current.isResultValid(verificationEpoch, nextUserId)) {
+          return;
+        }
+        setVerifiedUserId(null);
       } finally {
-        if (active) setAuthReady(true);
+        if (active && trackerRef.current.isResultValid(verificationEpoch, nextUserId)) {
+          setAuthReady(true);
+        }
       }
     };
 
@@ -77,11 +105,14 @@ export function useAdminAuth() {
 
     return () => {
       active = false;
+      trackerRef.current.invalidate();
       listener.subscription.unsubscribe();
     };
   }, []);
 
-  const isAuthorizedOwner = Boolean(user?.id && isAdminVerified);
+  const isAuthorizedOwner = Boolean(
+    user?.id && verifiedUserId !== null && verifiedUserId === user.id
+  );
 
   useEffect(() => {
     if (!authReady || !isAuthorizedOwner) return;
@@ -117,8 +148,10 @@ export function useAdminAuth() {
 
   const signOut = useCallback(async () => {
     const supabase = getSupabaseClient();
+    trackerRef.current.invalidate();
+    lastIdentityIdRef.current = null;
     clearAllAdminCaches();
-    setIsAdminVerified(false);
+    setVerifiedUserId(null);
     setUser(null);
     setAuthError('');
     if (supabase) {

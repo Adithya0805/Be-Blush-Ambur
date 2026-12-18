@@ -1,7 +1,9 @@
-import React, { useEffect } from 'react';
+import React, { useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { ExternalLink, LogOut, X } from 'lucide-react';
 import type { PortalLanguage } from '../../../../onboarding/types';
 import { STUDIO_NAV_ITEMS } from '../../config/navigation';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { getStudioOsCopy } from '../../i18n/studioOsI18n';
 import type { StudioModuleId } from '../../types';
 import { MODULE_ICONS } from './StudioSidebar';
@@ -29,27 +31,24 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
 }) => {
   const copy = getStudioOsCopy(lang);
   const secondaryItems = STUDIO_NAV_ITEMS.filter((i) => !i.mobilePrimary);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(open, sheetRef, onClose);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  if (!open || typeof document === 'undefined') return null;
 
-  if (!open) return null;
-
-  return (
+  return createPortal(
     <div
-      className="lg:hidden fixed inset-0 z-50 flex items-end bg-[#062619]/45"
+      className="studio-os-root lg:hidden fixed inset-0 z-50 flex items-end bg-[#062619]/45"
       role="dialog"
       aria-modal="true"
       aria-label={copy.more}
     >
       <div className="absolute inset-0" onClick={onClose} aria-hidden="true" />
-      <div className="relative z-10 w-full rounded-t-2xl bg-white border-t border-[#E2E8E5] max-h-[82vh] flex flex-col overflow-hidden">
+      <div
+        ref={sheetRef}
+        tabIndex={-1}
+        className="relative z-10 w-full rounded-t-2xl bg-white border-t border-[#E2E8E5] max-h-[82vh] flex flex-col overflow-hidden focus:outline-none"
+      >
         <div className="px-4 py-3.5 border-b border-[#E2E8E5] flex items-center justify-between">
           <div>
             <h3 className="text-base font-semibold text-[#172421]">{copy.more}</h3>
@@ -125,6 +124,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

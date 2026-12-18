@@ -373,7 +373,7 @@ test.describe('Studio OS Phase 1A — Mocked Verification', () => {
     await page.keyboard.press('Escape');
 
     // 8. Walk-In Booking Modal
-    await page.getByRole('button', { name: /New Booking/i }).click();
+    await page.getByRole('button', { name: /New Booking/i }).first().click();
     await expect(page.getByText(/Quick Walk-In \/ Phone Booking/i).first()).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-walkin-booking-modal.png') });
     await page.getByRole('button', { name: /Close walk-in desk/i }).click();

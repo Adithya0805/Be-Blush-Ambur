@@ -28,6 +28,7 @@ import { getStudioOsCopy } from './i18n/studioOsI18n';
 import { NotificationCentreDrawer } from './components/NotificationCentreDrawer';
 import { StudioAdminLogin } from './components/StudioAdminLogin';
 import { StudioOsShell } from './components/layout/StudioOsShell';
+import { BusinessOverviewModule } from './modules/overview/BusinessOverviewModule';
 import {
   AdminButton,
   AdminCard,
@@ -239,8 +240,54 @@ export const StudioOsApp: React.FC<StudioOsAppProps> = ({
         </AdminCard>
       )}
 
-      {/* Mounted Existing Modules inside Studio OS Shell */}
-      {(activeModule === 'overview' || activeModule === 'appointments') && (
+      {/* Phase 1B Live Business Command Centre */}
+      {activeModule === 'overview' && (
+        <BusinessOverviewModule
+          lang={lang}
+          studioName={brand.studioName}
+          todayStr={realtime.todayStr}
+          nowMs={realtime.nowMs}
+          refreshNonce={realtime.refreshNonce}
+          settings={studioSettings}
+          bookings={realtime.bookings}
+          waitlist={realtime.waitlist}
+          todayDualLocks={realtime.todayDualLocks}
+          loadingBookings={realtime.loadingBookings}
+          hasBookingsLoaded={realtime.hasBookingsLoaded}
+          syncError={realtime.syncError}
+          syncErrors={realtime.syncErrors}
+          busyBookingId={actions.busyBookingId}
+          waitlistBusyId={actions.waitlistBusyId}
+          togglingKey={actions.togglingKey}
+          onConfirmBooking={actions.handleConfirmBooking}
+          onRequestRejectBooking={(b) => actions.setConfirmAction({ kind: 'reject', booking: b })}
+          onCompleteBooking={actions.handleCompleteBooking}
+          onToggleChairHour={(chairId, hour) =>
+            actions.handleToggleTodayChairHour(chairId, hour, realtime.todayDualLocks[chairId])
+          }
+          onOpenWalkIn={(wl) =>
+            openWalkIn(
+              wl?.date || realtime.todayStr,
+              wl?.chairId || 'salon',
+              null,
+              wl?.customerName || '',
+              wl?.customerPhone || '',
+              wl || null
+            )
+          }
+          onWaitlistContacted={actions.handleWaitlistContacted}
+          onRequestDismissWaitlist={(req) =>
+            actions.setConfirmAction({ kind: 'dismiss_waitlist', req })
+          }
+          onNavigateCalendar={() => setActiveModule('calendar')}
+          onNavigateAppointments={() => setActiveModule('appointments')}
+          onNavigateCustomers={() => setActiveModule('customers')}
+          onRetrySync={realtime.manualRefresh}
+        />
+      )}
+
+      {/* Mounted Existing Appointments Tab (preserved until Phase 1C) */}
+      {activeModule === 'appointments' && (
         <AdminTodayTab
           lang={lang}
           todayStr={realtime.todayStr}

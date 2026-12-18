@@ -79,11 +79,14 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
       <div className="h-[64px] px-3.5 border-b border-white/10 flex items-center justify-between gap-2">
         {!collapsed && (
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="bg-white/95 rounded-lg p-1 shrink-0">
-              <BeBlushOfficialLogo className="h-7 w-auto" />
+            <div className="bg-white/95 rounded-lg px-1.5 py-1 shrink-0">
+              <BeBlushOfficialLogo className="h-6 w-auto" />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-bold tracking-[0.12em] uppercase text-[#C9A96E] truncate">
+              <p
+                title={studioName}
+                className="text-xs font-bold tracking-[0.06em] uppercase text-[#C9A96E] truncate"
+              >
                 {studioName}
               </p>
               <p className="text-[11px] text-white/75 truncate">{copy.studioOs}</p>
