@@ -50,13 +50,14 @@
 
 ---
 
-## 2. Final Migration Preflight (`009` -> `010` -> `011`)
+## 2. Final Migration Preflight (`009` -> `010` -> `011` -> `012`)
 - **Refreshed Public Baseline (Read-Only REST)**: `services` = `114` published, `categories` = `8`, `gallery` = `9` published.
 - **Do NOT rerun `001`–`008`**.
 - **Ordered Execution**:
   1. `supabase/migrations/009_phase1_booking_engine_hardening.sql` (drops 8/9-arg `create_booking_request`, creates 11-arg + `booking_idempotency` + `api_rate_limits` + `check_rate_limit()`, revokes `anon` on pass RPCs).
   2. `supabase/migrations/010_phase2_1_review_fixes.sql` (rate-limit cleanup, `salon`/`bridal` chair enforcement, fresh status on idempotency hit, expired-hold rejection, `waitlist.service_ids`).
   3. `supabase/migrations/011_phase3_tx_cleanup_and_compat.sql` (`release_expired_holds()` with `FOR UPDATE SKIP LOCKED` on `public.bookings` to prevent deadlocks with concurrent `admin_confirm_booking` / `create_booking_request`).
+  4. `supabase/migrations/012_phase3_4_idempotency_lock_order.sql` (enforces consistent `public.bookings -> public.booking_slots` lock ordering in `create_booking_request` idempotency recovery and inline expired-hold cleanup).
 
 ---
 
