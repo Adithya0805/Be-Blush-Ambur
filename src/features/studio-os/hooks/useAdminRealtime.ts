@@ -57,6 +57,7 @@ export function useAdminRealtime({ enabled, lang }: UseAdminRealtimeOptions) {
   const [lastSyncedAtMs, setLastSyncedAtMs] = useState<number | null>(null);
 
   const syncEpochRef = useRef<number>(0);
+  const [externalRevision, setExternalRevision] = useState<number>(0);
 
   // Advance clock every 30s to keep hold expiry, next appointment countdown, and IST midnight rollover fresh
   useEffect(() => {
@@ -116,6 +117,7 @@ export function useAdminRealtime({ enabled, lang }: UseAdminRealtimeOptions) {
         setSyncErrors((prev) => (prev.bookings ? { ...prev, bookings: '' } : prev));
         if (!meta.fromCache) {
           setLastSyncedAtMs(Date.now());
+          setExternalRevision((v) => v + 1);
         }
       },
       (err) => {
@@ -291,6 +293,7 @@ export function useAdminRealtime({ enabled, lang }: UseAdminRealtimeOptions) {
     todayStr,
     nowMs,
     refreshNonce,
+    externalRevision,
     bookings,
     waitlist,
     todayDualLocks,

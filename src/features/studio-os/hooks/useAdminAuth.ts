@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
+  beginAdminCacheSession,
   invalidateAdminBookingCache,
   invalidateAdminSlotLocksCache,
 } from '../../../lib/adminCache';
@@ -19,6 +20,7 @@ import { createAuthVerificationTracker } from './adminSessionState';
 export { createAuthVerificationTracker };
 
 export function clearAllAdminCaches(): void {
+  beginAdminCacheSession();
   invalidateAdminBookingCache();
   invalidateAdminSlotLocksCache();
   invalidateAdminCustomersCache();

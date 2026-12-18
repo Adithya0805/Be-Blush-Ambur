@@ -93,6 +93,9 @@ export const LiveCalendarModule: React.FC<LiveCalendarModuleProps> = ({
     ? 'cached'
     : freshnessState;
 
+  // Treat cached or incomplete occupancy as unverified when displaying live availability
+  const isVerifiedAvailability = cal.dataReady && !cal.fromCache;
+
   const selectedLocks = cal.locksByDate[cal.selectedDate];
 
   const handleToggleHour = (
@@ -162,7 +165,7 @@ export const LiveCalendarModule: React.FC<LiveCalendarModuleProps> = ({
               settings={settings}
               bookings={cal.bookings}
               locksForDate={selectedLocks}
-              dataReady={cal.dataReady}
+              dataReady={isVerifiedAvailability}
               onSelectBooking={(b) => cal.setSelectedBookingId(b.id)}
               onQuickBook={(date, chairId, hour) => onOpenWalkInOnDate(date, chairId, hour)}
               onToggleBlock={handleToggleHour}
@@ -214,7 +217,7 @@ export const LiveCalendarModule: React.FC<LiveCalendarModuleProps> = ({
               settings={settings}
               bookings={cal.bookings}
               locksForDate={selectedLocks}
-              dataReady={cal.dataReady}
+              dataReady={isVerifiedAvailability}
               onSelectBooking={(b) => cal.setSelectedBookingId(b.id)}
               onQuickBook={(date, chairId, hour) => onOpenWalkInOnDate(date, chairId, hour)}
               onToggleBlock={handleToggleHour}

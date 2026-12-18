@@ -111,21 +111,22 @@ export function useStudioCalendar({
     };
   }, [loadRange, refreshNonce, localReload]);
 
-  // Independent fetch by ID if selected booking isn't in current loaded range
+  // Independent fetch by ID if selected booking isn't in current loaded range.
+  // Clear previous fetchedBooking immediately so stale details never flash for another ID.
   useEffect(() => {
-    if (!selectedBookingId) {
-      setFetchedBooking(null);
-      return;
-    }
+    setFetchedBooking(null);
+    if (!selectedBookingId) return;
     const inRange = bookings.find((b) => b.id === selectedBookingId);
     if (inRange) {
       setFetchedBooking(inRange);
       return;
     }
+    const targetId = selectedBookingId;
     let active = true;
-    void fetchAdminBookingById(selectedBookingId)
+    void fetchAdminBookingById(targetId)
       .then((res) => {
-        if (active) setFetchedBooking(res);
+        if (!active) return;
+        setFetchedBooking(res && res.id === targetId ? res : null);
       })
       .catch(() => {
         if (active) setFetchedBooking(null);
@@ -135,13 +136,12 @@ export function useStudioCalendar({
     };
   }, [selectedBookingId, bookings]);
 
-  const selectedBooking = useMemo(
-    () =>
-      selectedBookingId
-        ? bookings.find((b) => b.id === selectedBookingId) ?? fetchedBooking
-        : null,
-    [selectedBookingId, bookings, fetchedBooking]
-  );
+  const selectedBooking = useMemo(() => {
+    if (!selectedBookingId) return null;
+    const fromRange = bookings.find((b) => b.id === selectedBookingId);
+    if (fromRange) return fromRange;
+    return fetchedBooking && fetchedBooking.id === selectedBookingId ? fetchedBooking : null;
+  }, [selectedBookingId, bookings, fetchedBooking]);
 
   return {
     viewMode,

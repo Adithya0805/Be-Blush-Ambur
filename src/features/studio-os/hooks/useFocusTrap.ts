@@ -9,6 +9,9 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
+// Reference counter ensures nested modal dialogs never restore background interaction prematurely.
+let activeOverlayTrapCount = 0;
+
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
     (el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true'
@@ -17,7 +20,7 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
 
 /**
  * Traps keyboard focus inside an open modal dialog/drawer, handles Escape,
- * marks the background Studio OS shell inert while open, and restores focus on close.
+ * marks the background Studio OS shell inert while any overlay is open, and restores focus on close.
  */
 export function useFocusTrap(
   open: boolean,
@@ -34,12 +37,12 @@ export function useFocusTrap(
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
+    activeOverlayTrapCount += 1;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const shellRoot = document.getElementById('studio-os-shell-root');
-    const prevInert = shellRoot?.hasAttribute('inert') ?? false;
-    if (shellRoot) {
+    if (shellRoot && activeOverlayTrapCount === 1) {
       shellRoot.setAttribute('inert', '');
       shellRoot.setAttribute('aria-hidden', 'true');
     }
@@ -95,10 +98,13 @@ export function useFocusTrap(
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = prevOverflow;
-      if (shellRoot && !prevInert) {
-        shellRoot.removeAttribute('inert');
-        shellRoot.removeAttribute('aria-hidden');
+      activeOverlayTrapCount = Math.max(0, activeOverlayTrapCount - 1);
+      if (activeOverlayTrapCount === 0) {
+        document.body.style.overflow = prevOverflow;
+        if (shellRoot) {
+          shellRoot.removeAttribute('inert');
+          shellRoot.removeAttribute('aria-hidden');
+        }
       }
       const prev = previousFocusRef.current;
       if (prev && typeof prev.focus === 'function' && document.contains(prev)) {

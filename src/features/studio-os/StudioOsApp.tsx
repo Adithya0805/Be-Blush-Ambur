@@ -16,9 +16,9 @@ const LiveCalendarModule = lazy(() =>
     default: m.LiveCalendarModule,
   }))
 );
-const AdminCustomersTab = lazy(() =>
-  import('../../components/admin/AdminCustomersTab').then((m) => ({
-    default: m.AdminCustomersTab,
+const CustomersModule = lazy(() =>
+  import('./modules/customers/CustomersModule').then((m) => ({
+    default: m.CustomersModule,
   }))
 );
 const AdminServicesTab = lazy(() =>
@@ -358,7 +358,7 @@ export const StudioOsApp: React.FC<StudioOsAppProps> = ({
             lang={lang}
             todayStr={realtime.todayStr}
             nowMs={realtime.nowMs}
-            refreshNonce={realtime.refreshNonce}
+            refreshNonce={realtime.refreshNonce + realtime.externalRevision}
             freshnessState={realtime.freshnessState}
             lastSyncedAtMs={realtime.lastSyncedAtMs}
             settings={studioSettings}
@@ -383,15 +383,24 @@ export const StudioOsApp: React.FC<StudioOsAppProps> = ({
 
       {activeModule === 'customers' && (
         <Suspense fallback={<AdminCard className="p-6 text-sm text-[#64748B]">Loading...</AdminCard>}>
-          <AdminCustomersTab
+          <CustomersModule
             lang={lang}
             todayStr={realtime.todayStr}
-            reloadSignal={realtime.refreshNonce}
+            nowMs={realtime.nowMs}
+            refreshNonce={realtime.refreshNonce + realtime.externalRevision}
             studioName={brand.studioName}
-            onToast={actions.showToast}
+            freshnessState={realtime.freshnessState}
+            lastSyncedAtMs={realtime.lastSyncedAtMs}
+            busyBookingId={actions.busyBookingId}
             onBookCustomer={(name, phone, chairId) =>
               openWalkIn(realtime.todayStr, chairId, null, name, phone)
             }
+            onConfirmBooking={actions.handleConfirmBooking}
+            onRequestRejectBooking={(b) => actions.setConfirmAction({ kind: 'reject', booking: b })}
+            onCompleteBooking={actions.handleCompleteBooking}
+            onRequestCancelBooking={(b) => actions.setConfirmAction({ kind: 'cancel', booking: b })}
+            onMutated={realtime.manualRefresh}
+            onToast={actions.showToast}
           />
         </Suspense>
       )}
