@@ -65,6 +65,7 @@ import {
   isBridalServiceSelection,
   isSlotInPast,
   subscribeDateSlotLocksByChair,
+  validateBookingDurationMinutes,
   WaitlistWindow,
 } from '../lib/bookingService';
 
@@ -512,10 +513,20 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     ? studioSummary.estimatedMinutes
     : selectedEventOption?.estimatedMinutes ?? 180;
 
-  const requiredSlots = useMemo(
-    () => calculateRequiredSlots(activeEstimatedMinutes),
+  const durationValidation = useMemo(
+    () => validateBookingDurationMinutes(activeEstimatedMinutes),
     [activeEstimatedMinutes]
   );
+
+  const requiredSlots = useMemo(
+    () =>
+      durationValidation.valid
+        ? durationValidation.slotCount
+        : calculateRequiredSlots(activeEstimatedMinutes),
+    [durationValidation, activeEstimatedMinutes]
+  );
+
+  const attemptIdempotencyRef = useRef<{ signature: string; key: string } | null>(null);
 
   // Real-time Supabase live slot locks subscription for selectedDate
   useEffect(() => {
@@ -719,6 +730,14 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
       return;
     }
 
+    if (submitting) return;
+
+    if (!durationValidation.valid) {
+      setFormError(lang === 'ta' ? durationValidation.messageTa : durationValidation.messageEn);
+      scrollToCard(serviceCardRef);
+      return;
+    }
+
     if (selectedHour === null) {
       setFormError(copy.booking.errSelectSlot);
       scrollToCard(slotCardRef);
@@ -796,6 +815,27 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
     }
     const mergedNotes = noteParts.join(' · ').slice(0, 280);
 
+    const attemptSignature = JSON.stringify({
+      date: selectedDate,
+      chair: activeChair,
+      hour: selectedHour,
+      serviceId: activeServiceId,
+      serviceIds: activeServiceIds,
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.replace(/\D/g, ''),
+      notes: mergedNotes,
+    });
+    if (
+      !attemptIdempotencyRef.current ||
+      attemptIdempotencyRef.current.signature !== attemptSignature
+    ) {
+      const newKey =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID().replace(/-/g, '')
+          : `bkidem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      attemptIdempotencyRef.current = { signature: attemptSignature, key: newKey };
+    }
+
     setSubmitting(true);
     try {
       const booking = await createSlotHold({
@@ -811,8 +851,10 @@ export const LiveSlotsPage: React.FC<LiveSlotsPageProps> = ({
         customerName,
         customerPhone,
         notes: mergedNotes,
+        idempotencyKey: attemptIdempotencyRef.current.key,
       });
 
+      attemptIdempotencyRef.current = null;
       setConfirmedTicket(booking);
       onClearBag?.();
       setSelectedHour(null);

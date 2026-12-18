@@ -14,6 +14,7 @@ import {
   buildBookingPassKey,
   buildSlotKey,
   calculateRequiredSlots,
+  calculateStrictBookingSlots,
   CalendarIcsInput,
   ChairId,
   CLOSING_HOUR,
@@ -39,10 +40,13 @@ import {
   isSlotLockBlocking,
   isSlotLockExpired,
   MAX_CONSECUTIVE_SLOTS,
+  MAX_ONLINE_BOOKING_MINUTES,
   normalizeIndianPhone,
   normalizeReferenceCode,
   pad2,
   PaymentTerms,
+  SLOT_DURATION_MINUTES,
+  validateBookingDurationMinutes,
   PureSlotLock,
   RESCHEDULE_CUTOFF_HOURS,
   RESCHEDULE_CUTOFF_MS,
@@ -59,10 +63,11 @@ export {
   SALON_HOURS,
   STUDIO_HOURS,
   CLOSING_HOUR,
-  GRACE_MINUTES_PER_SLOT,
   HOLD_EXPIRY_HOURS,
   HOLD_EXPIRY_MS,
   MAX_CONSECUTIVE_SLOTS,
+  MAX_ONLINE_BOOKING_MINUTES,
+  SLOT_DURATION_MINUTES,
   RESCHEDULE_CUTOFF_HOURS,
   RESCHEDULE_CUTOFF_MS,
   SALON_WHATSAPP_NUMBER,
@@ -82,6 +87,8 @@ export {
   isSlotLockExpired,
   isSlotLockBlocking,
   calculateRequiredSlots,
+  calculateStrictBookingSlots,
+  validateBookingDurationMinutes,
   getConsecutiveHours,
   getConsecutiveSlotKeys,
   formatHourLabel,
@@ -198,6 +205,7 @@ export interface CreateSlotHoldInput {
   customerName: string;
   customerPhone: string;
   notes: string;
+  idempotencyKey?: string;
 }
 
 export interface CreateAdminWalkInInput extends CreateSlotHoldInput {
@@ -957,7 +965,24 @@ export async function createSlotHold(input: CreateSlotHoldInput): Promise<Bookin
   if (!normalizedPhone) {
     throw new Error('Please enter a valid 10-digit Indian mobile / WhatsApp number.');
   }
-  const slotCount = input.slotCount ?? calculateRequiredSlots(input.estimatedMinutes ?? 60);
+  if (typeof input.estimatedMinutes === 'number') {
+    const durationCheck = validateBookingDurationMinutes(input.estimatedMinutes);
+    if (!durationCheck.valid) {
+      throw new Error(durationCheck.messageEn);
+    }
+  }
+  const slotCount =
+    input.slotCount ??
+    (typeof input.estimatedMinutes === 'number'
+      ? calculateStrictBookingSlots(input.estimatedMinutes)
+      : 1);
+
+  const idempotencyKey =
+    input.idempotencyKey && /^[a-zA-Z0-9_-]{8,128}$/.test(input.idempotencyKey)
+      ? input.idempotencyKey
+      : typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '')
+      : `bkidem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
   const resp = await fetch('/api/book-slot', {
     method: 'POST',
@@ -972,6 +997,7 @@ export async function createSlotHold(input: CreateSlotHoldInput): Promise<Bookin
       p_customer_name: input.customerName.trim(),
       p_customer_phone: normalizedPhone,
       p_notes: input.notes.trim(),
+      p_idempotency_key: idempotencyKey,
     }),
   });
   const json = (await resp.json()) as { data?: Record<string, unknown>; error?: string };
@@ -1023,11 +1049,21 @@ export async function lookupGuestBookingPass(
   const phone = normalizeIndianPhone(phoneInput);
   if (!ref || !phone) return null;
 
-  const { data, error } = await supabase.rpc('lookup_booking_pass', {
-    p_reference: ref,
-    p_phone: phone,
+  const resp = await fetch('/api/booking-pass', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'lookup',
+      p_reference: ref,
+      p_phone: phone,
+    }),
   });
-  if (error) throw new Error(error.message);
+  if (resp.status === 404) return null;
+  const json = (await resp.json()) as { data?: Record<string, unknown> | null; error?: string };
+  if (!resp.ok || json.error) {
+    throw new Error(json.error || 'Unable to look up booking pass.');
+  }
+  const data = json.data;
   if (!data) return null;
   const row = Array.isArray(data) ? data[0] : data;
   if (!row) return null;
@@ -1060,19 +1096,27 @@ export async function rescheduleGuestBooking(
   newDate: string,
   newHour: number
 ): Promise<BookingPassRecord> {
-  const supabase = requireSupabase();
+  requireSupabase();
   if (!canModifyBookingOnline(pass)) {
     throw new Error('Online rescheduling closes 2 hours before the appointment.');
   }
   const phone = pass.passKey.split('_')[1] || '';
-  const { data, error } = await supabase.rpc('reschedule_booking_pass', {
-    p_reference: pass.referenceCode,
-    p_phone: phone,
-    p_new_date: newDate,
-    p_new_time: newHour,
+  const resp = await fetch('/api/booking-pass', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'reschedule',
+      p_reference: pass.referenceCode,
+      p_phone: phone,
+      p_new_date: newDate,
+      p_new_time: newHour,
+    }),
   });
-  if (error) throw new Error(error.message);
-  const row = Array.isArray(data) ? data[0] : data;
+  const json = (await resp.json()) as { data?: Record<string, unknown>; error?: string };
+  if (!resp.ok || json.error) {
+    throw new Error(json.error || 'Unable to reschedule booking.');
+  }
+  const row = Array.isArray(json.data) ? json.data[0] : json.data;
   const b = parseBookingRow((row ?? {}) as Record<string, unknown>);
   return {
     ...pass,
@@ -1087,16 +1131,24 @@ export async function rescheduleGuestBooking(
 }
 
 export async function cancelGuestBooking(pass: BookingPassRecord): Promise<BookingPassRecord> {
-  const supabase = requireSupabase();
+  requireSupabase();
   if (!canModifyBookingOnline(pass)) {
     throw new Error('Online cancellation closes 2 hours before the appointment.');
   }
   const phone = pass.passKey.split('_')[1] || '';
-  const { error } = await supabase.rpc('cancel_booking_pass', {
-    p_reference: pass.referenceCode,
-    p_phone: phone,
+  const resp = await fetch('/api/booking-pass', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'cancel',
+      p_reference: pass.referenceCode,
+      p_phone: phone,
+    }),
   });
-  if (error) throw new Error(error.message);
+  const json = (await resp.json()) as { data?: unknown; error?: string };
+  if (!resp.ok || json.error) {
+    throw new Error(json.error || 'Unable to cancel booking.');
+  }
   return {
     ...pass,
     status: 'cancelled',

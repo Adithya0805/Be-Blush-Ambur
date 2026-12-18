@@ -4,8 +4,9 @@ export const BRIDAL_HOURS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 1
 export const STUDIO_HOURS = SALON_HOURS;
 
 export const CLOSING_HOUR = 21; // 9:00 PM
-export const GRACE_MINUTES_PER_SLOT = 15;
+export const SLOT_DURATION_MINUTES = 60;
 export const MAX_CONSECUTIVE_SLOTS = 6;
+export const MAX_ONLINE_BOOKING_MINUTES = MAX_CONSECUTIVE_SLOTS * SLOT_DURATION_MINUTES; // 360 min
 export const HOLD_EXPIRY_HOURS = 3;
 export const HOLD_EXPIRY_MS = HOLD_EXPIRY_HOURS * 60 * 60 * 1000;
 export const RESCHEDULE_CUTOFF_HOURS = 2;
@@ -123,10 +124,70 @@ export function isSlotLockBlocking(
   return !isSlotLockExpired(lock, nowMs);
 }
 
+export type DurationValidationResult =
+  | {
+      valid: true;
+      totalMinutes: number;
+      slotCount: number;
+    }
+  | {
+      valid: false;
+      reason: 'invalid_duration' | 'exceeds_max_duration';
+      totalMinutes: number;
+      slotCount: number;
+      maxMinutes: number;
+      messageEn: string;
+      messageTa: string;
+    };
+
+export function validateBookingDurationMinutes(
+  estimatedMinutes: number
+): DurationValidationResult {
+  if (!Number.isFinite(estimatedMinutes) || estimatedMinutes <= 0) {
+    return {
+      valid: false,
+      reason: 'invalid_duration',
+      totalMinutes: 0,
+      slotCount: 0,
+      maxMinutes: MAX_ONLINE_BOOKING_MINUTES,
+      messageEn: 'Please select at least one valid service before booking.',
+      messageTa: 'முன்பதிவு செய்ய குறைந்தபட்சம் ஒரு சரியான சேவையைத் தேர்ந்தெடுக்கவும்.',
+    };
+  }
+  const roundedMinutes = Math.ceil(estimatedMinutes);
+  const slotCount = Math.ceil(roundedMinutes / SLOT_DURATION_MINUTES);
+  if (roundedMinutes > MAX_ONLINE_BOOKING_MINUTES) {
+    const hrs = Math.floor(roundedMinutes / 60);
+    const mins = roundedMinutes % 60;
+    const durEn = mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+    return {
+      valid: false,
+      reason: 'exceeds_max_duration',
+      totalMinutes: roundedMinutes,
+      slotCount,
+      maxMinutes: MAX_ONLINE_BOOKING_MINUTES,
+      messageEn: `Selected services total ${durEn} (${roundedMinutes} min), which exceeds the 6-hour (360 min) online booking limit. Please split into two appointments or message us on WhatsApp.`,
+      messageTa: `தேர்ந்தெடுத்த சேவைகளின் மொத்த நேரம் (${roundedMinutes} நிமிடம்) 6 மணி நேர (360 நிமிடம்) ஆன்லைன் முன்பதிவு வரம்பை விட அதிகம். தயவுசெய்து இரண்டு முன்பதிவுகளாகப் பிரிக்கவும் அல்லது வாட்ஸ்அப்பில் தொடர்பு கொள்ளவும்.`,
+    };
+  }
+  return {
+    valid: true,
+    totalMinutes: roundedMinutes,
+    slotCount,
+  };
+}
+
+export function calculateStrictBookingSlots(estimatedMinutes: number): number {
+  const res = validateBookingDurationMinutes(estimatedMinutes);
+  if (!res.valid) {
+    throw new Error(res.messageEn);
+  }
+  return res.slotCount;
+}
+
 export function calculateRequiredSlots(estimatedMinutes: number): number {
   if (!Number.isFinite(estimatedMinutes) || estimatedMinutes <= 0) return 1;
-  const raw = Math.ceil((estimatedMinutes - GRACE_MINUTES_PER_SLOT) / 60);
-  return Math.min(MAX_CONSECUTIVE_SLOTS, Math.max(1, raw));
+  return Math.max(1, Math.ceil(estimatedMinutes / SLOT_DURATION_MINUTES));
 }
 
 export function getConsecutiveHours(startHour: number, slotCount = 1): number[] {

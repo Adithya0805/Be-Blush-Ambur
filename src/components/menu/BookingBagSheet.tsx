@@ -21,7 +21,7 @@ import {
   getLocalizedCategoryLabel,
   getLocalizedServiceName,
 } from '../../lib/servicesCatalog';
-import { calculateRequiredSlots } from '../../lib/bookingService';
+import { calculateRequiredSlots, validateBookingDurationMinutes } from '../../lib/bookingService';
 import { useStudioSettings } from '../../lib/studioSettings';
 import type { PortalLanguage } from '../../onboarding/types';
 import { GoldShimmerAura, LUXURY_EASE } from '../EditorialMotion';
@@ -62,6 +62,7 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
   onProceedBooking,
 }) => {
   const studioSettings = useStudioSettings();
+  const durationValidation = validateBookingDurationMinutes(totalMinutes);
   const requiredSlots = calculateRequiredSlots(totalMinutes);
 
   useEffect(() => {
@@ -423,6 +424,11 @@ export const BookingBagSheet: React.FC<BookingBagSheetProps> = ({
               </div>
 
               {/* Sheet Sticky Footer Actions */}
+              {!durationValidation.valid && durationValidation.reason === 'exceeds_max_duration' && (
+                <div className="mx-5 sm:mx-7 mb-2 rounded-sm border border-[#D4AF37]/60 bg-[#FFF9EB] px-3.5 py-2.5 text-xs text-[#6B4E16]">
+                  {lang === 'ta' ? durationValidation.messageTa : durationValidation.messageEn}
+                </div>
+              )}
               <div className="bg-white border-t border-[#E2D7C5] px-5 sm:px-7 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
                 <div>
                   <span className="text-xs text-[#4E5852] block tabular-nums">
