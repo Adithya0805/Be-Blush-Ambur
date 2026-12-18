@@ -10,6 +10,8 @@ interface OverviewKpiGridProps {
   kpis: OverviewKpiSnapshot;
   loading: boolean;
   hasSyncError: boolean;
+  onOpenPending?: () => void;
+  onOpenTodayVisits?: () => void;
 }
 
 function formatInr(amount: number): string {
@@ -21,6 +23,8 @@ export const OverviewKpiGrid: React.FC<OverviewKpiGridProps> = ({
   kpis,
   loading,
   hasSyncError,
+  onOpenPending,
+  onOpenTodayVisits,
 }) => {
   const copy = getOverviewCopy(lang);
   const fallbackLabel = loading
@@ -86,8 +90,20 @@ export const OverviewKpiGrid: React.FC<OverviewKpiGridProps> = ({
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" aria-label="Key business metrics">
       {cards.map((card) => {
         const Icon = card.icon;
+        const clickHandler =
+          card.id === 'pending'
+            ? onOpenPending
+            : card.id === 'visits'
+            ? onOpenTodayVisits
+            : undefined;
         return (
-          <AdminCard key={card.id} className="p-4 flex flex-col justify-between gap-2.5">
+          <AdminCard
+            key={card.id}
+            className={`p-4 flex flex-col justify-between gap-2.5 ${
+              clickHandler ? 'cursor-pointer hover:border-[#0B3D2E]/40 transition-colors' : ''
+            }`}
+            onClick={clickHandler}
+          >
             <div className="flex items-start justify-between gap-2">
               <p className="text-xs font-medium text-[#64748B] leading-snug">{card.label}</p>
               <span

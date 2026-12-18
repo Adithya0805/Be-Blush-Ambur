@@ -1,14 +1,40 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { Clock, ExternalLink, MessageCircle, X } from 'lucide-react';
-import { AdminCalendarTab } from '../../components/admin/AdminCalendarTab';
-import { AdminCustomersTab } from '../../components/admin/AdminCustomersTab';
-import { AdminReportsTab } from '../../components/admin/AdminReportsTab';
-import { AdminServicesTab } from '../../components/admin/AdminServicesTab';
-import { AdminSettingsTab } from '../../components/admin/AdminSettingsTab';
-import { AdminTodayTab } from '../../components/admin/AdminTodayTab';
 import { ConfirmActionModal } from '../../components/admin/ConfirmActionModal';
 import { WalkInBookingModal } from '../../components/admin/WalkInBookingModal';
 import { getAdminCopy } from '../../components/admin/adminI18n';
+import type { AppointmentFilterPresetSeed } from './modules/appointments/useAppointments';
+
+const AppointmentsModule = lazy(() =>
+  import('./modules/appointments/AppointmentsModule').then((m) => ({
+    default: m.AppointmentsModule,
+  }))
+);
+const AdminCalendarTab = lazy(() =>
+  import('../../components/admin/AdminCalendarTab').then((m) => ({
+    default: m.AdminCalendarTab,
+  }))
+);
+const AdminCustomersTab = lazy(() =>
+  import('../../components/admin/AdminCustomersTab').then((m) => ({
+    default: m.AdminCustomersTab,
+  }))
+);
+const AdminServicesTab = lazy(() =>
+  import('../../components/admin/AdminServicesTab').then((m) => ({
+    default: m.AdminServicesTab,
+  }))
+);
+const AdminReportsTab = lazy(() =>
+  import('../../components/admin/AdminReportsTab').then((m) => ({
+    default: m.AdminReportsTab,
+  }))
+);
+const AdminSettingsTab = lazy(() =>
+  import('../../components/admin/AdminSettingsTab').then((m) => ({
+    default: m.AdminSettingsTab,
+  }))
+);
 import {
   ChairId,
   formatPrettyDate,
@@ -80,6 +106,7 @@ export const StudioOsApp: React.FC<StudioOsAppProps> = ({
 
   const [activeModule, setActiveModule] = useState<StudioModuleId>('overview');
   const [notifOpen, setNotifOpen] = useState<boolean>(false);
+  const [appointmentSeed, setAppointmentSeed] = useState<AppointmentFilterPresetSeed | null>(null);
 
   // Walk-In Modal State
   const [walkInOpen, setWalkInOpen] = useState<boolean>(false);
@@ -280,108 +307,111 @@ export const StudioOsApp: React.FC<StudioOsAppProps> = ({
             actions.setConfirmAction({ kind: 'dismiss_waitlist', req })
           }
           onNavigateCalendar={() => setActiveModule('calendar')}
-          onNavigateAppointments={() => setActiveModule('appointments')}
+          onNavigateAppointments={(filter) => {
+            if (filter) setAppointmentSeed(filter);
+            setActiveModule('appointments');
+          }}
           onNavigateCustomers={() => setActiveModule('customers')}
           onRetrySync={realtime.manualRefresh}
         />
       )}
 
-      {/* Mounted Existing Appointments Tab (preserved until Phase 1C) */}
+      {/* Phase 1C Professional Appointment Command Centre (Lazy Loaded) */}
       {activeModule === 'appointments' && (
-        <AdminTodayTab
-          lang={lang}
-          todayStr={realtime.todayStr}
-          bookings={realtime.bookings}
-          loadingBookings={realtime.loadingBookings}
-          bookingsError={realtime.syncError}
-          todayDualLocks={realtime.todayDualLocks}
-          waitlist={realtime.waitlist}
-          busyBookingId={actions.busyBookingId}
-          waitlistBusyId={actions.waitlistBusyId}
-          togglingKey={actions.togglingKey}
-          onConfirmBooking={actions.handleConfirmBooking}
-          onRequestRejectBooking={(b) => actions.setConfirmAction({ kind: 'reject', booking: b })}
-          onRequestCancelBooking={(b) => actions.setConfirmAction({ kind: 'cancel', booking: b })}
-          onCompleteBooking={actions.handleCompleteBooking}
-          onToggleChairHour={(chairId, hour) =>
-            actions.handleToggleTodayChairHour(chairId, hour, realtime.todayDualLocks[chairId])
-          }
-          onOpenWalkIn={(wl) =>
-            openWalkIn(
-              wl?.date || realtime.todayStr,
-              wl?.chairId || 'salon',
-              null,
-              wl?.customerName || '',
-              wl?.customerPhone || '',
-              wl || null
-            )
-          }
-          onWaitlistContacted={actions.handleWaitlistContacted}
-          onRequestDismissWaitlist={(req) =>
-            actions.setConfirmAction({ kind: 'dismiss_waitlist', req })
-          }
-        />
+        <Suspense fallback={<AdminCard className="p-6 text-sm text-[#64748B]">Loading...</AdminCard>}>
+          <AppointmentsModule
+            lang={lang}
+            todayStr={realtime.todayStr}
+            nowMs={realtime.nowMs}
+            refreshNonce={realtime.refreshNonce}
+            freshnessState={realtime.freshnessState}
+            lastSyncedAtMs={realtime.lastSyncedAtMs}
+            settings={studioSettings}
+            busyBookingId={actions.busyBookingId}
+            seedFilter={appointmentSeed}
+            onSeedConsumed={() => setAppointmentSeed(null)}
+            onConfirmBooking={actions.handleConfirmBooking}
+            onRequestRejectBooking={(b) => actions.setConfirmAction({ kind: 'reject', booking: b })}
+            onCompleteBooking={actions.handleCompleteBooking}
+            onRequestCancelBooking={(b) => actions.setConfirmAction({ kind: 'cancel', booking: b })}
+            onOpenWalkIn={(name = '', phone = '', chairId = 'salon') =>
+              openWalkIn(realtime.todayStr, chairId, null, name, phone)
+            }
+            onMutated={realtime.manualRefresh}
+            onToast={actions.showToast}
+          />
+        </Suspense>
       )}
 
       {activeModule === 'calendar' && (
-        <AdminCalendarTab
-          lang={lang}
-          todayStr={realtime.todayStr}
-          reloadSignal={realtime.refreshNonce}
-          busyBookingId={actions.busyBookingId}
-          togglingKey={actions.togglingKey}
-          onConfirmBooking={actions.handleConfirmBooking}
-          onRequestRejectBooking={(b) => actions.setConfirmAction({ kind: 'reject', booking: b })}
-          onRequestCancelBooking={(b) => actions.setConfirmAction({ kind: 'cancel', booking: b })}
-          onCompleteBooking={actions.handleCompleteBooking}
-          onToggleChairHour={actions.handleToggleSlotBlock}
-          onRequestBatchChairBlock={(date, chairId, mode, locks) =>
-            actions.setConfirmAction({ kind: 'batch_block', date, chairId, mode, locks })
-          }
-          onOpenWalkInOnDate={(date, chairId = 'salon', hour = null) =>
-            openWalkIn(date, chairId, hour)
-          }
-        />
+        <Suspense fallback={<AdminCard className="p-6 text-sm text-[#64748B]">Loading...</AdminCard>}>
+          <AdminCalendarTab
+            lang={lang}
+            todayStr={realtime.todayStr}
+            reloadSignal={realtime.refreshNonce}
+            busyBookingId={actions.busyBookingId}
+            togglingKey={actions.togglingKey}
+            onConfirmBooking={actions.handleConfirmBooking}
+            onRequestRejectBooking={(b) => actions.setConfirmAction({ kind: 'reject', booking: b })}
+            onRequestCancelBooking={(b) => actions.setConfirmAction({ kind: 'cancel', booking: b })}
+            onCompleteBooking={actions.handleCompleteBooking}
+            onToggleChairHour={actions.handleToggleSlotBlock}
+            onRequestBatchChairBlock={(date, chairId, mode, locks) =>
+              actions.setConfirmAction({ kind: 'batch_block', date, chairId, mode, locks })
+            }
+            onOpenWalkInOnDate={(date, chairId = 'salon', hour = null) =>
+              openWalkIn(date, chairId, hour)
+            }
+          />
+        </Suspense>
       )}
 
       {activeModule === 'customers' && (
-        <AdminCustomersTab
-          lang={lang}
-          todayStr={realtime.todayStr}
-          reloadSignal={realtime.refreshNonce}
-          studioName={brand.studioName}
-          onToast={actions.showToast}
-          onBookCustomer={(name, phone, chairId) =>
-            openWalkIn(realtime.todayStr, chairId, null, name, phone)
-          }
-        />
+        <Suspense fallback={<AdminCard className="p-6 text-sm text-[#64748B]">Loading...</AdminCard>}>
+          <AdminCustomersTab
+            lang={lang}
+            todayStr={realtime.todayStr}
+            reloadSignal={realtime.refreshNonce}
+            studioName={brand.studioName}
+            onToast={actions.showToast}
+            onBookCustomer={(name, phone, chairId) =>
+              openWalkIn(realtime.todayStr, chairId, null, name, phone)
+            }
+          />
+        </Suspense>
       )}
 
       {activeModule === 'services' && (
-        <AdminServicesTab
-          lang={lang}
-          reloadSignal={realtime.refreshNonce}
-          onToast={actions.showToast}
-        />
+        <Suspense fallback={<AdminCard className="p-6 text-sm text-[#64748B]">Loading...</AdminCard>}>
+          <AdminServicesTab
+            lang={lang}
+            reloadSignal={realtime.refreshNonce}
+            onToast={actions.showToast}
+          />
+        </Suspense>
       )}
 
       {activeModule === 'finance' && (
-        <AdminReportsTab
-          lang={lang}
-          todayStr={realtime.todayStr}
-          reloadSignal={realtime.refreshNonce}
-          studioName={brand.studioName}
-          whatsappNumber={brand.whatsappNumber}
-          onToast={actions.showToast}
-        />
+        <Suspense fallback={<AdminCard className="p-6 text-sm text-[#64748B]">Loading...</AdminCard>}>
+          <AdminReportsTab
+            lang={lang}
+            todayStr={realtime.todayStr}
+            reloadSignal={realtime.refreshNonce}
+            studioName={brand.studioName}
+            whatsappNumber={brand.whatsappNumber}
+            onToast={actions.showToast}
+          />
+        </Suspense>
       )}
 
       {activeModule === 'settings' && (
-        <AdminSettingsTab
-          lang={lang}
-          reloadSignal={realtime.refreshNonce}
-          onToast={actions.showToast}
-        />
+        <Suspense fallback={<AdminCard className="p-6 text-sm text-[#64748B]">Loading...</AdminCard>}>
+          <AdminSettingsTab
+            lang={lang}
+            reloadSignal={realtime.refreshNonce}
+            onToast={actions.showToast}
+          />
+        </Suspense>
       )}
 
       {activeModule === 'notifications' && (
@@ -407,7 +437,12 @@ export const StudioOsApp: React.FC<StudioOsAppProps> = ({
         lang={lang}
         notifications={realtime.notifications}
         onClose={() => setNotifOpen(false)}
-        onNavigateModule={(mod) => setActiveModule(mod)}
+        onNavigateModule={(mod, bookingId) => {
+          if (mod === 'appointments' && bookingId) {
+            setAppointmentSeed({ preset: 'upcoming', selectedBookingId: bookingId });
+          }
+          setActiveModule(mod);
+        }}
         onRefresh={realtime.manualRefresh}
       />
 

@@ -37,6 +37,7 @@ export const WeeklyPerformance: React.FC<WeeklyPerformanceProps> = ({
 }) => {
   const copy = getOverviewCopy(lang);
   const [rangeBookings, setRangeBookings] = useState<BookingRecord[]>([]);
+  const [isCachedRange, setIsCachedRange] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>('');
   const [retryCount, setRetryCount] = useState<number>(0);
@@ -49,9 +50,12 @@ export const WeeklyPerformance: React.FC<WeeklyPerformanceProps> = ({
     setLoading(true);
     setError('');
     try {
-      const res = await fetchAdminBookingsByDateRange(startDate, todayStr);
+      const res = await fetchAdminBookingsByDateRange(startDate, todayStr, {
+        forceRefresh: refreshNonce > 0 || retryCount > 0,
+      });
       if (epochRef.current !== epoch) return;
       setRangeBookings(res.bookings);
+      setIsCachedRange(res.fromCache);
     } catch (err) {
       if (epochRef.current !== epoch) return;
       setError(err instanceof Error ? err.message : copy.weekly.errorTitle);
@@ -85,6 +89,7 @@ export const WeeklyPerformance: React.FC<WeeklyPerformanceProps> = ({
             <h3 className="text-base font-semibold text-[#172421]">{copy.weekly.title}</h3>
             <p className="text-xs text-[#64748B]">
               {copy.weekly.rangeLabel(summary.startDate, summary.endDate)}
+              {isCachedRange ? (lang === 'ta' ? ' · சேமித்த தரவு' : ' · Cached') : ''}
             </p>
           </div>
         </div>

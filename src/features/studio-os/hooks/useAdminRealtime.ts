@@ -16,11 +16,13 @@ import type { PortalLanguage } from '../../../onboarding/types';
 import { getStudioOsCopy } from '../i18n/studioOsI18n';
 import type { StudioNotificationItem } from '../types';
 import {
+  type AdminDataReadiness,
   type AdminSyncErrors,
   deriveAggregateFreshnessState,
+  type StreamReadiness,
 } from './adminSessionState';
 
-export type { AdminSyncErrors };
+export type { AdminDataReadiness, AdminSyncErrors, StreamReadiness };
 export { deriveAggregateFreshnessState };
 
 interface UseAdminRealtimeOptions {
@@ -41,6 +43,8 @@ export function useAdminRealtime({ enabled, lang }: UseAdminRealtimeOptions) {
 
   const [loadingBookings, setLoadingBookings] = useState<boolean>(true);
   const [hasBookingsLoaded, setHasBookingsLoaded] = useState<boolean>(false);
+  const [hasWaitlistLoaded, setHasWaitlistLoaded] = useState<boolean>(false);
+  const [hasLocksLoaded, setHasLocksLoaded] = useState<boolean>(false);
   const [fromCache, setFromCache] = useState<boolean>(false);
   const [syncErrors, setSyncErrors] = useState<AdminSyncErrors>({
     bookings: '',
@@ -86,6 +90,8 @@ export function useAdminRealtime({ enabled, lang }: UseAdminRealtimeOptions) {
       setTodayDualLocks(createEmptyDualChairLocks());
       setLoadingBookings(false);
       setHasBookingsLoaded(false);
+      setHasWaitlistLoaded(false);
+      setHasLocksLoaded(false);
       setFromCache(false);
       setSyncErrors({ bookings: '', waitlist: '', locks: '' });
       setLastSyncedAtMs(null);
@@ -95,6 +101,8 @@ export function useAdminRealtime({ enabled, lang }: UseAdminRealtimeOptions) {
     const epoch = ++syncEpochRef.current;
     setLoadingBookings(true);
     setHasBookingsLoaded(false);
+    setHasWaitlistLoaded(false);
+    setHasLocksLoaded(false);
     setSyncErrors({ bookings: '', waitlist: '', locks: '' });
 
     const unsubBookings = subscribeAdminTodayBookings(
@@ -125,6 +133,7 @@ export function useAdminRealtime({ enabled, lang }: UseAdminRealtimeOptions) {
       (items) => {
         if (syncEpochRef.current !== epoch) return;
         setWaitlist(items);
+        setHasWaitlistLoaded(true);
         setSyncErrors((prev) => (prev.waitlist ? { ...prev, waitlist: '' } : prev));
       },
       (err) => {
@@ -141,6 +150,7 @@ export function useAdminRealtime({ enabled, lang }: UseAdminRealtimeOptions) {
       (locks) => {
         if (syncEpochRef.current !== epoch) return;
         setTodayDualLocks(locks);
+        setHasLocksLoaded(true);
         setSyncErrors((prev) => (prev.locks ? { ...prev, locks: '' } : prev));
       },
       (err) => {
@@ -164,6 +174,8 @@ export function useAdminRealtime({ enabled, lang }: UseAdminRealtimeOptions) {
     if (!enabled) return;
     setNowMs(Date.now());
     setHasBookingsLoaded(false);
+    setHasWaitlistLoaded(false);
+    setHasLocksLoaded(false);
     setRefreshNonce((n) => n + 1);
   }, [enabled]);
 
@@ -171,6 +183,25 @@ export function useAdminRealtime({ enabled, lang }: UseAdminRealtimeOptions) {
     const parts = [syncErrors.bookings, syncErrors.waitlist, syncErrors.locks].filter(Boolean);
     return parts.join(' · ');
   }, [syncErrors]);
+
+  const readiness = useMemo<AdminDataReadiness>(() => {
+    const resolveStream = (
+      loaded: boolean,
+      err: string,
+      cached = false
+    ): StreamReadiness => {
+      if (!enabled || !isOnline) return 'disconnected';
+      if (err) return 'error';
+      if (!loaded) return 'loading';
+      return cached ? 'cached' : 'ready';
+    };
+    return {
+      bookings: resolveStream(hasBookingsLoaded, syncErrors.bookings, fromCache),
+      waitlist: resolveStream(hasWaitlistLoaded, syncErrors.waitlist),
+      locks: resolveStream(hasLocksLoaded, syncErrors.locks),
+      settings: !enabled || !isOnline ? 'disconnected' : 'ready',
+    };
+  }, [enabled, isOnline, hasBookingsLoaded, hasWaitlistLoaded, hasLocksLoaded, syncErrors, fromCache]);
 
   const freshnessState = useMemo(
     () =>
@@ -180,8 +211,18 @@ export function useAdminRealtime({ enabled, lang }: UseAdminRealtimeOptions) {
         fromCache,
         syncErrors,
         hasBookingsLoaded,
+        hasWaitlistLoaded,
+        hasLocksLoaded,
       }),
-    [enabled, isOnline, fromCache, syncErrors, hasBookingsLoaded]
+    [
+      enabled,
+      isOnline,
+      fromCache,
+      syncErrors,
+      hasBookingsLoaded,
+      hasWaitlistLoaded,
+      hasLocksLoaded,
+    ]
   );
 
   const pendingHoldsCount = useMemo(
@@ -214,7 +255,7 @@ export function useAdminRealtime({ enabled, lang }: UseAdminRealtimeOptions) {
       if (b.status !== 'held') continue;
       const msLeft = typeof b.expiresAtMs === 'number' ? b.expiresAtMs - nowMs : null;
       if (msLeft !== null && msLeft <= 0) continue;
-      const isExpiringSoon = msLeft !== null && msLeft > 0 && msLeft <= 30 * 60_000;
+      const isExpiringSoon = msLeft !== null && msLeft > 0 && msLeft <= 45 * 60_000;
       const slotRange = formatSlotRange(b.hour, getBookingSlotCount(b));
       items.push({
         id: `hold_${b.id}`,
@@ -255,6 +296,9 @@ export function useAdminRealtime({ enabled, lang }: UseAdminRealtimeOptions) {
     todayDualLocks,
     loadingBookings,
     hasBookingsLoaded,
+    hasWaitlistLoaded,
+    hasLocksLoaded,
+    readiness,
     syncError,
     syncErrors,
     freshnessState,

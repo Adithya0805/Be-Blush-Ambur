@@ -10,7 +10,7 @@ interface NotificationCentreDrawerProps {
   lang: PortalLanguage;
   notifications: StudioNotificationItem[];
   onClose: () => void;
-  onNavigateModule: (moduleId: StudioModuleId) => void;
+  onNavigateModule: (moduleId: StudioModuleId, bookingId?: string) => void;
   onRefresh: () => void;
 }
 
@@ -99,7 +99,7 @@ export const NotificationCentreDrawer: React.FC<NotificationCentreDrawerProps> =
                       variant="secondary"
                       className="min-h-[38px] px-3 py-1.5 text-xs"
                       onClick={() => {
-                        onNavigateModule(item.moduleTarget!);
+                        onNavigateModule(item.moduleTarget!, item.bookingId);
                         onClose();
                       }}
                     >

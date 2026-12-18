@@ -51,7 +51,7 @@ interface BusinessOverviewModuleProps {
   onWaitlistContacted: (req: WaitlistRequestRecord) => void;
   onRequestDismissWaitlist: (req: WaitlistRequestRecord) => void;
   onNavigateCalendar: () => void;
-  onNavigateAppointments: () => void;
+  onNavigateAppointments: (filter?: { preset?: 'today' | 'upcoming'; status?: 'all' | 'held' }) => void;
   onNavigateCustomers: () => void;
   onRetrySync: () => void;
 }
@@ -85,7 +85,11 @@ export const BusinessOverviewModule: React.FC<BusinessOverviewModuleProps> = ({
   onNavigateCustomers,
   onRetrySync,
 }) => {
-  const [selectedBooking, setSelectedBooking] = useState<BookingRecord | null>(null);
+  const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
+  const selectedBooking = useMemo(
+    () => (selectedBookingId ? bookings.find((b) => b.id === selectedBookingId) ?? null : null),
+    [bookings, selectedBookingId]
+  );
 
   const kpis = useMemo(
     () =>
@@ -167,6 +171,8 @@ export const BusinessOverviewModule: React.FC<BusinessOverviewModuleProps> = ({
         kpis={kpis}
         loading={loadingBookings}
         hasSyncError={Boolean(syncErrors.bookings)}
+        onOpenPending={() => onNavigateAppointments({ preset: 'upcoming', status: 'held' })}
+        onOpenTodayVisits={() => onNavigateAppointments({ preset: 'today', status: 'all' })}
       />
 
       {/* Operational 2-column grid on desktop; urgent Action Centre leads on mobile */}
@@ -179,7 +185,7 @@ export const BusinessOverviewModule: React.FC<BusinessOverviewModuleProps> = ({
             waitlistBusyId={waitlistBusyId}
             onConfirmBooking={onConfirmBooking}
             onRejectBooking={onRequestRejectBooking}
-            onViewBooking={setSelectedBooking}
+            onViewBooking={(b) => setSelectedBookingId(b.id)}
             onConvertWaitlist={(req) => onOpenWalkIn(req)}
             onWaitlistContacted={onWaitlistContacted}
             onDismissWaitlist={onRequestDismissWaitlist}
@@ -191,8 +197,8 @@ export const BusinessOverviewModule: React.FC<BusinessOverviewModuleProps> = ({
             bookings={todaySchedule}
             busyBookingId={busyBookingId}
             onCompleteBooking={onCompleteBooking}
-            onViewBooking={setSelectedBooking}
-            onViewAllAppointments={onNavigateAppointments}
+            onViewBooking={(b) => setSelectedBookingId(b.id)}
+            onViewAllAppointments={() => onNavigateAppointments({ preset: 'today', status: 'all' })}
           />
         </div>
 
@@ -202,7 +208,7 @@ export const BusinessOverviewModule: React.FC<BusinessOverviewModuleProps> = ({
             nextAppointment={nextAppointment}
             busyBookingId={busyBookingId}
             onCompleteBooking={onCompleteBooking}
-            onViewBooking={setSelectedBooking}
+            onViewBooking={(b) => setSelectedBookingId(b.id)}
           />
 
           <StudioAvailability
@@ -228,7 +234,7 @@ export const BusinessOverviewModule: React.FC<BusinessOverviewModuleProps> = ({
         lang={lang}
         booking={selectedBooking}
         busyBookingId={busyBookingId}
-        onClose={() => setSelectedBooking(null)}
+        onClose={() => setSelectedBookingId(null)}
         onConfirmBooking={onConfirmBooking}
         onRejectBooking={onRequestRejectBooking}
         onCompleteBooking={onCompleteBooking}

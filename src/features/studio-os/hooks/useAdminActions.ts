@@ -124,6 +124,14 @@ export function useAdminActions({ lang, todayStr, onMutated }: UseAdminActionsOp
   const handleCompleteBooking = useCallback(
     async (booking: BookingRecord) => {
       if (busyBookingId) return;
+      if (booking.date > todayStr) {
+        setConfirmError(
+          lang === 'ta'
+            ? 'எதிர்காலத் தேதியிலுள்ள சந்திப்பை முடிந்ததாகக் குறிக்க முடியாது.'
+            : 'Future-dated appointments cannot be marked completed before the visit date.'
+        );
+        return;
+      }
       setBusyBookingId(booking.id);
       try {
         await completeBooking(booking);
@@ -139,7 +147,7 @@ export function useAdminActions({ lang, todayStr, onMutated }: UseAdminActionsOp
         setBusyBookingId(null);
       }
     },
-    [busyBookingId, onMutated, showToast, t]
+    [busyBookingId, lang, onMutated, showToast, todayStr]
   );
 
   const handleToggleSlotBlock = useCallback(

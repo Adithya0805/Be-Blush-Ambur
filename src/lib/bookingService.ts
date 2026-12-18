@@ -988,10 +988,16 @@ export async function fetchAdminBookingsByDateRange(
   startDate: string,
   endDate: string,
   options?: { forceRefresh?: boolean }
-): Promise<{ bookings: BookingRecord[]; fromCache: boolean }> {
+): Promise<{ bookings: BookingRecord[]; fromCache: boolean; isTruncated: boolean }> {
   if (!options?.forceRefresh) {
     const cached = getCachedBookingsRange(startDate, endDate);
-    if (cached) return { bookings: cached.bookings, fromCache: true };
+    if (cached) {
+      return {
+        bookings: cached.bookings,
+        fromCache: true,
+        isTruncated: cached.bookings.length >= 500,
+      };
+    }
   }
 
   const supabase = requireSupabase();
@@ -1006,7 +1012,83 @@ export async function fetchAdminBookingsByDateRange(
 
   const list = (data ?? []).map((r) => parseBookingRow(r as Record<string, unknown>));
   setCachedBookingsRange(startDate, endDate, list);
-  return { bookings: list, fromCache: false };
+  return { bookings: list, fromCache: false, isTruncated: list.length >= 500 };
+}
+
+export interface AdminDirectoryQueryParams {
+  startDate?: string;
+  endDate?: string;
+  status?: BookingRecord['status'] | 'all';
+  chairId?: ChairId | 'all';
+  source?: BookingRecord['source'] | 'all';
+  search?: string;
+  page?: number;
+  pageSize?: number;
+  sortOrder?: 'date_asc' | 'date_desc' | 'created_desc';
+}
+
+export interface AdminDirectoryQueryResult {
+  bookings: BookingRecord[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+}
+
+/**
+ * Server-backed paginated directory query for AppointmentsModule.
+ * Uses bounded .range() queries with exact counts so >200 records are never silently truncated.
+ */
+export async function fetchAdminBookingsDirectory(
+  params: AdminDirectoryQueryParams
+): Promise<AdminDirectoryQueryResult> {
+  const supabase = requireSupabase();
+  const page = Math.max(1, params.page ?? 1);
+  const pageSize = Math.min(100, Math.max(10, params.pageSize ?? 25));
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  let query = supabase.from('bookings').select('*', { count: 'exact' });
+
+  if (params.startDate) query = query.gte('date', params.startDate);
+  if (params.endDate) query = query.lte('date', params.endDate);
+  if (params.status && params.status !== 'all') query = query.eq('status', params.status);
+  if (params.chairId && params.chairId !== 'all') query = query.eq('chair', params.chairId);
+  if (params.source && params.source !== 'all') query = query.eq('source', params.source);
+
+  const rawSearch = (params.search ?? '').trim();
+  if (rawSearch) {
+    const safeTerm = rawSearch.replace(/[,()%*]/g, ' ').trim();
+    const digitsOnly = rawSearch.replace(/\D/g, '').slice(-10);
+    const orParts = [
+      `customer_name.ilike.%${safeTerm}%`,
+      `reference_code.ilike.%${safeTerm}%`,
+      `service_name.ilike.%${safeTerm}%`,
+      `customer_phone.ilike.%${digitsOnly || safeTerm}%`,
+    ];
+    query = query.or(orParts.join(','));
+  }
+
+  if (params.sortOrder === 'date_asc') {
+    query = query.order('date', { ascending: true }).order('time', { ascending: true });
+  } else if (params.sortOrder === 'date_desc') {
+    query = query.order('date', { ascending: false }).order('time', { ascending: false });
+  } else {
+    query = query.order('created_at', { ascending: false });
+  }
+
+  const { data, error, count } = await query.range(from, to);
+  if (error) throw new Error(error.message);
+
+  const bookings = (data ?? []).map((r) => parseBookingRow(r as Record<string, unknown>));
+  const totalCount = typeof count === 'number' ? count : from + bookings.length;
+  return {
+    bookings,
+    totalCount,
+    page,
+    pageSize,
+    hasMore: from + bookings.length < totalCount,
+  };
 }
 
 export async function fetchAdminSlotLocksByDateRange(
@@ -1063,24 +1145,57 @@ export function subscribeAdminActiveWaitlist(
   }
 
   let active = true;
-  void supabase
-    .from('waitlist')
-    .select('*')
-    .eq('status', 'waiting')
-    .gte('date', minDate)
-    .order('created_at', { ascending: false })
-    .limit(100)
-    .then(({ data, error }) => {
+  let inFlight = false;
+
+  const load = async () => {
+    if (!active || inFlight) return;
+    inFlight = true;
+    try {
+      const { data, error } = await supabase
+        .from('waitlist')
+        .select('*')
+        .eq('status', 'waiting')
+        .gte('date', minDate)
+        .order('created_at', { ascending: false })
+        .limit(100);
       if (!active) return;
       if (error) {
         if (onError) onError(new Error(error.message));
         return;
       }
       onData((data ?? []).map((r) => parseWaitlistRow(r as Record<string, unknown>)));
-    });
+    } catch (err) {
+      if (active && onError) {
+        onError(err instanceof Error ? err : new Error('Unable to load waitlist.'));
+      }
+    } finally {
+      inFlight = false;
+    }
+  };
+
+  void load();
+
+  const pollId = setInterval(() => {
+    if (active && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+      void load();
+    }
+  }, 30_000);
+
+  const onVisibility = () => {
+    if (active && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void load();
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
 
   return () => {
     active = false;
+    clearInterval(pollId);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
   };
 }
 
@@ -1481,6 +1596,13 @@ export async function rescheduleAdminBooking(
 ): Promise<void> {
   const supabase = requireSupabase();
   const slotCount = getBookingSlotCount(booking);
+  const oldHours = getConsecutiveHours(booking.hour, slotCount);
+  const oldSlotKeys = getConsecutiveSlotKeys(booking.date, booking.hour, slotCount, booking.chairId);
+  const oldExpiresAt =
+    booking.status === 'held' && typeof booking.expiresAtMs === 'number'
+      ? new Date(booking.expiresAtMs).toISOString()
+      : null;
+
   const hours = getConsecutiveHours(newHour, slotCount);
   const newSlotKeys = getConsecutiveSlotKeys(newDate, newHour, slotCount, booking.chairId);
   const newStartEpochMs = computeSlotStartEpochMs(newDate, newHour);
@@ -1499,7 +1621,20 @@ export async function rescheduleAdminBooking(
     expires_at: newExpiresAt,
   }));
   const { error: slotsErr } = await supabase.from('booking_slots').insert(slotRows);
-  if (slotsErr) throw new Error(slotsErr.message);
+  if (slotsErr) {
+    // Best-effort rollback of previous slots if target slot insert failed
+    const restoreRows = oldHours.map((hr, idx) => ({
+      date: booking.date,
+      time: hr,
+      chair: booking.chairId,
+      slot_key: oldSlotKeys[idx],
+      status: slotStatus,
+      booking_id: booking.id,
+      expires_at: oldExpiresAt,
+    }));
+    await supabase.from('booking_slots').insert(restoreRows);
+    throw new Error(slotsErr.message);
+  }
 
   const { data: bookingRows, error: bookingErr } = await supabase
     .from('bookings')

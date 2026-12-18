@@ -6,6 +6,15 @@ export interface AdminSyncErrors {
   locks: string;
 }
 
+export type StreamReadiness = 'loading' | 'ready' | 'cached' | 'error' | 'disconnected';
+
+export interface AdminDataReadiness {
+  bookings: StreamReadiness;
+  waitlist: StreamReadiness;
+  locks: StreamReadiness;
+  settings: StreamReadiness;
+}
+
 /**
  * Epoch-guarded tracker preventing stale administrator verification responses
  * from authorizing a subsequent login, logout, or account switch.
@@ -41,11 +50,15 @@ export function deriveAggregateFreshnessState(params: {
   fromCache: boolean;
   syncErrors: AdminSyncErrors;
   hasBookingsLoaded: boolean;
+  hasWaitlistLoaded?: boolean;
+  hasLocksLoaded?: boolean;
 }): DataFreshnessState {
   if (!params.enabled || !params.isOnline) return 'disconnected';
   if (params.syncErrors.bookings || params.syncErrors.waitlist || params.syncErrors.locks) {
     return 'error';
   }
-  if (!params.hasBookingsLoaded) return 'refreshing';
+  const waitlistReady = params.hasWaitlistLoaded ?? true;
+  const locksReady = params.hasLocksLoaded ?? true;
+  if (!params.hasBookingsLoaded || !waitlistReady || !locksReady) return 'refreshing';
   return params.fromCache ? 'cached' : 'connected';
 }
