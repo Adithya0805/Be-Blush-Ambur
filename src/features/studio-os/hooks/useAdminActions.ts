@@ -124,11 +124,16 @@ export function useAdminActions({ lang, todayStr, onMutated }: UseAdminActionsOp
   const handleCompleteBooking = useCallback(
     async (booking: BookingRecord) => {
       if (busyBookingId) return;
-      if (booking.date > todayStr) {
+      const slotCount = getBookingSlotCount(booking);
+      const startMs = Date.parse(
+        `${booking.date}T${String(Math.max(0, Math.min(23, booking.hour))).padStart(2, '0')}:00:00+05:30`
+      );
+      const endMs = Number.isFinite(startMs) ? startMs + slotCount * 3_600_000 : 0;
+      if (booking.date > todayStr || (endMs > 0 && Date.now() < endMs)) {
         setConfirmError(
           lang === 'ta'
-            ? 'எதிர்காலத் தேதியிலுள்ள சந்திப்பை முடிந்ததாகக் குறிக்க முடியாது.'
-            : 'Future-dated appointments cannot be marked completed before the visit date.'
+            ? 'சேவை முடியும் நேரத்திற்கு முன் முன்பதிவை முடிந்ததாகக் குறிக்க முடியாது.'
+            : 'Appointments cannot be marked completed before their scheduled end time.'
         );
         return;
       }

@@ -1070,11 +1070,17 @@ export async function fetchAdminBookingsDirectory(
   }
 
   if (params.sortOrder === 'date_asc') {
-    query = query.order('date', { ascending: true }).order('time', { ascending: true });
+    query = query
+      .order('date', { ascending: true })
+      .order('time', { ascending: true })
+      .order('id', { ascending: true });
   } else if (params.sortOrder === 'date_desc') {
-    query = query.order('date', { ascending: false }).order('time', { ascending: false });
+    query = query
+      .order('date', { ascending: false })
+      .order('time', { ascending: false })
+      .order('id', { ascending: false });
   } else {
-    query = query.order('created_at', { ascending: false });
+    query = query.order('created_at', { ascending: false }).order('id', { ascending: false });
   }
 
   const { data, error, count } = await query.range(from, to);
@@ -1089,6 +1095,17 @@ export async function fetchAdminBookingsDirectory(
     pageSize,
     hasMore: from + bookings.length < totalCount,
   };
+}
+
+export async function fetchAdminBookingById(bookingId: string): Promise<BookingRecord | null> {
+  const supabase = requireSupabase();
+  const { data, error } = await supabase
+    .from('bookings')
+    .select('*')
+    .eq('id', bookingId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? parseBookingRow(data as Record<string, unknown>) : null;
 }
 
 export async function fetchAdminSlotLocksByDateRange(

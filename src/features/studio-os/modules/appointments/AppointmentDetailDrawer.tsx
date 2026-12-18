@@ -37,6 +37,7 @@ interface AppointmentDetailDrawerProps {
   onCancel: (b: BookingRecord) => void;
   onReschedule: (b: BookingRecord) => void;
   onRebook: (b: BookingRecord) => void;
+  onViewInCalendar?: (b: BookingRecord) => void;
 }
 
 export const AppointmentDetailDrawer: React.FC<AppointmentDetailDrawerProps> = ({
@@ -53,6 +54,7 @@ export const AppointmentDetailDrawer: React.FC<AppointmentDetailDrawerProps> = (
   onCancel,
   onReschedule,
   onRebook,
+  onViewInCalendar,
 }) => {
   const copy = getAppointmentsCopy(lang);
 
@@ -72,7 +74,7 @@ export const AppointmentDetailDrawer: React.FC<AppointmentDetailDrawerProps> = (
   const slotRange = formatSlotRange(booking.hour, getBookingSlotCount(booking));
   const isBusy = busyBookingId === booking.id;
   const activeHold = isBookingHoldActive(booking, nowMs);
-  const completable = canCompleteBooking(booking, todayStr);
+  const completable = canCompleteBooking(booking, todayStr, nowMs);
   const phoneDigits = booking.customerPhone.replace(/\D/g, '').slice(-10);
   const sourceLabel =
     copy.sources[booking.source as keyof typeof copy.sources] ?? booking.source;
@@ -137,7 +139,8 @@ export const AppointmentDetailDrawer: React.FC<AppointmentDetailDrawerProps> = (
                 <AdminButton
                   variant="outline"
                   size="sm"
-                  disabled={isBusy}
+                  disabled
+                  title={copy.actions.rescheduleDisabled}
                   icon={<CalendarClock className="w-3.5 h-3.5" />}
                   onClick={() => {
                     onClose();
@@ -246,6 +249,19 @@ export const AppointmentDetailDrawer: React.FC<AppointmentDetailDrawerProps> = (
             <MessageCircle className="w-4 h-4" />
             <span>{copy.actions.whatsapp}</span>
           </a>
+          {onViewInCalendar && (
+            <AdminButton
+              variant="outline"
+              size="sm"
+              icon={<CalendarClock className="w-4 h-4" />}
+              onClick={() => {
+                onClose();
+                onViewInCalendar(booking);
+              }}
+            >
+              {copy.actions.viewInCalendar}
+            </AdminButton>
+          )}
         </div>
       </div>
     </AdminDrawer>

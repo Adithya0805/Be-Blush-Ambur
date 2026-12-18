@@ -41,7 +41,7 @@ export const AppointmentActionMenu: React.FC<AppointmentActionMenuProps> = ({
   const copy = getAppointmentsCopy(lang);
   const isBusy = busyBookingId === booking.id;
   const activeHold = isBookingHoldActive(booking, nowMs);
-  const completable = canCompleteBooking(booking, todayStr);
+  const completable = canCompleteBooking(booking, todayStr, nowMs);
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -88,7 +88,8 @@ export const AppointmentActionMenu: React.FC<AppointmentActionMenuProps> = ({
               <AdminButton
                 variant="outline"
                 size="sm"
-                disabled={isBusy}
+                disabled
+                title={copy.actions.rescheduleDisabled}
                 icon={<CalendarClock className="w-3.5 h-3.5" />}
                 onClick={() => onReschedule(booking)}
               >

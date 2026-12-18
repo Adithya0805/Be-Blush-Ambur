@@ -309,13 +309,10 @@ test.describe('Studio OS Phase 1C — Appointment Command Centre', () => {
     await expect(page.getByText(/BB-302/i)).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '02-desktop-filtered-appointments.png') });
 
-    // 04: Reschedule dialog
-    await page.getByRole('button', { name: /Reschedule/i }).first().click();
-    const rescheduleDialog = page.getByRole('dialog', { name: /Reschedule Appointment/i });
-    await expect(rescheduleDialog).toBeVisible();
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04-reschedule-dialog.png') });
-    await page.keyboard.press('Escape');
-    await expect(rescheduleDialog).toBeHidden();
+    // 04: Verify unsafe Reschedule button is disabled pending atomic RPC
+    const rescheduleBtn = page.getByRole('button', { name: /Reschedule/i }).first();
+    await expect(rescheduleBtn).toBeDisabled();
+    await rescheduleBtn.screenshot({ path: path.join(SCREENSHOT_DIR, '04-reschedule-dialog.png') });
 
     // Clear filters & open Details drawer (03)
     await page.getByRole('button', { name: /Clear filters/i }).click();

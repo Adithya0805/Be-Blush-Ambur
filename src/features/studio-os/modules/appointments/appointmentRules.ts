@@ -10,7 +10,7 @@ import {
   getChairHoursFromSettings,
   StudioSettingsRecord,
 } from '../../../../lib/studioSettingsRules';
-import { getIstHour, isBookingHoldActive } from '../overview/overviewMetrics';
+import { getIstHour, isBookingHoldActive, istDateHourToEpochMs } from '../overview/overviewMetrics';
 
 export type AppointmentDatePreset = 'today' | 'tomorrow' | 'upcoming' | 'history' | 'custom';
 
@@ -109,8 +109,20 @@ export function computeAppointmentMetrics(params: {
   };
 }
 
-export function canCompleteBooking(booking: BookingRecord, todayStr: string): boolean {
-  return booking.status === 'confirmed' && booking.date <= todayStr;
+export function getBookingScheduledEndEpochMs(booking: BookingRecord): number {
+  const slotCount = getBookingSlotCount(booking);
+  const startMs = istDateHourToEpochMs(booking.date, booking.hour);
+  return startMs + slotCount * 3_600_000;
+}
+
+export function canCompleteBooking(
+  booking: BookingRecord,
+  todayStr: string,
+  nowMs: number = Date.now()
+): boolean {
+  if (booking.status !== 'confirmed') return false;
+  if (booking.date > todayStr) return false;
+  return nowMs >= getBookingScheduledEndEpochMs(booking);
 }
 
 export function getHoldMinutesRemaining(
@@ -216,8 +228,8 @@ export function buildAppointmentsCsv(params: {
       escapeCsvCell(`Scope: ${params.scopeLabel}`),
       escapeCsvCell(
         isPartial
-          ? `Partial export (${params.bookings.length} of ${params.totalCount} matching rows)`
-          : `Complete export (${params.bookings.length} rows)`
+          ? `Current-page export (${params.bookings.length} of ${params.totalCount} total matching rows)`
+          : `Complete filtered export (${params.bookings.length} rows)`
       ),
     ].join(',')
   );
