@@ -6,6 +6,7 @@ import {
   evaluateConsecutiveStartHour,
   formatHourLabel,
   formatSlotRange,
+  getEligibleChairsForSelection,
   isSlotLockBlocking,
   pad2,
   subscribeDateSlotLocksByChair,
@@ -95,9 +96,9 @@ export function useBookingAvailability({
     };
   }, [selectedDate, retryTick]);
 
-  // Eligible chairs are determined automatically; never expose internal chair IDs to regular UI
+  // Eligible chairs are determined explicitly by policy (salon vs bridal)
   const eligibleChairs: ChairId[] = useMemo(
-    () => (isBridalSelection ? ['bridal'] : ['salon', 'bridal']),
+    () => getEligibleChairsForSelection(isBridalSelection),
     [isBridalSelection]
   );
 

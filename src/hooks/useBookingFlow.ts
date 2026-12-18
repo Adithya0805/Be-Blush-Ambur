@@ -4,6 +4,7 @@ import {
   ChairId,
   createSlotHold,
   isBridalServiceSelection,
+  localizeBookingErrorMessage,
   normalizeIndianPhone,
   validateBookingDurationMinutes,
 } from '../lib/bookingService';
@@ -19,10 +20,57 @@ import { getKolkataDateString, useBookingAvailability } from './useBookingAvaila
 export type ExpressBookingStep = 1 | 2 | 3;
 
 const DRAFT_STORAGE_KEY = 'beblush_express_draft_v2';
+const IDEM_STORAGE_KEY = 'beblush_express_idem_v2';
 
 interface ExpressDraftNonPii {
   serviceIds: string[];
   date: string;
+}
+
+interface NonPiiIdempotencyRecovery {
+  signatureHash: string;
+  key: string;
+  createdAtMs: number;
+}
+
+function hashSignatureClient(raw: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+function readIdempotencyRecovery(signatureHash: string): string | null {
+  try {
+    const raw = sessionStorage.getItem(IDEM_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<NonPiiIdempotencyRecovery>;
+    if (
+      parsed.signatureHash === signatureHash &&
+      typeof parsed.key === 'string' &&
+      typeof parsed.createdAtMs === 'number' &&
+      Date.now() - parsed.createdAtMs < 3 * 60 * 60 * 1000
+    ) {
+      return parsed.key;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeIdempotencyRecovery(rec: NonPiiIdempotencyRecovery | null): void {
+  try {
+    if (!rec) {
+      sessionStorage.removeItem(IDEM_STORAGE_KEY);
+    } else {
+      sessionStorage.setItem(IDEM_STORAGE_KEY, JSON.stringify(rec));
+    }
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 function readSafeDraft(): ExpressDraftNonPii | null {
@@ -128,6 +176,8 @@ export function useBookingFlow({
   const [customerPhone, setCustomerPhone] = useState<string>('');
   const [notes, setNotes] = useState<string>(preselectedNotes || '');
   const [notesExpanded, setNotesExpanded] = useState<boolean>(Boolean(preselectedNotes));
+  const [eventPlace, setEventPlace] = useState<'studio' | 'venue'>('studio');
+  const [eventAddress, setEventAddress] = useState<string>('');
 
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string>('');
@@ -324,12 +374,33 @@ export function useBookingFlow({
       );
       return;
     }
+    if (isBridalSelection && eventPlace === 'venue' && eventAddress.trim().length < 5) {
+      setSubmitError(
+        lang === 'ta'
+          ? 'நிகழ்வு / வீட்டு முகவரியை முழுமையாக உள்ளிடவும்.'
+          : 'Please enter your venue or home visit address.'
+      );
+      return;
+    }
 
     const primary = selectedServices[0];
     const summaryTitle =
       selectedServices.length === 1
         ? getLocalizedServiceName(primary, lang)
         : `${getLocalizedServiceName(primary, lang)} + ${selectedServices.length - 1} more`;
+
+    const noteParts: string[] = [];
+    if (isBridalSelection) {
+      noteParts.push(
+        eventPlace === 'venue'
+          ? `Venue Visit Address: ${eventAddress.trim()}`
+          : 'Location: At BE BLUSH Studio'
+      );
+    }
+    if (notes.trim()) {
+      noteParts.push(notes.trim());
+    }
+    const mergedNotes = noteParts.join(' · ').slice(0, 400);
 
     const attemptSignature = JSON.stringify({
       date: selectedDate,
@@ -338,18 +409,22 @@ export function useBookingFlow({
       serviceIds: selectedServices.map((s) => s.id),
       customerName: customerName.trim(),
       customerPhone: normalizedPhone,
-      notes: notes.trim(),
+      notes: mergedNotes,
     });
+    const signatureHash = hashSignatureClient(attemptSignature);
 
     if (
       !attemptIdempotencyRef.current ||
       attemptIdempotencyRef.current.signature !== attemptSignature
     ) {
+      const recoveredKey = readIdempotencyRecovery(signatureHash);
       const key =
-        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        recoveredKey ||
+        (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID().replace(/-/g, '')
-          : `bkidem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+          : `bkidem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
       attemptIdempotencyRef.current = { signature: attemptSignature, key };
+      writeIdempotencyRecovery({ signatureHash, key, createdAtMs: Date.now() });
     }
 
     setSubmitting(true);
@@ -366,22 +441,23 @@ export function useBookingFlow({
         priceLabel: totalPriceLabel,
         customerName: customerName.trim(),
         customerPhone: normalizedPhone,
-        notes: notes.trim(),
+        notes: mergedNotes,
         idempotencyKey: attemptIdempotencyRef.current.key,
       });
 
       attemptIdempotencyRef.current = null;
+      writeIdempotencyRecovery(null);
       setConfirmedBooking(booking);
       onClearBag?.();
       writeSafeDraft({ serviceIds: [], date: todayStr });
     } catch (err) {
-      setSubmitError(
+      const raw =
         err instanceof Error
           ? err.message
           : lang === 'ta'
           ? 'இப்போது முன்பதிவு செய்ய முடியவில்லை. மீண்டும் முயற்சிக்கவும்.'
-          : 'Unable to submit your request right now. Your details are saved—please retry.'
-      );
+          : 'Unable to submit your request right now. Your details are saved—please retry.';
+      setSubmitError(localizeBookingErrorMessage(raw, lang));
     } finally {
       setSubmitting(false);
     }
@@ -395,6 +471,9 @@ export function useBookingFlow({
     customerPhone,
     selectedDate,
     selectedChairId,
+    isBridalSelection,
+    eventPlace,
+    eventAddress,
     notes,
     requiredSlots,
     totalMinutes,
@@ -437,6 +516,10 @@ export function useBookingFlow({
     setCustomerName,
     customerPhone,
     setCustomerPhone,
+    eventPlace,
+    setEventPlace,
+    eventAddress,
+    setEventAddress,
     notes,
     setNotes,
     notesExpanded,

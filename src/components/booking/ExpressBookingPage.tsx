@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { ArrowLeft, Search } from 'lucide-react';
 import { useBookingFlow } from '../../hooks/useBookingFlow';
 import {
-  formatServicePriceLocalized,
   getLocalizedServiceName,
   usePublishedServicesCatalog,
 } from '../../lib/servicesCatalog';
@@ -172,6 +171,9 @@ export const ExpressBookingPage: React.FC<ExpressBookingPageProps> = ({
                 totalPriceLabel={flow.totalPriceLabel}
                 customerName={flow.customerName}
                 customerPhone={flow.customerPhone}
+                isBridalSelection={flow.isBridalSelection}
+                eventPlace={flow.eventPlace}
+                eventAddress={flow.eventAddress}
                 notes={flow.notes}
                 notesExpanded={flow.notesExpanded}
                 submitting={flow.submitting}
@@ -179,6 +181,8 @@ export const ExpressBookingPage: React.FC<ExpressBookingPageProps> = ({
                 studioSettings={flow.studioSettings}
                 onChangeName={flow.setCustomerName}
                 onChangePhone={flow.setCustomerPhone}
+                onChangeEventPlace={flow.setEventPlace}
+                onChangeEventAddress={flow.setEventAddress}
                 onChangeNotes={flow.setNotes}
                 onToggleNotes={() => flow.setNotesExpanded((v) => !v)}
                 onEditServices={() => flow.goToStep(1)}
@@ -194,12 +198,15 @@ export const ExpressBookingPage: React.FC<ExpressBookingPageProps> = ({
                 chairId={flow.selectedChairId}
                 initialWindow="any"
                 serviceId={primaryService.id}
-                serviceName={getLocalizedServiceName(primaryService, lang)}
-                priceLabel={formatServicePriceLocalized(
-                  primaryService.price,
-                  Boolean(primaryService.isOnwards),
-                  lang
-                )}
+                serviceIds={flow.selectedServiceIds}
+                serviceName={
+                  flow.selectedServices.length === 1
+                    ? getLocalizedServiceName(primaryService, lang)
+                    : flow.selectedServices
+                        .map((s) => getLocalizedServiceName(s, lang))
+                        .join(' + ')
+                }
+                priceLabel={flow.totalPriceLabel}
                 estimatedMinutes={flow.totalMinutes || 60}
                 slotCount={flow.requiredSlots}
                 initialName={flow.customerName}

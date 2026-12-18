@@ -31,6 +31,7 @@ import {
   getChairLabel,
   getConsecutiveHours,
   getConsecutiveSlotKeys,
+  getEligibleChairsForSelection,
   getHoursForChair,
   getMinHourForChair,
   getTodayDateString,
@@ -39,6 +40,7 @@ import {
   isSlotInPast,
   isSlotLockBlocking,
   isSlotLockExpired,
+  localizeBookingErrorMessage,
   MAX_CONSECUTIVE_SLOTS,
   MAX_ONLINE_BOOKING_MINUTES,
   normalizeIndianPhone,
@@ -76,6 +78,8 @@ export {
   getTodayDateString,
   getHoursForChair,
   getMinHourForChair,
+  getEligibleChairsForSelection,
+  localizeBookingErrorMessage,
   getChairLabel,
   createEmptyDualChairLocks,
   buildSlotKey,
@@ -218,6 +222,7 @@ export interface CreateWaitlistInput {
   chairId: ChairId;
   preferredWindow: WaitlistWindow;
   serviceId: string;
+  serviceIds?: string[];
   serviceName: string;
   priceLabel: string;
   estimatedMinutes: number;
@@ -259,13 +264,17 @@ export function isBridalServiceSelection(serviceId: string, serviceName = ''): b
   if (hay.includes('pre-bridal') || hay.includes('pre bridal')) {
     return false;
   }
+  if (serviceId.toLowerCase().startsWith('mk-')) {
+    return true;
+  }
   return (
     hay.includes('bridal') ||
     hay.includes('muhurtham') ||
     hay.includes('reception') ||
     hay.includes('saree') ||
     hay.includes('party') ||
-    hay.includes('event')
+    hay.includes('event') ||
+    hay.includes('airbrush')
   );
 }
 
@@ -642,10 +651,29 @@ export function subscribeDateSlotLocksByChair(
         void load();
       }
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (!active) return;
+      if (status === 'SUBSCRIBED') {
+        void load();
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        if (onError) onError(new Error('Live availability connection interrupted. Reconnecting...'));
+      }
+    });
+
+  const onVisibility = () => {
+    if (active && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void load();
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
 
   return () => {
     active = false;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
     void supabase.removeChannel(channel);
   };
 }
@@ -752,16 +780,74 @@ export function subscribeBookingPass(
   }
 
   let active = true;
-  void lookupGuestBookingPass(referenceCode, phone)
-    .then((res) => {
-      if (active) onData(res);
-    })
-    .catch((err) => {
-      if (active && onError) onError(err instanceof Error ? err : new Error(String(err)));
-    });
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let failureStreak = 0;
+  let isTerminal = false;
+
+  const scheduleNext = (delayMs: number) => {
+    if (!active || isTerminal) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      void refresh();
+    }, delayMs);
+  };
+
+  const refresh = async () => {
+    if (!active || isTerminal) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      scheduleNext(30_000);
+      return;
+    }
+    try {
+      const res = await lookupGuestBookingPass(referenceCode, phone, 'status');
+      if (!active) return;
+      failureStreak = 0;
+      onData(res);
+      if (!res) {
+        isTerminal = true;
+        return;
+      }
+      const expired = isSlotLockExpired(
+        { status: res.status === 'held' ? 'held' : 'confirmed', expiresAtMs: res.expiresAtMs },
+        Date.now()
+      );
+      if (
+        res.status === 'confirmed' ||
+        res.status === 'rejected' ||
+        res.status === 'completed' ||
+        res.status === 'cancelled' ||
+        expired
+      ) {
+        isTerminal = true;
+        return;
+      }
+      scheduleNext(15_000);
+    } catch (err) {
+      if (!active) return;
+      failureStreak += 1;
+      if (onError) onError(err instanceof Error ? err : new Error(String(err)));
+      const backoffMs = Math.min(60_000, 15_000 * Math.pow(2, Math.min(2, failureStreak - 1)));
+      scheduleNext(backoffMs);
+    }
+  };
+
+  const onVisibility = () => {
+    if (active && !isTerminal && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void refresh();
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
+
+  void refresh();
 
   return () => {
     active = false;
+    if (timer) clearTimeout(timer);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
   };
 }
 
@@ -791,15 +877,39 @@ export function subscribeAdminBookings(
   };
 
   void load();
+  // Listen to booking_slots (which IS in supabase_realtime with zero PII) + bounded fallback poll
   const channel = supabase
     .channel(`admin-all-bookings-realtime-${Math.random().toString(36).slice(2, 8)}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'booking_slots' }, () => {
       void load();
     })
-    .subscribe();
+    .subscribe((status) => {
+      if (active && status === 'SUBSCRIBED') {
+        void load();
+      }
+    });
+
+  const pollId = setInterval(() => {
+    if (active && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+      void load();
+    }
+  }, 20_000);
+
+  const onVisibility = () => {
+    if (active && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void load();
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
 
   return () => {
     active = false;
+    clearInterval(pollId);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
     void supabase.removeChannel(channel);
   };
 }
@@ -840,13 +950,36 @@ export function subscribeAdminTodayBookings(
   void load();
   const channel = supabase
     .channel(`admin-today-bookings-${todayDate}-${Math.random().toString(36).slice(2, 8)}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'booking_slots' }, () => {
       void load();
     })
-    .subscribe();
+    .subscribe((status) => {
+      if (active && status === 'SUBSCRIBED') {
+        void load();
+      }
+    });
+
+  const pollId = setInterval(() => {
+    if (active && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+      void load();
+    }
+  }, 20_000);
+
+  const onVisibility = () => {
+    if (active && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void load();
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
 
   return () => {
     active = false;
+    clearInterval(pollId);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
     void supabase.removeChannel(channel);
   };
 }
@@ -1041,7 +1174,8 @@ export async function createAdminWalkInBooking(
 
 export async function lookupGuestBookingPass(
   referenceCodeInput: string,
-  phoneInput: string
+  phoneInput: string,
+  actionMode: 'lookup' | 'status' = 'lookup'
 ): Promise<BookingPassRecord | null> {
   const supabase = getSupabaseClient();
   if (!supabase) return null;
@@ -1053,7 +1187,7 @@ export async function lookupGuestBookingPass(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      action: 'lookup',
+      action: actionMode,
       p_reference: ref,
       p_phone: phone,
     }),
@@ -1172,6 +1306,11 @@ export async function createWaitlistRequest(
     p_customer_name: input.customerName.trim(),
     p_customer_phone: normalizedPhone,
     p_notes: input.notes.trim(),
+    p_service_ids: input.serviceIds && input.serviceIds.length > 0 ? input.serviceIds : null,
+    p_service_name: input.serviceName,
+    p_price_label: input.priceLabel,
+    p_estimated_minutes: input.estimatedMinutes,
+    p_slot_count: input.slotCount,
   });
   if (error) throw new Error(error.message);
   return {

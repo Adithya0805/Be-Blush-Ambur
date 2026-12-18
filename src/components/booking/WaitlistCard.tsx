@@ -30,6 +30,7 @@ interface WaitlistCardProps {
   chairId: ChairId;
   initialWindow: WaitlistWindow;
   serviceId: string;
+  serviceIds?: string[];
   serviceName: string;
   priceLabel: string;
   estimatedMinutes: number;
@@ -45,6 +46,7 @@ export const WaitlistCard: React.FC<WaitlistCardProps> = ({
   chairId,
   initialWindow,
   serviceId,
+  serviceIds,
   serviceName,
   priceLabel,
   estimatedMinutes,
@@ -83,6 +85,7 @@ export const WaitlistCard: React.FC<WaitlistCardProps> = ({
         chairId,
         preferredWindow,
         serviceId,
+        serviceIds,
         serviceName,
         priceLabel,
         estimatedMinutes,

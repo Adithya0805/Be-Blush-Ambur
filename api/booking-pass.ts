@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 
 interface VercelReq {
@@ -24,16 +25,26 @@ function normalizeIndianPhone(raw: unknown): string | null {
 }
 
 function getClientIp(req: VercelReq): string {
-  const xff = req.headers?.['x-forwarded-for'];
-  const raw = Array.isArray(xff) ? xff[0] : xff;
-  if (typeof raw === 'string' && raw.trim()) {
-    return raw.split(',')[0].trim().slice(0, 64);
+  const vercelIp = req.headers?.['x-vercel-forwarded-for'];
+  const rawVercel = Array.isArray(vercelIp) ? vercelIp[0] : vercelIp;
+  if (typeof rawVercel === 'string' && rawVercel.trim()) {
+    return rawVercel.split(',')[0].trim().slice(0, 64);
   }
   const realIp = req.headers?.['x-real-ip'];
-  if (typeof realIp === 'string' && realIp.trim()) {
-    return realIp.trim().slice(0, 64);
+  const rawReal = Array.isArray(realIp) ? realIp[0] : realIp;
+  if (typeof rawReal === 'string' && rawReal.trim()) {
+    return rawReal.trim().slice(0, 64);
+  }
+  const xff = req.headers?.['x-forwarded-for'];
+  const rawXff = Array.isArray(xff) ? xff[0] : xff;
+  if (typeof rawXff === 'string' && rawXff.trim()) {
+    return rawXff.split(',')[0].trim().slice(0, 64);
   }
   return 'unknown';
+}
+
+function hashRateLimitKey(raw: string): string {
+  return createHash('sha256').update(raw).digest('hex').slice(0, 32);
 }
 
 function isValidCalendarDate(dateStr: string): boolean {
@@ -52,6 +63,9 @@ function toSafePassError(rawMessage: string): { status: number; error: string } 
     return { status: 404, error: 'Booking pass not found or verification failed.' };
   }
   if (
+    msg.includes('This temporary hold has expired') ||
+    msg.includes('This temporary hold has already expired') ||
+    msg.includes('Only active bookings can be cancelled') ||
     msg.includes('Online rescheduling closes 2 hours') ||
     msg.includes('Online cancellation closes 2 hours') ||
     msg.includes('Only active bookings can be rescheduled') ||
@@ -97,7 +111,10 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   }
 
   const action =
-    body.action === 'lookup' || body.action === 'reschedule' || body.action === 'cancel'
+    body.action === 'lookup' ||
+    body.action === 'status' ||
+    body.action === 'reschedule' ||
+    body.action === 'cancel'
       ? body.action
       : null;
   if (!action) {
@@ -120,14 +137,27 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const clientIp = getClientIp(req);
+  const clientIpHash = hashRateLimitKey(`ip:${getClientIp(req)}`);
+  const isStatusPoll = action === 'status';
+  const ipBucket = isStatusPoll ? 'booking_pass_status_ip' : 'booking_pass_ip';
+  const refBucket = isStatusPoll ? 'booking_pass_status_ref' : 'booking_pass_ref';
+  const ipMaxHits = isStatusPoll ? 60 : 20;
+  const refMaxHits = isStatusPoll ? 60 : 8;
+
   const { data: ipLimit, error: ipLimitErr } = await supabase.rpc('check_rate_limit', {
-    p_bucket: 'booking_pass_ip',
-    p_key: clientIp,
-    p_max_hits: 20,
+    p_bucket: ipBucket,
+    p_key: clientIpHash,
+    p_max_hits: ipMaxHits,
     p_window_seconds: 900,
   });
-  if (!ipLimitErr && ipLimit && ipLimit.allowed === false) {
+  if (ipLimitErr || !ipLimit) {
+    console.warn('[api/booking-pass] IP rate-limit check failed (fail-closed)');
+    res.status(503).json({
+      error: 'Booking pass service is temporarily busy. Please try again in a moment.',
+    });
+    return;
+  }
+  if (ipLimit.allowed === false) {
     res.setHeader?.('Retry-After', String(ipLimit.retry_after_seconds ?? 60));
     res.status(429).json({
       error: 'Too many pass verification attempts. Please wait a few minutes.',
@@ -135,13 +165,21 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     return;
   }
 
+  const refHash = hashRateLimitKey(`ref:${reference}`);
   const { data: refLimit, error: refLimitErr } = await supabase.rpc('check_rate_limit', {
-    p_bucket: 'booking_pass_ref',
-    p_key: reference,
-    p_max_hits: 8,
+    p_bucket: refBucket,
+    p_key: refHash,
+    p_max_hits: refMaxHits,
     p_window_seconds: 900,
   });
-  if (!refLimitErr && refLimit && refLimit.allowed === false) {
+  if (refLimitErr || !refLimit) {
+    console.warn('[api/booking-pass] Reference rate-limit check failed (fail-closed)');
+    res.status(503).json({
+      error: 'Booking pass service is temporarily busy. Please try again in a moment.',
+    });
+    return;
+  }
+  if (refLimit.allowed === false) {
     res.setHeader?.('Retry-After', String(refLimit.retry_after_seconds ?? 60));
     res.status(429).json({
       error: 'Too many attempts for this booking reference. Please wait a few minutes.',
@@ -149,7 +187,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     return;
   }
 
-  if (action === 'lookup') {
+  if (action === 'lookup' || action === 'status') {
     const { data, error } = await supabase.rpc('lookup_booking_pass', {
       p_reference: reference,
       p_phone: phone,

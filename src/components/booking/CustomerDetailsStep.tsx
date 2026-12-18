@@ -16,6 +16,9 @@ interface CustomerDetailsStepProps {
   totalPriceLabel: string;
   customerName: string;
   customerPhone: string;
+  isBridalSelection?: boolean;
+  eventPlace?: 'studio' | 'venue';
+  eventAddress?: string;
   notes: string;
   notesExpanded: boolean;
   submitting: boolean;
@@ -23,6 +26,8 @@ interface CustomerDetailsStepProps {
   studioSettings: StudioSettingsRecord;
   onChangeName: (val: string) => void;
   onChangePhone: (val: string) => void;
+  onChangeEventPlace?: (place: 'studio' | 'venue') => void;
+  onChangeEventAddress?: (addr: string) => void;
   onChangeNotes: (val: string) => void;
   onToggleNotes: () => void;
   onEditServices: () => void;
@@ -40,6 +45,9 @@ export const CustomerDetailsStep: React.FC<CustomerDetailsStepProps> = ({
   totalPriceLabel,
   customerName,
   customerPhone,
+  isBridalSelection = false,
+  eventPlace = 'studio',
+  eventAddress = '',
   notes,
   notesExpanded,
   submitting,
@@ -47,6 +55,8 @@ export const CustomerDetailsStep: React.FC<CustomerDetailsStepProps> = ({
   studioSettings,
   onChangeName,
   onChangePhone,
+  onChangeEventPlace,
+  onChangeEventAddress,
   onChangeNotes,
   onToggleNotes,
   onEditServices,
@@ -147,6 +157,65 @@ export const CustomerDetailsStep: React.FC<CustomerDetailsStepProps> = ({
               />
             </div>
           </div>
+
+          {/* Bridal / Event Location (only shown for bridal/special-event selections) */}
+          {isBridalSelection && onChangeEventPlace && (
+            <div className="space-y-2.5 pt-1 border-t border-[#E5DED1]">
+              <span className="block text-xs font-bold uppercase tracking-[0.1em] text-[#19241F]">
+                {isTa ? 'அலங்கார இடம் *' : 'Bridal Service Location *'}
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  aria-pressed={eventPlace === 'studio'}
+                  onClick={() => onChangeEventPlace('studio')}
+                  className={`min-h-[44px] px-3 py-2 rounded-sm border text-xs font-semibold cursor-pointer transition-colors ${
+                    eventPlace === 'studio'
+                      ? 'bg-[#062619] border-[#062619] text-[#FAF7F0]'
+                      : 'bg-[#FAF7F0] border-[#E5DED1] text-[#19241F]'
+                  }`}
+                >
+                  {isTa ? 'BE BLUSH ஸ்டுடியோவில்' : 'At BE BLUSH Studio'}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={eventPlace === 'venue'}
+                  onClick={() => onChangeEventPlace('venue')}
+                  className={`min-h-[44px] px-3 py-2 rounded-sm border text-xs font-semibold cursor-pointer transition-colors ${
+                    eventPlace === 'venue'
+                      ? 'bg-[#062619] border-[#062619] text-[#FAF7F0]'
+                      : 'bg-[#FAF7F0] border-[#E5DED1] text-[#19241F]'
+                  }`}
+                >
+                  {isTa ? 'மண்டபம் / வீட்டு முகவரி' : 'Venue / Home Visit'}
+                </button>
+              </div>
+              {eventPlace === 'venue' && onChangeEventAddress && (
+                <div className="space-y-1">
+                  <label
+                    htmlFor="express-venue-address"
+                    className="block text-xs font-semibold text-[#65736C]"
+                  >
+                    {isTa ? 'மண்டபம் / வீட்டு முகவரி *' : 'Venue / Home Address *'}
+                  </label>
+                  <input
+                    id="express-venue-address"
+                    type="text"
+                    required
+                    maxLength={200}
+                    value={eventAddress}
+                    onChange={(e) => onChangeEventAddress(e.target.value)}
+                    placeholder={
+                      isTa
+                        ? 'மண்டபம் பெயர், தெரு, ஊர்...'
+                        : 'Wedding hall name, street, landmark...'
+                    }
+                    className="w-full min-h-[46px] px-3.5 py-2 rounded-sm border border-[#E5DED1] bg-[#FAF7F0] text-sm text-[#19241F] placeholder:text-[#65736C] focus:outline-none focus:border-[#0B3D2E]"
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Collapsed Optional Notes */}
           <div className="pt-1">

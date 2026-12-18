@@ -30,16 +30,26 @@ function normalizeIndianPhone(raw: unknown): string | null {
 }
 
 function getClientIp(req: VercelReq): string {
-  const xff = req.headers?.['x-forwarded-for'];
-  const raw = Array.isArray(xff) ? xff[0] : xff;
-  if (typeof raw === 'string' && raw.trim()) {
-    return raw.split(',')[0].trim().slice(0, 64);
+  const vercelIp = req.headers?.['x-vercel-forwarded-for'];
+  const rawVercel = Array.isArray(vercelIp) ? vercelIp[0] : vercelIp;
+  if (typeof rawVercel === 'string' && rawVercel.trim()) {
+    return rawVercel.split(',')[0].trim().slice(0, 64);
   }
   const realIp = req.headers?.['x-real-ip'];
-  if (typeof realIp === 'string' && realIp.trim()) {
-    return realIp.trim().slice(0, 64);
+  const rawReal = Array.isArray(realIp) ? realIp[0] : realIp;
+  if (typeof rawReal === 'string' && rawReal.trim()) {
+    return rawReal.trim().slice(0, 64);
+  }
+  const xff = req.headers?.['x-forwarded-for'];
+  const rawXff = Array.isArray(xff) ? xff[0] : xff;
+  if (typeof rawXff === 'string' && rawXff.trim()) {
+    return rawXff.split(',')[0].trim().slice(0, 64);
   }
   return 'unknown';
+}
+
+function hashRateLimitKey(raw: string): string {
+  return createHash('sha256').update(raw).digest('hex').slice(0, 32);
 }
 
 function getTodayKolkataDate(): string {
@@ -70,6 +80,8 @@ function toSafeBookingError(rawMessage: string): string {
     msg.includes('Studio is closed on this date') ||
     msg.includes('Cannot book a time slot in the past') ||
     msg.includes('One of the selected hours is blocked') ||
+    msg.includes('Bridal and special-event services require') ||
+    msg.includes('Regular salon services must be booked') ||
     msg.includes('Idempotency key conflict') ||
     msg.includes('Please enter your full name') ||
     msg.includes('Please enter a valid 10-digit Indian mobile')
@@ -209,15 +221,22 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // Distributed rate limiting across serverless instances
-  const clientIp = getClientIp(req);
+  // Distributed fail-closed rate limiting across serverless instances (hashed keys, zero PII stored)
+  const clientIpHash = hashRateLimitKey(`ip:${getClientIp(req)}`);
   const { data: ipLimit, error: ipLimitErr } = await supabase.rpc('check_rate_limit', {
     p_bucket: 'book_slot_ip',
-    p_key: clientIp,
+    p_key: clientIpHash,
     p_max_hits: 15,
     p_window_seconds: 900,
   });
-  if (!ipLimitErr && ipLimit && ipLimit.allowed === false) {
+  if (ipLimitErr || !ipLimit) {
+    console.warn('[api/book-slot] Rate-limit check failed (fail-closed)');
+    res.status(503).json({
+      error: 'Booking service is temporarily busy. Please try again in a moment.',
+    });
+    return;
+  }
+  if (ipLimit.allowed === false) {
     res.setHeader?.('Retry-After', String(ipLimit.retry_after_seconds ?? 60));
     res.status(429).json({
       error: 'Too many booking attempts. Please wait a few minutes before trying again.',
@@ -225,13 +244,21 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     return;
   }
 
+  const phoneHash = hashRateLimitKey(`phone:${customerPhone}`);
   const { data: phoneLimit, error: phoneLimitErr } = await supabase.rpc('check_rate_limit', {
     p_bucket: 'book_slot_phone',
-    p_key: customerPhone,
+    p_key: phoneHash,
     p_max_hits: 8,
     p_window_seconds: 900,
   });
-  if (!phoneLimitErr && phoneLimit && phoneLimit.allowed === false) {
+  if (phoneLimitErr || !phoneLimit) {
+    console.warn('[api/book-slot] Phone rate-limit check failed (fail-closed)');
+    res.status(503).json({
+      error: 'Booking service is temporarily busy. Please try again in a moment.',
+    });
+    return;
+  }
+  if (phoneLimit.allowed === false) {
     res.setHeader?.('Retry-After', String(phoneLimit.retry_after_seconds ?? 60));
     res.status(429).json({
       error: 'Too many booking attempts for this mobile number. Please wait a few minutes.',

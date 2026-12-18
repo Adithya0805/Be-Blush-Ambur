@@ -52,11 +52,10 @@ export const ServiceSelectionStep: React.FC<ServiceSelectionStepProps> = ({
 
   const selectedSet = useMemo(() => new Set(selectedServiceIds), [selectedServiceIds]);
 
-  // Quick Services: 6 eligible published regular salon services ordered by sort_order
+  // Quick Services: ONLY eligible published regular salon services ordered by sort_order (never pad with bridal)
   const quickServices = useMemo(() => {
     const regular = publishedServices.filter((s) => !isBridalServiceSelection(s.id, s.name));
-    const pool = regular.length >= 6 ? regular : publishedServices;
-    return [...pool].sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999)).slice(0, 6);
+    return [...regular].sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999)).slice(0, 6);
   }, [publishedServices]);
 
   const categories = useMemo(() => {
@@ -217,7 +216,20 @@ export const ServiceSelectionStep: React.FC<ServiceSelectionStepProps> = ({
       </div>
 
       {/* Service Cards */}
-      {displayedServices.length === 0 ? (
+      {publishedServices.length === 0 ? (
+        <div className="rounded-sm border border-[#E5DED1] bg-white p-6 text-center space-y-2">
+          <p className="text-sm font-semibold text-[#19241F]">
+            {isTa
+              ? 'தற்போது ஆன்லைன் சேவைகள் எதுவும் இல்லை.'
+              : 'No services are currently published for online booking.'}
+          </p>
+          <p className="text-xs text-[#65736C]">
+            {isTa
+              ? 'தயவுசெய்து எங்கள் ஸ்டுடியோவை நேரடியாக தொடர்பு கொள்ளவும்.'
+              : 'Please contact our studio directly for assistance.'}
+          </p>
+        </div>
+      ) : displayedServices.length === 0 ? (
         <div className="rounded-sm border border-[#E5DED1] bg-white p-6 text-center space-y-2">
           <p className="text-sm font-medium text-[#19241F]">
             {isTa ? 'பொருந்தும் சேவைகள் எதுவும் இல்லை.' : 'No matching services found.'}
