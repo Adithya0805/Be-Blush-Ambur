@@ -21,9 +21,9 @@ const CustomersModule = lazy(() =>
     default: m.CustomersModule,
   }))
 );
-const AdminServicesTab = lazy(() =>
-  import('../../components/admin/AdminServicesTab').then((m) => ({
-    default: m.AdminServicesTab,
+const ServicesModule = lazy(() =>
+  import('./modules/services/ServicesModule').then((m) => ({
+    default: m.ServicesModule,
   }))
 );
 const AdminReportsTab = lazy(() =>
@@ -407,7 +407,7 @@ export const StudioOsApp: React.FC<StudioOsAppProps> = ({
 
       {activeModule === 'services' && (
         <Suspense fallback={<AdminCard className="p-6 text-sm text-[#64748B]">Loading...</AdminCard>}>
-          <AdminServicesTab
+          <ServicesModule
             lang={lang}
             reloadSignal={realtime.refreshNonce}
             onToast={actions.showToast}
