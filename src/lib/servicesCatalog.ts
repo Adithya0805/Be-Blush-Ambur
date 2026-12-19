@@ -11,6 +11,9 @@ import {
 
 import {
   CatalogServiceRecord,
+  MAX_CATALOG_SERVICES,
+  VALID_SERVICE_CATEGORIES,
+  validateServiceRecordBounds,
   CATEGORY_LABELS_TA,
   DEFAULT_SERVICE_TA_NAMES,
   filterPublishedCatalogServices,
@@ -597,6 +600,48 @@ export async function seedDefaultServicesToSupabase(): Promise<{
   }
   const published = await publishAdminServicesCatalog(DEFAULT_CATALOG_SERVICES);
   return { seeded: true, items: published };
+}
+
+/** Admin draft reads must be complete and authoritative. Never seed, write, or use public fallback data. */
+export async function fetchVerifiedAdminCatalogue(): Promise<CatalogServiceRecord[]> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Database unavailable. Catalogue editing requires a verified connection.');
+  const { data, error, count } = await supabase
+    .from('services')
+    .select('*', { count: 'exact' })
+    .order('sort_order', { ascending: true })
+    .order('id', { ascending: true })
+    .limit(MAX_CATALOG_SERVICES + 1);
+  if (error) throw new Error(error.message);
+  if (!data || typeof count !== 'number' || count !== data.length || count > MAX_CATALOG_SERVICES) {
+    throw new Error('Catalogue snapshot is incomplete or exceeds the supported limit. Editing is unavailable.');
+  }
+  const ids = new Set<string>();
+  const items: CatalogServiceRecord[] = [];
+  for (const row of data as Record<string, unknown>[]) {
+    const id = String(row.id ?? '');
+    if (!id || ids.has(id) || !VALID_SERVICE_CATEGORIES.includes(row.category_id as ServiceCategoryId) ||
+        !Number.isInteger(row.price) || Number(row.price) < 0 || Number(row.price) > 500000 ||
+        !Number.isInteger(row.estimated_minutes) || Number(row.estimated_minutes) < 5 || Number(row.estimated_minutes) > 480 ||
+        !Number.isInteger(row.sort_order) || Number(row.sort_order) < 0 || Number(row.sort_order) > 10000 ||
+        typeof row.published !== 'boolean') {
+      throw new Error('Catalogue contains invalid or duplicate records. Review required before editing.');
+    }
+    const item = mapServiceRowFromDb(row);
+    if (!item || item.id !== id || !validateServiceRecordBounds(item)) {
+      throw new Error('Catalogue contains invalid service information. Review required before editing.');
+    }
+    ids.add(id);
+    items.push(item);
+  }
+  return sortServicesByOrder(items);
+}
+
+/** Old drafts lack a trusted base snapshot. Keep them intact for explicit recovery, not automatic publication. */
+export function hasLegacyCatalogueDraft(): boolean {
+  if (typeof window === 'undefined') return false;
+  try { return window.localStorage.getItem(ADMIN_DRAFT_SERVICES_KEY) !== null; }
+  catch { return false; }
 }
 
 export async function fetchAllAdminServices(options?: {
