@@ -4,7 +4,8 @@
 # Prompts for password securely in-terminal (NEVER stored in files or git).
 
 param(
-  [string]$ReportPath = 'docs\v3\local-pg-concurrency-report.json'
+  [string]$ReportPath = 'docs\v3\local-pg-concurrency-report.json',
+  [switch]$RefreshRpcs
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +18,7 @@ $User = 'beblush_test_admin'
 $SecurePw = Read-Host -Prompt "Enter local PostgreSQL password for $User ($HostAddr`:$Port)" -AsSecureString
 $Bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecurePw)
 $PlainPw = $null
+$TargetVerified = $false
 
 $Results = [System.Collections.Generic.List[object]]::new()
 
@@ -62,7 +64,23 @@ try {
   if ($Verify.exitCode -ne 0 -or $Verify.output -notmatch '^beblush_studio_test\|55432\|(127\.0\.0\.1|::1)\|UTF8$') {
     throw "SAFETY ABORT: Unexpected target verification result: $($Verify.output)"
   }
+  $TargetVerified = $true
   Write-Host "Verified isolated target: $($Verify.output)"
+
+  if ($RefreshRpcs) {
+    foreach ($RpcFile in @(
+      'docs\v3\sql\local-test\02_catalogue_publish_contracts.sql',
+      'docs\v3\sql\admin_publish_catalogue_changes.proposal.sql',
+      'docs\v3\sql\local-test\03_create_booking_request_v2.sql',
+      'docs\v3\sql\local-test\04_admin_reschedule_booking.sql'
+    )) {
+      Write-Host "Refreshing RPC definition: $RpcFile ..."
+      $env:PGHOST = $HostAddr; $env:PGPORT = $Port; $env:PGDATABASE = $Db; $env:PGUSER = $User
+      $env:PGPASSWORD = $PlainPw; $env:PGCLIENTENCODING = 'UTF8'
+      & $Psql -q -v ON_ERROR_STOP=1 -f $RpcFile
+      if ($LASTEXITCODE -ne 0) { throw "Failed to refresh RPC file $RpcFile" }
+    }
+  }
 
   # Setup clean synthetic fixtures (committed for multi-connection visibility, cleaned in finally)
   $Setup = @"
@@ -111,6 +129,7 @@ SELECT public.admin_publish_catalogue_changes('cc_edit_a', jsonb_build_array(jso
   Remove-Job $jA, $jB
   $editWins = @($rA, $rB | Where-Object { $_.exitCode -eq 0 }).Count
   $editFails = @($rA, $rB | Where-Object { $_.exitCode -ne 0 -and $_.output -match 'CONFLICT|40001' }).Count
+  $EditWinSql = if ($rA.exitCode -eq 0) { $EditSqlA } else { $EditSqlB }
   Add-Result 'TEST-06' 'Concurrent service editing' ($editWins -eq 1 -and $editFails -eq 1) "wins=$editWins conflicts=$editFails"
 
   # TEST 07: Concurrent duplicate service ID creation -> exactly 1 created
@@ -204,10 +223,27 @@ SELECT public.admin_publish_catalogue_changes('cc_pub16', jsonb_build_array(json
   $valid16 = ($rP.exitCode -eq 0) -and (($bkCheck -eq "$SlotPrice`:60") -or ($bkCheck -eq 'REJECTED' -and $rK.output -match 'CATALOGUE_CHANGED'))
   Add-Result 'TEST-16' 'Concurrent publish vs Booking V2' $valid16 "publishExit=$($rP.exitCode) bookingOutcome=$bkCheck"
 
-  # TEST 17: Cross-connection durable booking recovery + conflicting-payload rejection
-  $SameKeyConflict = Invoke-PsqlQuery ($BookSqlA.Replace('Guest A','Guest X').Replace('9111111111','9111111111').Replace('hash_slot_a','hash_different'))
+  # TEST 17: Discover ACTUAL winner from TEST-15; verify same-key different-payload rejection
+  #          AND same-key same-payload recovery on a fresh connection.
+  $WinIsA = ($rA.exitCode -eq 0)
+  $WinSql = if ($WinIsA) { $BookSqlA } else { $BookSqlB }
+  $WinPhone = if ($WinIsA) { '9111111111' } else { '9222222222' }
+  $WinHash = if ($WinIsA) { 'hash_slot_a' } else { 'hash_slot_b' }
+  $SameKeyConflict = Invoke-PsqlQuery ($WinSql.Replace($WinHash, 'hash_different'))
   $bk17Pass = ($SameKeyConflict.exitCode -ne 0) -and ($SameKeyConflict.output -match 'Idempotency key conflict')
-  Add-Result 'TEST-17' 'Durable idempotency rejects conflicting payload on fresh conn' $bk17Pass "exit=$($SameKeyConflict.exitCode)"
+  Add-Result 'TEST-17' 'Durable idempotency rejects conflicting payload on fresh conn' $bk17Pass "winnerPhone=$WinPhone exit=$($SameKeyConflict.exitCode)"
+
+  $SameKeyRecover = Invoke-PsqlQuery $WinSql
+  $WinCount = [int](Invoke-PsqlQuery "SELECT count(*) FROM public.bookings WHERE customer_phone = '$WinPhone' AND date = '$Day'::DATE;").output
+  $WinPrice = [int](Invoke-PsqlQuery "SELECT price_inr FROM public.bookings WHERE customer_phone = '$WinPhone' AND date = '$Day'::DATE LIMIT 1;").output
+  $bk17bPass = ($SameKeyRecover.exitCode -eq 0) -and ($WinCount -eq 1) -and ($WinPrice -eq $SlotPrice)
+  Add-Result 'TEST-17B' 'Durable same-key same-payload booking recovery' $bk17bPass "winnerPhone=$WinPhone count=$WinCount price=$WinPrice"
+
+  # TEST 18: Cross-transaction catalogue publish idempotency recovery (fresh connection)
+  $PubRetry = Invoke-PsqlQuery $EditWinSql
+  $PubIdemRows = [int](Invoke-PsqlQuery "SELECT count(*) FROM public.catalogue_publish_requests WHERE request_id IN ('cc_edit_a','cc_edit_b');").output
+  $pub18Pass = ($PubRetry.exitCode -eq 0) -and ($PubIdemRows -eq 1)
+  Add-Result 'TEST-18' 'Durable cross-transaction publish idempotency recovery' $pub18Pass "retryExit=$($PubRetry.exitCode) idemRows=$PubIdemRows"
 
   # Write JSON report
   $Results | ConvertTo-Json -Depth 4 | Set-Content -Path $ReportPath -Encoding UTF8
@@ -215,8 +251,8 @@ SELECT public.admin_publish_catalogue_changes('cc_pub16', jsonb_build_array(json
   $Failed = @($Results | Where-Object { $_.status -eq 'FAIL' }).Count
   if ($Failed -gt 0) { exit 1 }
 } finally {
-  # Best-effort cleanup of synthetic cc-* fixtures
-  if ($PlainPw) {
+  # Best-effort cleanup ONLY if target was strictly verified as local beblush_studio_test:55432
+  if ($PlainPw -and $TargetVerified) {
     $null = Invoke-PsqlQuery "DELETE FROM public.bookings WHERE customer_phone IN ('9111111111','9222222222','9333333333'); DELETE FROM public.catalogue_publish_requests WHERE request_id LIKE 'cc_%'; DELETE FROM public.services WHERE id LIKE 'cc-%';"
   }
   [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($Bstr)

@@ -11,8 +11,9 @@
 3. **Production Migration Candidates**: Documented ordered candidates `013`–`016`, legacy write-path impact, RLS/grant matrix, and rollback plan in [production-migration-candidates.md](file:///d:/Be-Blush-Ambur-main/docs/v3/production-migration-candidates.md).
 
 ## Verification Status Distinction
+- **Complete Mocked Playwright Suite on Reconciled Branch**: **PASS** (`23 passed | 15 viewport-scoped skipped | 0 failed`, `1m50s` — `express-booking`, `phase1a`, `1b`, `1c`, `1d`, `2a`, `2b`).
 - **Previously Executed & Reported PASS (Real PostgreSQL 19.0)**: Scenarios `1, 2, 3, 4, 5, 10, 11, 12, 13, 14` (single-tx smoke) and `6, 7, 8, 9, 15, 16` (multi-connection concurrency).
-- **Updated & Ready to Re-Run Locally**: Fixed `TEST-09` ordering (`cc-rb-1-ok` → `cc-rb-2-bad`) + new `TEST-17` in [run-local-pg-concurrency.ps1](file:///d:/Be-Blush-Ambur-main/scripts/run-local-pg-concurrency.ps1).
+- **Updated & Ready to Re-Run Locally**: `$TargetVerified` cleanup guard, `-RefreshRpcs` switch (does not rerun `001`–`012`), fixed `TEST-09` ordering (`cc-rb-1-ok` → `cc-rb-2-bad`), dynamic winner discovery in `TEST-17` / `TEST-17B`, and cross-transaction publish recovery `TEST-18` (using saved `$EditWinSql`) in [run-local-pg-concurrency.ps1](file:///d:/Be-Blush-Ambur-main/scripts/run-local-pg-concurrency.ps1).
 - **Source-Reviewed Controls**: `FOR SHARE` locking in `03_create_booking_request_v2.sql`, canonical lock ordering & unclamped `slot_count` in `04_admin_reschedule_booking.sql`, `services_admin_write` revocation plan.
 - **Hosted Supabase Blockers (Not Covered by Native PG 19)**: Isolated Supabase staging run on PostgreSQL 17 covering GoTrue Auth, PostgREST HTTP serialization, and Realtime WebSockets.
 
