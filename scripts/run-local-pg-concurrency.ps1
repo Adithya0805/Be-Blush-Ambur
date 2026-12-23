@@ -32,7 +32,13 @@ function Invoke-PsqlQuery {
   $env:PGHOST = $HostAddr; $env:PGPORT = $Port; $env:PGDATABASE = $Db; $env:PGUSER = $User
   $env:PGPASSWORD = $PlainPw; $env:PGCLIENTENCODING = 'UTF8'
   $Wrapped = "SET lock_timeout = '5s'; SET statement_timeout = '15s';`n$Sql"
-  $Out = $Wrapped | & $Psql -q -v ON_ERROR_STOP=1 -t -A 2>&1
+  $PrevEap = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $Out = $Wrapped | & $Psql -q -v ON_ERROR_STOP=1 -t -A 2>&1
+  } finally {
+    $ErrorActionPreference = $PrevEap
+  }
   return [pscustomobject]@{ exitCode = $LASTEXITCODE; output = ($Out -join "`n").Trim() }
 }
 
@@ -141,6 +147,9 @@ SELECT public.admin_publish_catalogue_changes('cc_create_a', jsonb_build_array(j
   $capTotal = [int](Invoke-PsqlQuery "SELECT count(*) FROM public.services;").output
   $capWins = @($rA, $rB | Where-Object { $_.exitCode -eq 0 }).Count
   Add-Result 'TEST-08' 'Concurrent 350-record capacity enforcement' ($capWins -eq 1 -and $capTotal -le 350) "wins=$capWins total=$capTotal"
+
+  # Remove capacity padding rows before running TEST-09 rollback test
+  $null = Invoke-PsqlQuery "DELETE FROM public.services WHERE id LIKE 'cc-pad-%' OR id LIKE 'cc-cap-%';"
 
   # TEST 09: Atomic transaction rollback (first valid create, second invalid -> zero persisted)
   $RollbackSql = @"
