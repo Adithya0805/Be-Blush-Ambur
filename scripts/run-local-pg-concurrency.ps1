@@ -32,7 +32,7 @@ function Invoke-PsqlQuery {
   $env:PGHOST = $HostAddr; $env:PGPORT = $Port; $env:PGDATABASE = $Db; $env:PGUSER = $User
   $env:PGPASSWORD = $PlainPw; $env:PGCLIENTENCODING = 'UTF8'
   $Wrapped = "SET lock_timeout = '5s'; SET statement_timeout = '15s';`n$Sql"
-  $Out = $Wrapped | & $Psql -v ON_ERROR_STOP=1 -t -A 2>&1
+  $Out = $Wrapped | & $Psql -q -v ON_ERROR_STOP=1 -t -A 2>&1
   return [pscustomobject]@{ exitCode = $LASTEXITCODE; output = ($Out -join "`n").Trim() }
 }
 
@@ -43,7 +43,7 @@ function Start-PsqlWorker {
     $env:PGHOST = $H; $env:PGPORT = $P; $env:PGDATABASE = $D; $env:PGUSER = $U
     $env:PGPASSWORD = $Pw; $env:PGCLIENTENCODING = 'UTF8'
     $Wrapped = "SET lock_timeout = '5s'; SET statement_timeout = '15s';`n$Query"
-    $Out = $Wrapped | & $PsqlPath -v ON_ERROR_STOP=1 -t -A 2>&1
+    $Out = $Wrapped | & $PsqlPath -q -v ON_ERROR_STOP=1 -t -A 2>&1
     return [pscustomobject]@{ exitCode = $LASTEXITCODE; output = ($Out -join "`n").Trim() }
   } -ArgumentList $Psql, $HostAddr, $Port, $Db, $User, $PlainPw, $Sql
 }
