@@ -9,11 +9,23 @@
 DO $$
 BEGIN
   IF current_database() <> 'beblush_studio_test'
-     OR inet_server_port() <> 55432
-     OR (inet_server_addr() IS NOT NULL AND inet_server_addr()::TEXT NOT IN ('127.0.0.1', '::1')) THEN
-    RAISE EXCEPTION 'SAFETY ABORT: Target is not local beblush_studio_test on port 55432!';
+     OR inet_server_port() IS DISTINCT FROM 55432
+     OR inet_server_addr() IS NULL
+     OR host(inet_server_addr()) NOT IN ('127.0.0.1', '::1')
+     OR current_setting('server_encoding') <> 'UTF8' THEN
+    RAISE EXCEPTION 'SAFETY ABORT: Expected local beblush_studio_test on port 55432 with UTF8 encoding!';
   END IF;
 END $$;
+
+-- Keep fixtures and local-only privileges temporary. A failing psql run
+-- rolls back this transaction when the connection closes.
+BEGIN;
+
+-- Minimal table privileges for the test roles (native PostgreSQL shim).
+-- These are rolled back, not production grants or changes to RLS policies.
+GRANT SELECT ON public.services, public.bookings, public.booking_slots TO authenticated;
+GRANT SELECT, UPDATE ON public.services TO service_role;
+GRANT SELECT ON public.bookings TO service_role;
 
 -- Seed synthetic test identities (NO production records)
 INSERT INTO auth.users (id, email) VALUES
@@ -76,7 +88,7 @@ BEGIN
     ))
   );
 
-  IF (v_res1->>'affected_count')::INT <> 1 THEN
+  IF (v_res1->>'affected_count')::INT IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'FAIL TEST 1: Expected affected_count=1';
   END IF;
 
@@ -103,12 +115,12 @@ BEGIN
     ))
   );
 
-  IF v_res1 <> v_res2 THEN
+  IF v_res1 IS NULL OR v_res2 IS DISTINCT FROM v_res1 THEN
     RAISE EXCEPTION 'FAIL TEST 10: Durable idempotency returned different payload';
   END IF;
 
   SELECT name_ta INTO v_name_ta FROM public.services WHERE id = 'it-hydra';
-  IF v_name_ta <> 'புதுப்பிக்கப்பட்ட ஃபேஷியல்' THEN
+  IF v_name_ta IS DISTINCT FROM 'புதுப்பிக்கப்பட்ட ஃபேஷியல்' THEN
     RAISE EXCEPTION 'FAIL TAMIL UTF-8: Expected Tamil name persisted';
   END IF;
 
@@ -187,6 +199,10 @@ DECLARE
   v_tomorrow DATE := (now() AT TIME ZONE 'Asia/Kolkata')::DATE + 2;
   v_b1 JSONB;
   v_b2 JSONB;
+  v_saved_price INTEGER;
+  v_saved_label TEXT;
+  v_catalogue_price INTEGER;
+  v_booking_count INTEGER;
 BEGIN
   -- Wrong expected price must raise P0001 CATALOGUE_CHANGED
   BEGIN
@@ -198,8 +214,11 @@ BEGIN
         'id', 'it-hydra', 'price', 1500, 'is_onwards', false, 'estimated_minutes', 60
       ))
     );
-    RAISE EXCEPTION 'FAIL TEST 12: stale price should have been rejected';
+    RAISE EXCEPTION 'FAIL TEST 12: stale price should have been rejected' USING ERRCODE = 'P0004';
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    IF SQLERRM NOT LIKE 'CATALOGUE_CHANGED:%' THEN
+      RAISE;
+    END IF;
     RAISE NOTICE 'PASS: TEST 12 (Booking V2 rejected unacknowledged price change with P0001)';
   END;
 
@@ -226,8 +245,42 @@ BEGIN
     ))
   );
 
-  IF v_b1->>'id' <> v_b2->>'id' OR v_b2->>'price_label' <> '₹1,800' THEN
-    RAISE EXCEPTION 'FAIL TEST 13: Lost-response recovery failed or changed price';
+  -- Report only synthetic test identifiers and price values, never credentials.
+  SELECT price_inr, price_label INTO v_saved_price, v_saved_label
+  FROM public.bookings WHERE id = v_b1->>'id';
+  SELECT price INTO v_catalogue_price FROM public.services WHERE id = 'it-hydra';
+  SELECT count(*)::INTEGER INTO v_booking_count FROM public.bookings
+  WHERE customer_phone = '9000012345' AND date = v_tomorrow;
+
+  RAISE NOTICE 'DIAGNOSTIC: original_id=%, recovered_id=%, booking_count=%',
+    v_b1->>'id', v_b2->>'id', v_booking_count;
+  RAISE NOTICE 'DIAGNOSTIC: stored_price=%, catalogue_price=%', v_saved_price, v_catalogue_price;
+  RAISE NOTICE 'DIAGNOSTIC: original_label=%, recovered_label=%, stored_label=%',
+    v_b1->>'price_label', v_b2->>'price_label', v_saved_label;
+  RAISE NOTICE 'DIAGNOSTIC: original_label_utf8=%, recovered_label_utf8=%, expected_label_utf8=%',
+    encode(convert_to(v_b1->>'price_label', 'UTF8'), 'hex'),
+    encode(convert_to(v_b2->>'price_label', 'UTF8'), 'hex'),
+    encode(convert_to(U&'\20B91,800', 'UTF8'), 'hex');
+
+  IF v_b1->>'id' IS NULL OR (v_b1->>'id') IS DISTINCT FROM (v_b2->>'id') THEN
+    RAISE EXCEPTION 'FAIL TEST 13A: Original booking ID was not recovered';
+  END IF;
+  IF v_booking_count IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'FAIL TEST 13B: Expected one booking, found %', v_booking_count;
+  END IF;
+  IF v_catalogue_price IS DISTINCT FROM 2500 THEN
+    RAISE EXCEPTION 'FAIL TEST FIXTURE: Catalogue price did not update to 2500';
+  END IF;
+  IF v_saved_price IS DISTINCT FROM 1800 THEN
+    RAISE EXCEPTION 'FAIL TEST 11: Historical numeric price was not preserved';
+  END IF;
+  IF (v_b1->>'price_label') IS DISTINCT FROM (v_b2->>'price_label')
+     OR (v_b1->>'price_label') IS DISTINCT FROM v_saved_label THEN
+    RAISE EXCEPTION 'FAIL TEST 13C: Recovered price label differs from original or persisted label';
+  END IF;
+  RAISE NOTICE 'PASS: Original booking identity, single booking row, and historical numeric price verified';
+  IF v_saved_label IS DISTINCT FROM U&'\20B91,800' THEN
+    RAISE EXCEPTION 'FAIL TEST PRICE FORMAT: Persisted label differs from expected INR display format';
   END IF;
 
   RAISE NOTICE 'PASS: TEST 11 (historical price preserved) & TEST 13 (lost-response recovery)';
@@ -246,23 +299,29 @@ DECLARE
 BEGIN
   SELECT id INTO v_bk_id FROM public.bookings WHERE customer_phone = '9000012345' ORDER BY created_at DESC LIMIT 1;
   v_res := public.admin_reschedule_booking(v_bk_id, v_tomorrow, 14::SMALLINT, 'salon');
-  IF (v_res->>'time')::INT <> 14 THEN
+  IF (v_res->>'time')::INT IS DISTINCT FROM 14 THEN
     RAISE EXCEPTION 'FAIL TEST 14: Expected reschedule to 14:00';
   END IF;
 
   -- Failed reschedule (outside operating hours) must preserve hour 14
   BEGIN
     PERFORM public.admin_reschedule_booking(v_bk_id, v_tomorrow, 22::SMALLINT, 'salon');
-    RAISE EXCEPTION 'FAIL TEST 14b: Out-of-hours reschedule should fail';
+    RAISE EXCEPTION 'FAIL TEST 14b: Out-of-hours reschedule should fail' USING ERRCODE = 'P0004';
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
-    NULL;
+    IF SQLERRM NOT LIKE '%outside studio operating hours%' THEN
+      RAISE;
+    END IF;
   END;
 
   SELECT time INTO v_slot_time FROM public.booking_slots WHERE booking_id = v_bk_id;
-  IF v_slot_time <> 14 THEN
+  IF v_slot_time IS DISTINCT FROM 14 THEN
     RAISE EXCEPTION 'FAIL TEST 14b: Original slot was not preserved on failed reschedule';
   END IF;
   RAISE NOTICE 'PASS: TEST 14 (atomic reschedule & failure preservation)';
 END $$;
 
 RESET ROLE;
+
+-- This is a single-connection smoke test, not a multi-session or cross-commit test.
+ROLLBACK;
+\echo 'Single-connection smoke tests completed; temporary fixtures rolled back.'

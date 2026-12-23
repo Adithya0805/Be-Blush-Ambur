@@ -216,6 +216,10 @@ BEGIN
     IF (v_exp_item->>'id') = ANY(v_exp_seen) THEN
       RAISE EXCEPTION 'Duplicate service ID in accepted snapshot.' USING ERRCODE = '22023';
     END IF;
+    IF NOT ((v_exp_item->>'id') = ANY(v_unique_ids)) THEN
+      RAISE EXCEPTION 'CATALOGUE_CHANGED: Accepted snapshot contains an unrequested service ID.'
+        USING ERRCODE = 'P0001';
+    END IF;
     v_exp_seen := array_append(v_exp_seen, v_exp_item->>'id');
 
     SELECT * INTO v_exp_row FROM public.services

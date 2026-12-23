@@ -94,8 +94,8 @@ BEGIN
     RAISE EXCEPTION 'Invalid target chair.' USING ERRCODE = '22023';
   END IF;
 
-  -- 4. Preserve historical duration & slot_count; validate resource eligibility
-  v_slot_count := GREATEST(1, LEAST(6, coalesce(v_booking.slot_count, ceil(GREATEST(1, v_booking.estimated_minutes) / 60.0)::SMALLINT)));
+  -- 4. Preserve exact historical duration & slot_count (never silently clamp); validate resource eligibility
+  v_slot_count := GREATEST(1, coalesce(v_booking.slot_count, ceil(GREATEST(1, v_booking.estimated_minutes) / 60.0)::SMALLINT));
 
   SELECT * INTO v_svc FROM public.services AS s WHERE s.id = v_booking.service_id FOR SHARE;
   IF FOUND THEN
