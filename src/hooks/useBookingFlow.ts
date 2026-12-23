@@ -13,6 +13,12 @@ import {
   formatServicePriceLocalized,
   getLocalizedServiceName,
 } from '../lib/servicesCatalog';
+import {
+  captureServiceSnapshot,
+  revalidateBookingSelectionAgainstCatalogue,
+  type AcknowledgedServiceSnapshot,
+  type BookingCatalogueRevalidationResult,
+} from '../lib/bookingCatalogueRevalidation';
 import { useStudioSettings } from '../lib/studioSettings';
 import type { PortalLanguage } from '../onboarding/types';
 import { getKolkataDateString, useBookingAvailability } from './useBookingAvailability';
@@ -183,6 +189,9 @@ export function useBookingFlow({
   const [submitError, setSubmitError] = useState<string>('');
   const [slotConflictNotice, setSlotConflictNotice] = useState<string>('');
   const [confirmedBooking, setConfirmedBooking] = useState<BookingRecord | null>(null);
+  const [acknowledgedSnapshots, setAcknowledgedSnapshots] = useState<
+    Map<string, AcknowledgedServiceSnapshot>
+  >(() => captureServiceSnapshot(publishedServices.filter((s) => selectedServiceIds.includes(s.id))));
 
   const attemptIdempotencyRef = useRef<{ signature: string; key: string } | null>(null);
   const prevPreselectRef = useRef<string | undefined>(preselectedServiceId);
@@ -209,14 +218,76 @@ export function useBookingFlow({
       .filter((s): s is CatalogServiceRecord => Boolean(s));
   }, [selectedServiceIds, publishedServices]);
 
+  // Detect live catalogue changes (price, duration, unpublish) against the customer's acknowledged snapshot
+  const catalogueRevalidation: BookingCatalogueRevalidationResult = useMemo(() => {
+    if (publishedServices.length === 0 || selectedServiceIds.length === 0) {
+      return {
+        hasChanges: false,
+        hasUnpublished: false,
+        requiresSlotReselection: false,
+        exceedsOnlineLimit: false,
+        issues: [],
+      };
+    }
+    return revalidateBookingSelectionAgainstCatalogue(
+      selectedServiceIds,
+      acknowledgedSnapshots,
+      publishedServices
+    );
+  }, [selectedServiceIds, acknowledgedSnapshots, publishedServices]);
+
+  // Seed acknowledged snapshots for newly added services without overwriting existing ones
   useEffect(() => {
     if (publishedServices.length === 0) return;
-    const validIds = new Set(publishedServices.map((s) => s.id));
-    setSelectedServiceIds((prev) => {
-      const next = prev.filter((id) => validIds.has(id));
-      return next.length === prev.length ? prev : next;
+    setAcknowledgedSnapshots((prev) => {
+      let changed = false;
+      const next = new Map(prev);
+      for (const id of selectedServiceIds) {
+        if (!next.has(id)) {
+          const svc = publishedServices.find((s) => s.id === id);
+          if (svc) {
+            next.set(id, {
+              id: svc.id,
+              name: svc.name,
+              nameTa: svc.nameTa,
+              price: svc.price,
+              isOnwards: Boolean(svc.isOnwards),
+              estimatedMinutes: svc.estimatedMinutes,
+            });
+            changed = true;
+          }
+        }
+      }
+      return changed ? next : prev;
     });
-  }, [publishedServices]);
+  }, [selectedServiceIds, publishedServices]);
+
+  // When duration changes or a service is unpublished mid-flow, force re-selection of time slot
+  useEffect(() => {
+    if (!catalogueRevalidation.hasChanges) return;
+    if (catalogueRevalidation.requiresSlotReselection) {
+      setSelectedHour(null);
+      if (step === 3) {
+        setStep(catalogueRevalidation.hasUnpublished && selectedServices.length === 0 ? 1 : 2);
+      }
+    }
+  }, [catalogueRevalidation, step, selectedServices.length]);
+
+  const acknowledgeCatalogueChanges = useCallback(() => {
+    const liveById = new Map(publishedServices.filter((s) => s.published).map((s) => [s.id, s]));
+    const remainingIds = selectedServiceIds.filter((id) => liveById.has(id));
+    setSelectedServiceIds(remainingIds);
+    setAcknowledgedSnapshots(
+      captureServiceSnapshot(
+        remainingIds.map((id) => liveById.get(id)!).filter(Boolean)
+      )
+    );
+    if (catalogueRevalidation.requiresSlotReselection) {
+      setSelectedHour(null);
+      setStep(remainingIds.length === 0 ? 1 : 2);
+    }
+    setSubmitError('');
+  }, [publishedServices, selectedServiceIds, catalogueRevalidation.requiresSlotReselection]);
 
   // Persist only non-PII draft state
   useEffect(() => {
@@ -294,19 +365,33 @@ export function useBookingFlow({
   ]);
 
   const toggleService = useCallback((serviceId: string) => {
-    setSelectedServiceIds((prev) =>
-      prev.includes(serviceId) ? prev.filter((id) => id !== serviceId) : [...prev, serviceId]
-    );
+    setSelectedServiceIds((prev) => {
+      if (prev.includes(serviceId)) {
+        setAcknowledgedSnapshots((snap) => {
+          const next = new Map(snap);
+          next.delete(serviceId);
+          return next;
+        });
+        return prev.filter((id) => id !== serviceId);
+      }
+      return [...prev, serviceId];
+    });
     setSubmitError('');
   }, []);
 
   const removeService = useCallback((serviceId: string) => {
     setSelectedServiceIds((prev) => prev.filter((id) => id !== serviceId));
+    setAcknowledgedSnapshots((snap) => {
+      const next = new Map(snap);
+      next.delete(serviceId);
+      return next;
+    });
     setSubmitError('');
   }, []);
 
   const clearServices = useCallback(() => {
     setSelectedServiceIds([]);
+    setAcknowledgedSnapshots(new Map());
     setSelectedHour(null);
     setSubmitError('');
   }, []);
@@ -343,6 +428,14 @@ export function useBookingFlow({
     if (submitting) return;
     setSubmitError('');
 
+    if (catalogueRevalidation.hasChanges) {
+      setSubmitError(
+        lang === 'ta'
+          ? 'சேவை விவரங்கள் புதுப்பிக்கப்பட்டுள்ளன. தொடர்வதற்கு முன் மாற்றங்களை மதிப்பாய்வு செய்து ஏற்கவும்.'
+          : 'Service details have been updated. Please review and accept the changes before submitting.'
+      );
+      return;
+    }
     if (selectedServices.length === 0) {
       setStep(1);
       return;
@@ -463,6 +556,7 @@ export function useBookingFlow({
     }
   }, [
     submitting,
+    catalogueRevalidation.hasChanges,
     selectedServices,
     durationValidation,
     lang,
@@ -528,6 +622,8 @@ export function useBookingFlow({
     submitError,
     setSubmitError,
     slotConflictNotice,
+    catalogueRevalidation,
+    acknowledgeCatalogueChanges,
     confirmedBooking,
     toggleService,
     removeService,

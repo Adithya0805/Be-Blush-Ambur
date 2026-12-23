@@ -2,7 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAdminCacheSessionEpoch } from '../../../lib/adminCache';
 import { fetchVerifiedAdminCatalogue } from '../../../lib/servicesCatalog';
 import type { CatalogServiceRecord } from '../../../lib/serviceCatalogRules';
-import { createCatalogueDraftSession, discardCatalogueDraft, readCatalogueDraftSession, refreshCatalogueDraft, saveCatalogueDraftSession, stageCatalogueDraft } from '../../../lib/catalogueDraftSession';
+import {
+  createCatalogueDraftSession,
+  discardCatalogueDraft,
+  discardCatalogueDraftItem,
+  readCatalogueDraftSession,
+  rebaseCatalogueDraftItemToCurrent,
+  refreshCatalogueDraft,
+  saveCatalogueDraftSession,
+  stageCatalogueDraft,
+} from '../../../lib/catalogueDraftSession';
 
 export function useCatalogueDraftWorkspace(reloadSignal: number) {
   const [workspace, setWorkspace] = useState(() => readCatalogueDraftSession(getAdminCacheSessionEpoch()));
@@ -46,6 +55,20 @@ export function useCatalogueDraftWorkspace(reloadSignal: number) {
     const next = discardCatalogueDraft(previous);
     if (saveCatalogueDraftSession(next, getAdminCacheSessionEpoch())) setWorkspace(next);
   };
+  const discardItem = (serviceId: string) => {
+    const epoch = getAdminCacheSessionEpoch();
+    const previous = readCatalogueDraftSession(epoch);
+    if (!previous || loading || error) throw new Error('Refresh the verified catalogue before discarding a draft change.');
+    const next = discardCatalogueDraftItem(previous, serviceId);
+    if (saveCatalogueDraftSession(next, getAdminCacheSessionEpoch())) setWorkspace(next);
+  };
+  const rebaseItem = (serviceId: string) => {
+    const epoch = getAdminCacheSessionEpoch();
+    const previous = readCatalogueDraftSession(epoch);
+    if (!previous || loading || error) throw new Error('Refresh the verified catalogue before rebasing a draft change.');
+    const next = rebaseCatalogueDraftItemToCurrent(previous, serviceId);
+    if (saveCatalogueDraftSession(next, getAdminCacheSessionEpoch())) setWorkspace(next);
+  };
   const scoped = workspace?.epoch === getAdminCacheSessionEpoch() ? workspace : null;
-  return { workspace: scoped, loading, error, refresh, stage, discard };
+  return { workspace: scoped, loading, error, refresh, stage, discard, discardItem, rebaseItem };
 }

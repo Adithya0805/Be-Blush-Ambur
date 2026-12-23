@@ -121,6 +121,70 @@ export const ExpressBookingPage: React.FC<ExpressBookingPageProps> = ({
               onSelectStep={flow.goToStep}
             />
 
+            {flow.catalogueRevalidation.hasChanges && (
+              <div
+                role="alert"
+                className="rounded-sm border border-amber-300 bg-amber-50 p-4 space-y-2.5 text-sm text-amber-950"
+              >
+                <p className="font-semibold">
+                  {isTa
+                    ? 'நீங்கள் தேர்ந்தெடுத்த சேவை விவரங்கள் புதுப்பிக்கப்பட்டுள்ளன'
+                    : 'Your selected service details have changed'}
+                </p>
+                <ul className="space-y-1 text-xs">
+                  {flow.catalogueRevalidation.issues.map((issue) => {
+                    const label = isTa && issue.nameTa ? issue.nameTa : issue.name;
+                    if (issue.kinds.includes('unpublished')) {
+                      return (
+                        <li key={issue.id}>
+                          <strong>{label}</strong>:{' '}
+                          {isTa
+                            ? 'இந்த சேவை தற்போது ஆன்லைன் முன்பதிவில் இல்லை.'
+                            : 'This service is no longer available for online booking.'}
+                        </li>
+                      );
+                    }
+                    const parts: string[] = [];
+                    if (issue.kinds.includes('price-changed')) {
+                      parts.push(
+                        isTa
+                          ? `விலை: ₹${issue.previousPrice.toLocaleString('en-IN')} → ₹${(issue.currentPrice ?? 0).toLocaleString('en-IN')}`
+                          : `Price: ₹${issue.previousPrice.toLocaleString('en-IN')} → ₹${(issue.currentPrice ?? 0).toLocaleString('en-IN')}`
+                      );
+                    }
+                    if (issue.kinds.includes('duration-changed')) {
+                      parts.push(
+                        isTa
+                          ? `கால அளவு: ${issue.previousMinutes} நிமி → ${issue.currentMinutes ?? 0} நிமி`
+                          : `Duration: ${issue.previousMinutes} min → ${issue.currentMinutes ?? 0} min`
+                      );
+                    }
+                    return (
+                      <li key={issue.id}>
+                        <strong>{label}</strong>: {parts.join(' · ')}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {flow.catalogueRevalidation.requiresSlotReselection && (
+                  <p className="text-xs text-amber-900">
+                    {isTa
+                      ? 'புதிய கால அளவு அல்லது சேவை மாற்றம் காரணமாக நேரத்தை மீண்டும் தேர்ந்தெடுக்க வேண்டும்.'
+                      : 'Because the duration or availability changed, please select a new time slot after reviewing.'}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={flow.acknowledgeCatalogueChanges}
+                  className="min-h-[44px] px-4 py-2 rounded-sm bg-[#062619] hover:bg-[#0B3D2E] text-white text-xs font-semibold cursor-pointer"
+                >
+                  {isTa
+                    ? 'புதுப்பித்த விவரங்களை ஏற்று தொடரவும்'
+                    : 'Review & accept updated details'}
+                </button>
+              </div>
+            )}
+
             {flow.step === 1 && (
               <ServiceSelectionStep
                 lang={lang}

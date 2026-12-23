@@ -6,11 +6,12 @@ import { getLocalizedCategoryLabel, getLocalizedServiceName, formatServicePriceL
 import { hasLegacyCatalogueDraft } from '../../../../lib/servicesCatalog';
 import { planCatalogueChanges } from '../../../../lib/catalogueChangePlan';
 import { useCatalogueDraftWorkspace } from '../../hooks/useCatalogueDraftWorkspace';
-import { AdminButton, AdminCard, AdminDrawer, AdminSearchInput, AdminSelect, AdminStatusBadge } from '../../components/ui';
+import { AdminButton, AdminCard, AdminSearchInput, AdminSelect, AdminStatusBadge } from '../../components/ui';
 import { catalogueCsv, catalogueQuality, selectCatalogueRows, type CatalogueFilter, type CatalogueSort } from './servicesRules';
-import { groupLabel, qualityCopy, servicesCopy } from './servicesI18n';
+import { groupLabel, reviewDrawerCopy, servicesCopy } from './servicesI18n';
 import { ServiceEditorDrawer } from './ServiceEditorDrawer';
 import { ServicePreviewDrawer } from './ServicePreviewDrawer';
+import { ServiceReviewDrawer } from './ServiceReviewDrawer';
 
 interface Props {lang:PortalLanguage;reloadSignal:number;onToast:(message:string)=>void}
 const PAGE_SIZE=20;
@@ -120,16 +121,17 @@ export function ServicesModule({lang,reloadSignal,onToast}:Props) {
    </div>
    {editor&&<ServiceEditorDrawer key={editor.initial?.id??'new'} lang={lang} initial={editor.initial} category={category} rows={rows} disabled={!ready} onClose={()=>setEditor(null)} onSave={save}/>}
    {previewId&&<ServicePreviewDrawer key={previewId} lang={lang} current={liveById.get(previewId)??null} draft={rows.find(r=>r.id===previewId)??null} onClose={()=>setPreviewId(null)}/>}
-   {reviewOpen&&<AdminDrawer open title={c.reviewChanges} subtitle={c.draftOnly} closeLabel={c.close} onClose={()=>setReviewOpen(false)}>
-     {plan?.issues.length?<div role="alert" className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs space-y-1"><strong>{c.conflict}</strong>{plan.issues.map((issue,index)=><p key={index} className="break-words">{issue.id} · {issue.kind}</p>)}</div>:null}
-     {!plan?.changes.length&&!plan?.issues.length&&<p className="text-sm text-[#64748B]">{c.noChanges}</p>}
-     {plan?.changes.map(change=><section key={change.id} className="rounded-lg border border-[#E2E8E5] p-3 space-y-2">
-       <h3 className="text-sm font-semibold break-words">{getLocalizedServiceName(change.after,lang)}</h3>
-       <AdminStatusBadge tone="warning" label={change.kind==='create'?c.new:change.kind==='unpublish'?c.archived:c.edited}/>
-       <div className="grid grid-cols-2 gap-2 text-xs">{[change.before,change.after].map((record,i)=><div key={i} className="rounded-lg bg-[#F6F7F5] p-2 min-w-0 break-words"><strong>{i?c.after:c.before}</strong><p>{record?formatServicePriceLocalized(record.price,Boolean(record.isOnwards),lang):'—'}</p><p>{record?record.estimatedMinutes+' '+c.mins:'—'}</p><p>{record?(record.published?c.visible:c.notVisible):'—'}</p></div>)}</div>
-       <p className="text-xs text-[#64748B] break-words">{change.fields.join(', ')}</p>
-     </section>)}
-     <p className="text-xs text-[#64748B]">{c.session}</p>
-   </AdminDrawer>}
+   {reviewOpen&&<ServiceReviewDrawer
+     open={reviewOpen}
+     lang={lang}
+     plan={plan}
+     base={w?.base??[]}
+     current={w?.current??[]}
+     draft={w?.draft??[]}
+     ready={ready}
+     onClose={()=>setReviewOpen(false)}
+     onDiscardItem={(serviceId)=>{try{state.discardItem(serviceId);onToast(reviewDrawerCopy[lang].itemDiscarded);}catch(err){onToast(err instanceof Error?err.message:c.unavailable);}}}
+     onRebaseItem={(serviceId)=>{try{state.rebaseItem(serviceId);onToast(reviewDrawerCopy[lang].itemRebased);}catch(err){onToast(err instanceof Error?err.message:c.unavailable);}}}
+   />}
  </div>;
 }

@@ -19,6 +19,119 @@ export const qualityCopy: Record<'en'|'ta',Record<QualityIssue,string>> = {
  en: {'missing-tamil':'Tamil name missing','missing-benefit':'Service hint missing','invalid-price':'Invalid price','invalid-duration':'Invalid duration','enquiry-only':'Exceeds online booking duration','missing-group':'Booking group missing'},
  ta: {'missing-tamil':'தமிழ்ப் பெயர் இல்லை','missing-benefit':'சேவை குறிப்பு இல்லை','invalid-price':'தவறான விலை','invalid-duration':'தவறான கால அளவு','enquiry-only':'ஆன்லைன் நேர வரம்பு மீறல்','missing-group':'முன்பதிவு குழு இல்லை'}
 };
+export const fieldLabelCopy: Record<'en'|'ta', Record<string, string>> = {
+ en: {
+  name: 'English name',
+  nameTa: 'Tamil name',
+  categoryId: 'Category',
+  categoryLabel: 'Category label',
+  subgroupTitle: 'Subgroup',
+  price: 'Price (INR)',
+  isOnwards: 'Starting price',
+  qualifier: 'Price qualifier',
+  waxingVariant: 'Waxing variant',
+  bookingServiceId: 'Booking group',
+  estimatedMinutes: 'Duration (min)',
+  isRegularEssential: 'Regular essential',
+  isEffectivePick: 'Effective pick',
+  benefitHint: 'Benefit hint (EN)',
+  benefitHintTa: 'Benefit hint (TA)',
+  published: 'Visibility',
+  sortOrder: 'Display order',
+ },
+ ta: {
+  name: 'ஆங்கிலப் பெயர்',
+  nameTa: 'தமிழ்ப் பெயர்',
+  categoryId: 'பிரிவு',
+  categoryLabel: 'பிரிவு தலைப்பு',
+  subgroupTitle: 'துணைப் பிரிவு',
+  price: 'விலை (INR)',
+  isOnwards: 'ஆரம்ப விலை',
+  qualifier: 'விலை குறிப்பு',
+  waxingVariant: 'வாக்ஸ் வகை',
+  bookingServiceId: 'முன்பதிவு குழு',
+  estimatedMinutes: 'கால அளவு (நிமி)',
+  isRegularEssential: 'வழக்கமான சேவை',
+  isEffectivePick: 'சிறப்பு தேர்வு',
+  benefitHint: 'சேவை குறிப்பு (ஆங்கிலம்)',
+  benefitHintTa: 'சேவை குறிப்பு (தமிழ்)',
+  published: 'காட்சி நிலை',
+  sortOrder: 'காட்சி வரிசை',
+ },
+};
+export const conflictKindCopy: Record<'en'|'ta', Record<string, string>> = {
+ en: {
+  'invalid-id': 'Service ID format is invalid.',
+  'duplicate-id': 'Duplicate service ID detected in snapshot.',
+  'missing-from-draft': 'An existing service is missing from your draft. Deletion is blocked.',
+  'id-already-exists': 'Another administrator created a service with this same ID.',
+  'removed-on-server': 'This service is no longer present on the server.',
+  'changed-on-server': 'Another administrator modified this service after your draft started.',
+ },
+ ta: {
+  'invalid-id': 'சேவை அடையாள எண் வடிவம் தவறானது.',
+  'duplicate-id': 'நகல் சேவை அடையாள எண் கண்டறியப்பட்டது.',
+  'missing-from-draft': 'ஏற்கனவே உள்ள சேவை வரைவில் இல்லை. நீக்கம் தடை செய்யப்பட்டுள்ளது.',
+  'id-already-exists': 'இதே அடையாள எண்ணுடன் மற்றொரு நிர்வாகி சேவையை உருவாக்கியுள்ளார்.',
+  'removed-on-server': 'இந்த சேவை சேவையகத்தில் இப்போது இல்லை.',
+  'changed-on-server': 'உங்கள் வரைவு தொடங்கிய பிறகு மற்றொரு நிர்வாகி இந்த சேவையை மாற்றியுள்ளார்.',
+ },
+};
+export const reviewDrawerCopy: Record<'en'|'ta', {
+  discardItem: string;
+  rebaseItem: string;
+  baseLabel: string;
+  serverLabel: string;
+  draftLabel: string;
+  confirmCheck: string;
+  publishDisabledHint: string;
+  slotsRequired: string;
+  changedFieldsLabel: string;
+  summaryNew: string;
+  summaryEdited: string;
+  summaryHidden: string;
+  summaryConflicts: string;
+  validationErrorsTitle: string;
+  itemDiscarded: string;
+  itemRebased: string;
+}> = {
+ en: {
+  discardItem: 'Discard this draft change',
+  rebaseItem: 'Keep my draft & re-confirm on latest',
+  baseLabel: 'Original base',
+  serverLabel: 'Latest live server',
+  draftLabel: 'Your local draft',
+  confirmCheck: 'I have reviewed all changed prices, durations, slots, and visibility settings.',
+  publishDisabledHint: 'Live atomic publishing remains disabled until the approved PostgreSQL publishing RPC is deployed and verified.',
+  slotsRequired: 'Hourly slots',
+  changedFieldsLabel: 'Changed fields',
+  summaryNew: 'New',
+  summaryEdited: 'Modified',
+  summaryHidden: 'Hide proposed',
+  summaryConflicts: 'Conflicts',
+  validationErrorsTitle: 'Validation checks failed',
+  itemDiscarded: 'Discarded draft change for this service. Unrelated edits preserved.',
+  itemRebased: 'Updated base to the latest verified record. Review your draft edit before publishing.',
+ },
+ ta: {
+  discardItem: 'இந்த வரைவு மாற்றத்தைக் கைவிடு',
+  rebaseItem: 'என் வரைவை வைத்து சமீபத்திய பதிப்பில் உறுதிசெய்',
+  baseLabel: 'அசல் அடிப்படை',
+  serverLabel: 'சமீபத்திய நேரலை',
+  draftLabel: 'உங்கள் வரைவு',
+  confirmCheck: 'விலை, கால அளவு, மணி நேரங்கள் மற்றும் காட்சிநிலை மாற்றங்களைச் சரிபார்த்தேன்.',
+  publishDisabledHint: 'அங்கீகரிக்கப்பட்ட PostgreSQL வெளியீட்டு RPC பயன்படுத்தப்பட்டு சரிபார்க்கப்படும் வரை நேரலை வெளியீடு முடக்கப்பட்டுள்ளது.',
+  slotsRequired: 'மணி நேரங்கள்',
+  changedFieldsLabel: 'மாற்றப்பட்ட விவரங்கள்',
+  summaryNew: 'புதியவை',
+  summaryEdited: 'திருத்தப்பட்டவை',
+  summaryHidden: 'மறைக்க முன்மொழிவு',
+  summaryConflicts: 'முரண்பாடுகள்',
+  validationErrorsTitle: 'சரிபார்ப்பு பிழைகள்',
+  itemDiscarded: 'இந்த சேவையின் வரைவு மாற்றம் கைவிடப்பட்டது. மற்ற மாற்றங்கள் பாதுகாக்கப்பட்டுள்ளன.',
+  itemRebased: 'சமீபத்திய சேவையகப் பதிப்பு அடிப்படையாக அமைக்கப்பட்டது. மாற்றத்தை மீண்டும் சரிபார்க்கவும்.',
+ },
+};
 export function groupLabel(id:string,lang:'en'|'ta'):string {
  const labels:Record<string,[string,string]> = {
  'hydrafacial':['Salon skin / spa / nails','சருமம் / ஸ்பா / நகங்கள்'],

@@ -121,9 +121,11 @@ function readCachedAllServices(): CatalogServiceRecord[] | null {
 function writeCachedAllServices(items: CatalogServiceRecord[]): void {
   if (typeof window === 'undefined') return;
   try {
+    // Public cache must NEVER store unpublished / private draft records.
+    const publishedOnly = filterPublishedCatalogServices(items);
     window.localStorage.setItem(
       PUBLIC_CACHE_KEY,
-      JSON.stringify({ items, cachedAt: Date.now() })
+      JSON.stringify({ items: publishedOnly, cachedAt: Date.now() })
     );
   } catch {
     // Ignore quota errors
@@ -268,9 +270,12 @@ function mapServiceRows(rows: unknown[]): CatalogServiceRecord[] {
   return sanitizePublicServicesList(mapped);
 }
 
+let lastVisibilityRefreshMs = 0;
+
 /**
  * Starts ONE shared public services listener per tab.
  * Falls back cleanly to localStorage cache or built-in defaults if Supabase is unconfigured or offline.
+ * Never labels cached fallback data as live.
  */
 export function ensurePublicServicesListener(): void {
   if (sharedUnsubscribe || typeof window === 'undefined') return;
@@ -301,7 +306,7 @@ export function ensurePublicServicesListener(): void {
         const fallback = readCachedAllServices() ?? DEFAULT_CATALOG_SERVICES;
         publishStateToSubscribers(fallback, {
           source: 'fallback_empty',
-          fromCache: false,
+          fromCache: true,
           isQuotaError: false,
           lastError: '',
         });
@@ -329,6 +334,15 @@ export function ensurePublicServicesListener(): void {
 
   void loadFromSupabase();
 
+  const onVisibilityChange = () => {
+    if (document.visibilityState !== 'visible') return;
+    const now = Date.now();
+    if (now - lastVisibilityRefreshMs < 15_000) return;
+    lastVisibilityRefreshMs = now;
+    void loadFromSupabase();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
   const channel = supabase
     .channel('public-services-realtime')
     .on(
@@ -349,8 +363,37 @@ export function ensurePublicServicesListener(): void {
 
   sharedUnsubscribe = () => {
     active = false;
+    document.removeEventListener('visibilitychange', onVisibilityChange);
     void supabase.removeChannel(channel);
   };
+}
+
+/**
+ * Invalidates public catalogue cache and fetches the latest authoritative
+ * published catalogue from Supabase (used after verified publishing).
+ */
+export async function refreshPublicServicesFromAuthoritativeServer(): Promise<CatalogServiceRecord[]> {
+  invalidateServicesCache();
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    throw new Error('Database connection is unavailable for public catalogue refresh.');
+  }
+  const { data, error } = await supabase
+    .from('services')
+    .select('*')
+    .eq('published', true)
+    .order('sort_order', { ascending: true });
+  if (error) throw error;
+  const items = mapServiceRows(data ?? []);
+  writeCachedAllServices(items);
+  publishStateToSubscribers(items, {
+    source: 'live',
+    fromCache: false,
+    isQuotaError: false,
+    lastError: '',
+    updatedAtMs: Date.now(),
+  });
+  return filterPublishedCatalogServices(items);
 }
 
 export function getInitialAllServicesSync(): CatalogServiceRecord[] {
@@ -540,6 +583,13 @@ export function clearServicesDraftBuffer(): void {
   }
 }
 
+/**
+ * @deprecated Legacy full-catalogue writer. Upserts the entire submitted list
+ * and deletes omitted records using non-transactional calls. MUST NOT be used
+ * by `ServicesModule` or any new Studio OS feature. Use the atomic publishing
+ * adapter in `src/lib/cataloguePublishingService.ts` once the approved RPC is
+ * deployed.
+ */
 export async function publishAdminServicesCatalog(
   items: CatalogServiceRecord[]
 ): Promise<CatalogServiceRecord[]> {
@@ -547,26 +597,27 @@ export async function publishAdminServicesCatalog(
   if (cleanList.length === 0) {
     throw new Error('Add at least one service before publishing the menu.');
   }
-  const serialized = cleanList.map(mapServiceRecordToDb);
   const supabase = getSupabaseClient();
-  if (supabase) {
-    const { data: upsertedRows, error } = await supabase
-      .from('services')
-      .upsert(serialized, { onConflict: 'id' })
-      .select('id');
-    if (error) throw error;
-    if (!upsertedRows || upsertedRows.length === 0) {
-      throw new Error('Save failed: 0 service rows were updated (verify admin permissions).');
-    }
-    const { data: existingRows } = await supabase.from('services').select('id');
-    const keepIds = new Set(cleanList.map((s) => s.id));
-    const toDelete = (existingRows ?? [])
-      .map((r: { id: string }) => r.id)
-      .filter((id) => !keepIds.has(id));
-    if (toDelete.length > 0) {
-      const { error: delErr } = await supabase.from('services').delete().in('id', toDelete);
-      if (delErr) throw delErr;
-    }
+  if (!supabase) {
+    throw new Error('Database connection is unavailable. Cannot publish catalogue changes.');
+  }
+  const serialized = cleanList.map(mapServiceRecordToDb);
+  const { data: upsertedRows, error } = await supabase
+    .from('services')
+    .upsert(serialized, { onConflict: 'id' })
+    .select('id');
+  if (error) throw error;
+  if (!upsertedRows || upsertedRows.length === 0) {
+    throw new Error('Save failed: 0 service rows were updated (verify admin permissions).');
+  }
+  const { data: existingRows } = await supabase.from('services').select('id');
+  const keepIds = new Set(cleanList.map((s) => s.id));
+  const toDelete = (existingRows ?? [])
+    .map((r: { id: string }) => r.id)
+    .filter((id) => !keepIds.has(id));
+  if (toDelete.length > 0) {
+    const { error: delErr } = await supabase.from('services').delete().in('id', toDelete);
+    if (delErr) throw delErr;
   }
 
   writeCachedAllServices(cleanList);

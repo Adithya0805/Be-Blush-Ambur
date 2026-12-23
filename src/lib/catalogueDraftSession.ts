@@ -27,6 +27,73 @@ export function discardCatalogueDraft(session: CatalogueDraftSession): Catalogue
   return createCatalogueDraftSession(session.epoch, session.current);
 }
 
+/**
+ * Discards only a single service's pending draft change while preserving all
+ * unrelated draft edits in the session.
+ * - If the service exists on the latest verified server snapshot (`current`),
+ *   both `base` and `draft` for that ID are reset to `current`.
+ * - If the service was a newly staged draft (not in `base` or `current`), it
+ *   is removed from `draft` cleanly.
+ */
+export function discardCatalogueDraftItem(
+  session: CatalogueDraftSession,
+  serviceId: string
+): CatalogueDraftSession {
+  const id = serviceId.trim();
+  if (!id) return session;
+  const serverRow = session.current.find((r) => r.id === id);
+  const wasInBase = session.base.some((r) => r.id === id);
+
+  if (!serverRow && !wasInBase) {
+    return {
+      ...session,
+      draft: copyRows(session.draft.filter((r) => r.id !== id)),
+    };
+  }
+
+  if (!serverRow) {
+    // Removed remotely: keep base/draft intact until administrator resolves explicitly
+    return session;
+  }
+
+  const nextBase = session.base.some((r) => r.id === id)
+    ? session.base.map((r) => (r.id === id ? { ...serverRow } : { ...r }))
+    : [...copyRows(session.base), { ...serverRow }];
+
+  const nextDraft = session.draft.some((r) => r.id === id)
+    ? session.draft.map((r) => (r.id === id ? { ...serverRow } : { ...r }))
+    : [...copyRows(session.draft), { ...serverRow }];
+
+  return {
+    ...session,
+    base: nextBase,
+    draft: nextDraft,
+  };
+}
+
+/**
+ * Explicitly re-bases a single conflicting service's original snapshot to the
+ * latest verified server record while preserving the administrator's local
+ * draft values so they can consciously review and re-confirm the edit.
+ */
+export function rebaseCatalogueDraftItemToCurrent(
+  session: CatalogueDraftSession,
+  serviceId: string
+): CatalogueDraftSession {
+  const id = serviceId.trim();
+  const serverRow = session.current.find((r) => r.id === id);
+  if (!serverRow) {
+    throw new Error('Cannot rebase a service that is missing from the latest verified catalogue.');
+  }
+  const nextBase = session.base.some((r) => r.id === id)
+    ? session.base.map((r) => (r.id === id ? { ...serverRow } : { ...r }))
+    : [...copyRows(session.base), { ...serverRow }];
+  return {
+    ...session,
+    base: nextBase,
+  };
+}
+
 let workspace: CatalogueDraftSession | null = null;
 export function clearCatalogueDraftSession(): void { workspace = null; }
 export function readCatalogueDraftSession(epoch: number): CatalogueDraftSession | null {
