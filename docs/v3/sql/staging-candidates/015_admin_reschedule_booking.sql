@@ -1,5 +1,8 @@
 -- ============================================================================
--- EXECUTABLE LOCAL-TEST CONTRACT ONLY — DO NOT PLACE IN supabase/migrations/
+-- STAGING CANDIDATE ONLY — DO NOT PLACE IN supabase/migrations/ UNTIL APPROVED
+-- Migration candidate: 015_admin_reschedule_booking.sql
+-- Target: PostgreSQL 17 (Supabase hosted) — zero local-test shim dependencies
+--
 -- Function: public.admin_reschedule_booking (Lock-order hardened)
 --
 -- Canonical global lock ordering (matches migration 012, confirm, cancel,

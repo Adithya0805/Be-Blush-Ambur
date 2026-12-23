@@ -1,7 +1,11 @@
 -- ============================================================================
--- EXECUTABLE LOCAL-TEST CONTRACT ONLY — DO NOT PLACE IN supabase/migrations/
+-- STAGING CANDIDATE ONLY — DO NOT PLACE IN supabase/migrations/ UNTIL APPROVED
+-- Migration candidate: 014_create_booking_request_v2.sql
+-- Target: PostgreSQL 17 (Supabase hosted) — zero local-test shim dependencies
+--
 -- Versioned booking RPC preserving ALL migration 012 rules plus mandatory
--- per-service customer-accepted snapshots.
+-- per-service customer-accepted snapshots and deterministic FOR SHARE locking.
+-- Backward compatible: leaves legacy public.create_booking_request intact.
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION public.create_booking_request_v2(
@@ -210,7 +214,13 @@ BEGIN
 
   FOR v_exp_item IN SELECT value FROM jsonb_array_elements(p_expected_services) LOOP
     IF jsonb_typeof(v_exp_item) <> 'object'
-       OR NOT (v_exp_item ? 'id' AND v_exp_item ? 'price' AND v_exp_item ? 'is_onwards' AND v_exp_item ? 'estimated_minutes') THEN
+       OR NOT (v_exp_item ? 'id' AND v_exp_item ? 'price' AND v_exp_item ? 'is_onwards' AND v_exp_item ? 'estimated_minutes')
+       OR jsonb_typeof(v_exp_item->'id') <> 'string'
+       OR jsonb_typeof(v_exp_item->'price') <> 'number'
+       OR jsonb_typeof(v_exp_item->'is_onwards') <> 'boolean'
+       OR jsonb_typeof(v_exp_item->'estimated_minutes') <> 'number'
+       OR (v_exp_item->>'price')::NUMERIC <> trunc((v_exp_item->>'price')::NUMERIC)
+       OR (v_exp_item->>'estimated_minutes')::NUMERIC <> trunc((v_exp_item->>'estimated_minutes')::NUMERIC) THEN
       RAISE EXCEPTION 'Invalid per-service snapshot format.' USING ERRCODE = '22023';
     END IF;
     IF (v_exp_item->>'id') = ANY(v_exp_seen) THEN
@@ -262,7 +272,7 @@ BEGIN
   ORDER BY sort_order ASC LIMIT 1;
 
   v_svc_name := CASE WHEN v_svc_count > 1 THEN v_svc.name || ' + ' || (v_svc_count - 1) || ' more' ELSE v_svc.name END;
-  v_svc_label := '₹' || trim(to_char(v_total_price, 'FM999,999,990'));
+  v_svc_label := U&'\20B9' || trim(to_char(v_total_price, 'FM999,999,990'));
 
   SELECT * INTO v_settings FROM public.site_settings WHERE id = 'site';
   IF p_chair = 'bridal' THEN

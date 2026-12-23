@@ -17,11 +17,12 @@ import type { ServiceCategoryId } from '../data/serviceMenuData';
 export const ATOMIC_CATALOGUE_PUBLISH_RPC = 'admin_publish_catalogue_changes';
 
 /**
- * Live atomic publishing stays disabled by default until the approved
- * PostgreSQL RPC proposal is deployed and verified in the target environment.
+ * Live atomic publishing stays disabled by default until migration 013 (and
+ * companion 016) are deployed and verified in staging/production.
  */
 export function isLiveCataloguePublishingEnabled(): boolean {
-  return false;
+  const env = (import.meta as { env?: Record<string, string | undefined> }).env;
+  return env?.VITE_ENABLE_ATOMIC_CATALOGUE_PUBLISH === 'true';
 }
 
 export interface CatalogueDbServicePayload {

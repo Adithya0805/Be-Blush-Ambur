@@ -617,6 +617,26 @@ export function useBookingFlow({
         (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID().replace(/-/g, '')
           : `bkidem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
+      const expectedServices = selectedServices
+        .map((svc) => {
+          const snap = acknowledgedSnapshots.get(svc.id);
+          return snap
+            ? {
+                id: snap.id,
+                price: snap.price,
+                is_onwards: Boolean(snap.isOnwards),
+                estimated_minutes: snap.estimatedMinutes,
+              }
+            : null;
+        })
+        .filter((v): v is NonNullable<typeof v> => v !== null)
+        .sort((a, b) => a.id.localeCompare(b.id));
+      const expectedPriceInr = expectedServices.reduce((sum, s) => sum + s.price, 0);
+      const expectedDurationMinutes = expectedServices.reduce(
+        (sum, s) => sum + s.estimated_minutes,
+        0
+      );
+
       const payload: Parameters<typeof createSlotHold>[0] = {
         date: selectedDate,
         chairId: selectedChairId,
@@ -631,6 +651,9 @@ export function useBookingFlow({
         customerPhone: normalizedPhone,
         notes: mergedNotes,
         idempotencyKey: key,
+        ...(expectedServices.length === selectedServices.length && expectedServices.length > 0
+          ? { expectedPriceInr, expectedDurationMinutes, expectedServices }
+          : {}),
       };
 
       attemptIdempotencyRef.current = { signature: attemptSignature, key };

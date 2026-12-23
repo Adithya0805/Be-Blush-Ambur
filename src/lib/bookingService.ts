@@ -198,6 +198,13 @@ export interface WaitlistRequestRecord {
   updatedAt?: string | null;
 }
 
+export interface ExpectedBookingServiceSnapshot {
+  id: string;
+  price: number;
+  is_onwards: boolean;
+  estimated_minutes: number;
+}
+
 export interface CreateSlotHoldInput {
   date: string;
   chairId?: ChairId;
@@ -212,6 +219,9 @@ export interface CreateSlotHoldInput {
   customerPhone: string;
   notes: string;
   idempotencyKey?: string;
+  expectedPriceInr?: number;
+  expectedDurationMinutes?: number;
+  expectedServices?: ExpectedBookingServiceSnapshot[];
 }
 
 export interface CreateAdminWalkInInput extends CreateSlotHoldInput {
@@ -1232,21 +1242,33 @@ export async function createSlotHold(input: CreateSlotHoldInput): Promise<Bookin
       ? crypto.randomUUID().replace(/-/g, '')
       : `bkidem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
+  const requestBody: Record<string, unknown> = {
+    p_date: input.date,
+    p_time: input.hour,
+    p_chair: chairId,
+    p_slot_count: slotCount,
+    p_service_id: input.serviceId,
+    p_service_ids: input.serviceIds && input.serviceIds.length > 0 ? input.serviceIds : null,
+    p_customer_name: input.customerName.trim(),
+    p_customer_phone: normalizedPhone,
+    p_notes: input.notes.trim(),
+    p_idempotency_key: idempotencyKey,
+  };
+  if (
+    typeof input.expectedPriceInr === 'number' &&
+    typeof input.expectedDurationMinutes === 'number' &&
+    Array.isArray(input.expectedServices) &&
+    input.expectedServices.length > 0
+  ) {
+    requestBody.p_expected_price_inr = input.expectedPriceInr;
+    requestBody.p_expected_duration_minutes = input.expectedDurationMinutes;
+    requestBody.p_expected_services = input.expectedServices;
+  }
+
   const resp = await fetch('/api/book-slot', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      p_date: input.date,
-      p_time: input.hour,
-      p_chair: chairId,
-      p_slot_count: slotCount,
-      p_service_id: input.serviceId,
-      p_service_ids: input.serviceIds && input.serviceIds.length > 0 ? input.serviceIds : null,
-      p_customer_name: input.customerName.trim(),
-      p_customer_phone: normalizedPhone,
-      p_notes: input.notes.trim(),
-      p_idempotency_key: idempotencyKey,
-    }),
+    body: JSON.stringify(requestBody),
   });
   const json = (await resp.json()) as { data?: Record<string, unknown>; error?: string };
   if (!resp.ok || json.error) {
@@ -1587,6 +1609,46 @@ export async function batchToggleDayChairBlocks(
     invalidateAdminSlotLocksCache(date);
     return blockedHours.length;
   }
+}
+
+export const ATOMIC_ADMIN_RESCHEDULE_RPC = 'admin_reschedule_booking';
+
+/**
+ * Atomic administrator rescheduling remains disabled by default until
+ * migration 015 is approved, deployed, and verified in staging/production.
+ */
+export function isLiveAdminRescheduleEnabled(): boolean {
+  const env = (import.meta as { env?: Record<string, string | undefined> }).env;
+  return env?.VITE_ENABLE_ATOMIC_ADMIN_RESCHEDULE === 'true';
+}
+
+/**
+ * Invokes the atomic PostgreSQL `admin_reschedule_booking` RPC behind the
+ * disabled-by-default release gate. Never falls back to unsafe client-side
+ * delete-then-insert slot mutations.
+ */
+export async function rescheduleAdminBookingAtomic(
+  booking: BookingRecord,
+  newDate: string,
+  newHour: number,
+  newChair?: ChairId
+): Promise<void> {
+  if (!isLiveAdminRescheduleEnabled()) {
+    throw new Error('Atomic administrator rescheduling is disabled until migration 015 is deployed and verified.');
+  }
+  const supabase = requireSupabase();
+  const { error } = await supabase.rpc(ATOMIC_ADMIN_RESCHEDULE_RPC, {
+    p_booking_id: booking.id,
+    p_new_date: newDate,
+    p_new_time: newHour,
+    p_new_chair: newChair ?? booking.chairId,
+  });
+  if (error) throw new Error(error.message);
+
+  invalidateAdminBookingCache(booking.date);
+  invalidateAdminBookingCache(newDate);
+  invalidateAdminSlotLocksCache(booking.date);
+  invalidateAdminSlotLocksCache(newDate);
 }
 
 export async function rescheduleAdminBooking(
