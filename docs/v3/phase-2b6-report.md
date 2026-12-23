@@ -16,6 +16,7 @@
    - Updated [03_create_booking_request_v2.sql](file:///d:/Be-Blush-Ambur-main/docs/v3/sql/local-test/03_create_booking_request_v2.sql): added deterministic `ORDER BY s.id ASC FOR SHARE` locking before aggregate, per-service snapshot, and primary-service reads to prevent concurrent catalogue publish inconsistencies.
 3. **Documentation Created**: All 6 required Phase 2B.6 docs under `docs/v3/`.
 
-## Exact Blocker for Task 05 (15 Real-DB Tests)
-- Awaiting user-provided secure credentials for the local `beblush_studio_test` database on the existing `PostgreSQL 19.0` instance (`127.0.0.1:5432`) — or explicit approval to install `PostgreSQL 17.12` on `D:\PostgreSQL` on an alternate port.
+## Exact Blocker for Task 05 (15+ Real-DB Tests)
+- The isolated local `PostgreSQL 19.0` test cluster is verified ready at `127.0.0.1:55432` (`beblush_studio_test`, user `beblush_test_admin`, data dir `D:\PostgreSQL-BEBlush-Test`).
+- Per security policy, the password is never requested in chat or written to files. Run `.\scripts\run-local-pg-integration.ps1` directly in your terminal to enter the password securely via `Read-Host -AsSecureString` and execute the full fail-fast initialization + integration test suite.
 - Live publishing and admin rescheduling remain disabled. No production changes made.

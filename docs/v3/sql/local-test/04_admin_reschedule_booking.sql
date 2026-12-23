@@ -1,20 +1,15 @@
 -- ============================================================================
 -- EXECUTABLE LOCAL-TEST CONTRACT ONLY — DO NOT PLACE IN supabase/migrations/
--- Function: public.admin_reschedule_booking
--- Purpose:  Atomically reschedule an active appointment (`held` or `confirmed`)
---           without risking orphaned or deleted slots on conflict/failure.
+-- Function: public.admin_reschedule_booking (Lock-order hardened)
 --
--- Requirements satisfied:
---   - Explicit auth.uid() + public.is_studio_admin() authorization
---   - SET search_path = public, pg_temp
---   - Preserves historical booking slot_count & estimated_minutes
---   - Validates resource eligibility (`bridal` vs `salon`)
---   - Validates operating hours, holidays (Asia/Kolkata), and future start time
---   - Deterministic lock ordering:
---       (1) booking row `FOR UPDATE`
---       (2) target/old `(date, chair, time)` slots in ascending order
---   - Reclaims expired `held` locks on target slots inside the same transaction
---   - Automatic PostgreSQL rollback on any conflict or exception
+-- Canonical global lock ordering (matches migration 012, confirm, cancel,
+-- and create_booking_request_v2 — eliminates expired-hold deadlock inversion):
+--   1. Reclaim expired holds globally: `public.bookings` ORDER BY id ASC
+--      `FOR UPDATE SKIP LOCKED` -> DELETE `booking_slots` -> UPDATE `bookings`.
+--   2. Lock target booking row: `public.bookings` `FOR UPDATE`.
+--   3. Lock target slots in ascending hour order: `public.booking_slots`
+--      `FOR UPDATE`. Reject if held/confirmed by another booking.
+--   4. Replace slots & update booking atomically (full rollback on error).
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION public.admin_reschedule_booking(
@@ -43,6 +38,7 @@ DECLARE
   v_slot_status TEXT;
   v_new_expires TIMESTAMPTZ;
   v_conflict_booking_id TEXT;
+  v_expired_booking_ids TEXT[];
 BEGIN
   -- 1. Authentication & trusted admin authorization
   IF auth.uid() IS NULL THEN
@@ -52,7 +48,29 @@ BEGIN
     RAISE EXCEPTION 'Administrator access required.' USING ERRCODE = '42501';
   END IF;
 
-  -- 2. Lock target booking row FIRST
+  -- 2. Reclaim expired holds FIRST using canonical lock order (bookings -> booking_slots)
+  SELECT array_agg(id) INTO v_expired_booking_ids
+  FROM (
+    SELECT b.id
+    FROM public.bookings AS b
+    WHERE b.status = 'held'
+      AND b.expires_at IS NOT NULL
+      AND b.expires_at <= now()
+    ORDER BY b.id ASC
+    FOR UPDATE SKIP LOCKED
+  ) AS expired;
+
+  IF v_expired_booking_ids IS NOT NULL AND array_length(v_expired_booking_ids, 1) > 0 THEN
+    DELETE FROM public.booking_slots
+    WHERE booking_id = ANY(v_expired_booking_ids)
+      AND status = 'held';
+    UPDATE public.bookings
+    SET status = 'cancelled', expires_at = NULL
+    WHERE id = ANY(v_expired_booking_ids)
+      AND status = 'held';
+  END IF;
+
+  -- 3. Lock target booking row (bookings BEFORE booking_slots)
   SELECT * INTO v_booking
   FROM public.bookings AS b
   WHERE b.id = btrim(coalesce(p_booking_id, ''))
@@ -76,10 +94,10 @@ BEGIN
     RAISE EXCEPTION 'Invalid target chair.' USING ERRCODE = '22023';
   END IF;
 
-  -- 3. Preserve historical duration & slot_count; validate resource eligibility
+  -- 4. Preserve historical duration & slot_count; validate resource eligibility
   v_slot_count := GREATEST(1, LEAST(6, coalesce(v_booking.slot_count, ceil(GREATEST(1, v_booking.estimated_minutes) / 60.0)::SMALLINT)));
 
-  SELECT * INTO v_svc FROM public.services AS s WHERE s.id = v_booking.service_id;
+  SELECT * INTO v_svc FROM public.services AS s WHERE s.id = v_booking.service_id FOR SHARE;
   IF FOUND THEN
     v_has_bridal := (
       v_svc.id LIKE 'mk-%'
@@ -96,7 +114,7 @@ BEGIN
     END IF;
   END IF;
 
-  -- 4. Operating hours, holiday, and Asia/Kolkata future-time validation
+  -- 5. Operating hours, holiday, and Asia/Kolkata future-time validation
   SELECT * INTO v_settings FROM public.site_settings WHERE id = 'site';
   IF v_chair = 'bridal' THEN
     v_open_hour := coalesce(v_settings.bridal_open_hour, 4);
@@ -122,7 +140,7 @@ BEGIN
     RAISE EXCEPTION 'Cannot reschedule to a past time slot.' USING ERRCODE = 'P0001';
   END IF;
 
-  -- 5. Deterministic lock & conflict check on target hours in ascending order
+  -- 6. Lock target slots in deterministic ascending hour order (never updates another booking row here)
   FOR v_hr IN p_new_time .. (p_new_time + v_slot_count - 1) LOOP
     IF EXISTS (
       SELECT 1 FROM public.blocked_slots
@@ -137,21 +155,8 @@ BEGIN
     FOR UPDATE;
 
     IF FOUND AND v_conflict_booking_id <> v_booking.id THEN
-      -- Reclaim expired hold atomically inside the same transaction
-      IF EXISTS (
-        SELECT 1 FROM public.booking_slots AS bs
-        WHERE bs.date = p_new_date AND bs.time = v_hr AND bs.chair = v_chair
-          AND bs.status = 'held' AND bs.expires_at IS NOT NULL AND bs.expires_at <= now()
-      ) THEN
-        DELETE FROM public.booking_slots
-        WHERE booking_id = v_conflict_booking_id AND status = 'held';
-        UPDATE public.bookings
-        SET status = 'cancelled', expires_at = NULL
-        WHERE id = v_conflict_booking_id AND status = 'held';
-      ELSE
-        RAISE EXCEPTION 'Selected target slot is already reserved by another appointment.'
-          USING ERRCODE = 'P0001';
-      END IF;
+      RAISE EXCEPTION 'Selected target slot is already reserved by another appointment.'
+        USING ERRCODE = 'P0001';
     END IF;
 
     v_new_slot_keys := array_append(
@@ -160,7 +165,7 @@ BEGIN
     );
   END LOOP;
 
-  -- 6. Atomic slot replacement (any exception rolls back the entire transaction)
+  -- 7. Atomic slot replacement (any exception rolls back entire transaction)
   v_slot_status := CASE WHEN v_booking.status = 'confirmed' THEN 'confirmed' ELSE 'held' END;
   v_new_expires := CASE WHEN v_slot_status = 'held' THEN coalesce(v_booking.expires_at, now() + interval '3 hours') ELSE NULL END;
 
