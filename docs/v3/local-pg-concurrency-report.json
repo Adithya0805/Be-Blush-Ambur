@@ -19,7 +19,7 @@
     },
     {
         "id":  "TEST-09",
-        "name":  "Atomic publish rollback",
+        "name":  "Atomic publish rollback (valid first, invalid second)",
         "status":  "PASS",
         "detail":  "exit=3 svcCount=0 idemCount=0"
     },
@@ -34,5 +34,23 @@
         "name":  "Concurrent publish vs Booking V2",
         "status":  "PASS",
         "detail":  "publishExit=0 bookingOutcome=REJECTED"
+    },
+    {
+        "id":  "TEST-17",
+        "name":  "Durable idempotency rejects conflicting payload on fresh conn",
+        "status":  "PASS",
+        "detail":  "winnerPhone=9111111111 exit=3"
+    },
+    {
+        "id":  "TEST-17B",
+        "name":  "Durable same-key same-payload booking recovery",
+        "status":  "PASS",
+        "detail":  "winnerPhone=9111111111 count=1 price=1200"
+    },
+    {
+        "id":  "TEST-18",
+        "name":  "Durable cross-transaction publish idempotency recovery",
+        "status":  "PASS",
+        "detail":  "retryExit=0 idemRows=1"
     }
 ]

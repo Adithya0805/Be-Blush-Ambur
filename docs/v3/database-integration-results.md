@@ -4,7 +4,7 @@
 - **All migrations `001`–`012` + local RPC contracts applied cleanly**
 - **Live safety**: Production Supabase (`d107928`) and `main` (`000ca03`) were never contacted or modified.
 
-## Executed Scenario Matrix (16/16 PASS)
+## Executed Scenario Matrix (19/19 PASS)
 
 | # | Scenario | Mode | Result | Evidence |
 |---|---|---|---|---|
@@ -13,17 +13,20 @@
 | 3 | Unauthorized authenticated-user rejection | Single-tx smoke (`ROLLBACK`) | **PASS** | `SQLSTATE 42501` |
 | 4 | Invalid JSON / prohibited `delete` rejection | Single-tx smoke (`ROLLBACK`) | **PASS** | `SQLSTATE 22023` |
 | 5 | Stale microsecond revision rejection | Single-tx smoke (`ROLLBACK`) | **PASS** | `SQLSTATE 40001` |
-| 6 | Concurrent edits to the same service | Multi-connection (`run-local-pg-concurrency.ps1`) | **PASS** | `wins=1 conflicts=1` |
-| 7 | Concurrent duplicate service ID creation | Multi-connection (`run-local-pg-concurrency.ps1`) | **PASS** | `wins=1 dbCount=1` |
-| 8 | Concurrent 350-record capacity limit | Multi-connection (`run-local-pg-concurrency.ps1`) | **PASS** | `wins=1 total=350` |
-| 9 | Atomic multi-service publish rollback | Multi-connection (`run-local-pg-concurrency.ps1`) | **PASS** | `exit=3 svcCount=0 idemCount=0` |
+| 6 | Concurrent edits to the same service | Multi-connection (`-RefreshRpcs`) | **PASS** | `wins=1 conflicts=1` |
+| 7 | Concurrent duplicate service ID creation | Multi-connection (`-RefreshRpcs`) | **PASS** | `wins=1 dbCount=1` |
+| 8 | Concurrent 350-record capacity limit | Multi-connection (`-RefreshRpcs`) | **PASS** | `wins=1 total=350` |
+| 9 | Atomic multi-service publish rollback (`cc-rb-1-ok` → `cc-rb-2-bad`) | Multi-connection (`-RefreshRpcs`) | **PASS** | `svcCount=0 idemCount=0` |
 | 10 | Durable publishing idempotency | Single-tx smoke (`ROLLBACK`) | **PASS** | Identical JSON response on retry |
 | 11 | Historical appointment preservation | Single-tx smoke (`ROLLBACK`) | **PASS** | `price_inr=1800` vs catalogue `2500` |
 | 12 | Booking V2 acknowledgement validation | Single-tx smoke (`ROLLBACK`) | **PASS** | `SQLSTATE P0001` (`CATALOGUE_CHANGED:`) |
 | 13 | Lost-response booking recovery | Single-tx smoke (`ROLLBACK`) | **PASS** | Same ID, `booking_count=1`, UTF-8 `e282b9312c383030` (`₹1,800`) |
 | 14 | Atomic administrator rescheduling + failure preservation | Single-tx smoke (`ROLLBACK`) | **PASS** | Moved to 14:00; failed 22:00 move kept 14:00 |
-| 15 | Concurrent slot conflict protection | Multi-connection (`run-local-pg-concurrency.ps1`) | **PASS** | `wins=1 slotRows=1` |
-| 16 | Concurrent publish vs Booking V2 | Multi-connection (`run-local-pg-concurrency.ps1`) | **PASS** | `publishExit=0 bookingOutcome=REJECTED` (`CATALOGUE_CHANGED:`) |
+| 15 | Concurrent slot conflict protection | Multi-connection (`-RefreshRpcs`) | **PASS** | `wins=1 slotRows=1` |
+| 16 | Concurrent publish vs Booking V2 | Multi-connection (`-RefreshRpcs`) | **PASS** | `publishExit=0 bookingOutcome=REJECTED` |
+| 17 | Conflicting idempotency payload on fresh connection | Multi-connection (`-RefreshRpcs`) | **PASS** | Rejected |
+| 17B | Same-key / same-payload booking recovery on fresh connection | Multi-connection (`-RefreshRpcs`) | **PASS** | `count=1 historical price=1200` |
+| 18 | Cross-transaction publish idempotency recovery | Multi-connection (`-RefreshRpcs`) | **PASS** | `retryExit=0 idemRows=1` |
 
 Machine-readable concurrency report: [local-pg-concurrency-report.json](file:///d:/Be-Blush-Ambur-main/docs/v3/local-pg-concurrency-report.json).
 
