@@ -151,19 +151,20 @@ SELECT public.admin_publish_catalogue_changes('cc_create_a', jsonb_build_array(j
   # Remove capacity padding rows before running TEST-09 rollback test
   $null = Invoke-PsqlQuery "DELETE FROM public.services WHERE id LIKE 'cc-pad-%' OR id LIKE 'cc-cap-%';"
 
-  # TEST 09: Atomic transaction rollback (first valid create, second invalid -> zero persisted)
+  # TEST 09: Atomic transaction rollback (valid ID 'cc-rb-1-ok' runs FIRST, invalid 'cc-rb-2-bad' fails SECOND)
   $RollbackSql = @"
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
 SELECT public.admin_publish_catalogue_changes('cc_rollback_01', jsonb_build_array(
-  jsonb_build_object('kind','create','id','cc-rb-ok','after', jsonb_build_object('id','cc-rb-ok','category_id','skincare','category_label','Skincare','subgroup_title','Facials','name','Rollback Test OK','price',500,'is_onwards',false,'booking_service_id','hydrafacial','estimated_minutes',30,'is_regular_essential',false,'is_effective_pick',false,'published',false,'sort_order',90)),
-  jsonb_build_object('kind','create','id','cc-rb-bad','after', jsonb_build_object('id','cc-rb-bad','category_id','skincare','category_label','Skincare','subgroup_title','Facials','name','Rollback Bad Price','price',-10,'is_onwards',false,'booking_service_id','hydrafacial','estimated_minutes',30,'is_regular_essential',false,'is_effective_pick',false,'published',false,'sort_order',91))
+  jsonb_build_object('kind','create','id','cc-rb-1-ok','after', jsonb_build_object('id','cc-rb-1-ok','category_id','skincare','category_label','Skincare','subgroup_title','Facials','name','Rollback Test OK','price',500,'is_onwards',false,'booking_service_id','hydrafacial','estimated_minutes',30,'is_regular_essential',false,'is_effective_pick',false,'published',false,'sort_order',90)),
+  jsonb_build_object('kind','create','id','cc-rb-2-bad','after', jsonb_build_object('id','cc-rb-2-bad','category_id','skincare','category_label','Skincare','subgroup_title','Facials','name','Rollback Bad Price','price',-10,'is_onwards',false,'booking_service_id','hydrafacial','estimated_minutes',30,'is_regular_essential',false,'is_effective_pick',false,'published',false,'sort_order',91))
 ));
 "@
   $rbRes = Invoke-PsqlQuery $RollbackSql
-  $rbCount = [int](Invoke-PsqlQuery "SELECT count(*) FROM public.services WHERE id IN ('cc-rb-ok','cc-rb-bad');").output
+  $rbCount = [int](Invoke-PsqlQuery "SELECT count(*) FROM public.services WHERE id IN ('cc-rb-1-ok','cc-rb-2-bad');").output
   $rbIdem = [int](Invoke-PsqlQuery "SELECT count(*) FROM public.catalogue_publish_requests WHERE request_id = 'cc_rollback_01';").output
-  Add-Result 'TEST-09' 'Atomic publish rollback' ($rbRes.exitCode -ne 0 -and $rbCount -eq 0 -and $rbIdem -eq 0) "exit=$($rbRes.exitCode) svcCount=$rbCount idemCount=$rbIdem"
+  $rbPass = ($rbRes.exitCode -ne 0) -and ($rbRes.output -match 'Numeric bounds violated|22023') -and ($rbCount -eq 0) -and ($rbIdem -eq 0)
+  Add-Result 'TEST-09' 'Atomic publish rollback (valid first, invalid second)' $rbPass "exit=$($rbRes.exitCode) svcCount=$rbCount idemCount=$rbIdem"
 
   # TEST 15: Concurrent slot conflict (2 customers book same chair/date/hour)
   $Day = (Invoke-PsqlQuery "SELECT ((now() AT TIME ZONE 'Asia/Kolkata')::DATE + 3)::TEXT;").output
@@ -202,6 +203,11 @@ SELECT public.admin_publish_catalogue_changes('cc_pub16', jsonb_build_array(json
   $bkCheck = (Invoke-PsqlQuery "SELECT coalesce((SELECT price_inr || ':' || estimated_minutes FROM public.bookings WHERE customer_phone = '9333333333' LIMIT 1), 'REJECTED');").output
   $valid16 = ($rP.exitCode -eq 0) -and (($bkCheck -eq "$SlotPrice`:60") -or ($bkCheck -eq 'REJECTED' -and $rK.output -match 'CATALOGUE_CHANGED'))
   Add-Result 'TEST-16' 'Concurrent publish vs Booking V2' $valid16 "publishExit=$($rP.exitCode) bookingOutcome=$bkCheck"
+
+  # TEST 17: Cross-connection durable booking recovery + conflicting-payload rejection
+  $SameKeyConflict = Invoke-PsqlQuery ($BookSqlA.Replace('Guest A','Guest X').Replace('9111111111','9111111111').Replace('hash_slot_a','hash_different'))
+  $bk17Pass = ($SameKeyConflict.exitCode -ne 0) -and ($SameKeyConflict.output -match 'Idempotency key conflict')
+  Add-Result 'TEST-17' 'Durable idempotency rejects conflicting payload on fresh conn' $bk17Pass "exit=$($SameKeyConflict.exitCode)"
 
   # Write JSON report
   $Results | ConvertTo-Json -Depth 4 | Set-Content -Path $ReportPath -Encoding UTF8
