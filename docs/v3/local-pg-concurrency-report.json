@@ -1,0 +1,38 @@
+﻿[
+    {
+        "id":  "TEST-06",
+        "name":  "Concurrent service editing",
+        "status":  "PASS",
+        "detail":  "wins=1 conflicts=1"
+    },
+    {
+        "id":  "TEST-07",
+        "name":  "Concurrent duplicate ID creation",
+        "status":  "PASS",
+        "detail":  "wins=1 dbCount=1"
+    },
+    {
+        "id":  "TEST-08",
+        "name":  "Concurrent 350-record capacity enforcement",
+        "status":  "PASS",
+        "detail":  "wins=1 total=350"
+    },
+    {
+        "id":  "TEST-09",
+        "name":  "Atomic publish rollback",
+        "status":  "PASS",
+        "detail":  "exit=3 svcCount=0 idemCount=0"
+    },
+    {
+        "id":  "TEST-15",
+        "name":  "Concurrent slot conflict protection",
+        "status":  "PASS",
+        "detail":  "wins=1 slotRows=1"
+    },
+    {
+        "id":  "TEST-16",
+        "name":  "Concurrent publish vs Booking V2",
+        "status":  "PASS",
+        "detail":  "publishExit=0 bookingOutcome=REJECTED"
+    }
+]

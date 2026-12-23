@@ -1,28 +1,32 @@
-# Database Integration Results (Phase 2B.6)
+# Database Integration Results (Phase 2B.7 — Verified on Real PostgreSQL 19.0)
 
-## Execution Status: **BLOCKED (Awaiting Local DB Credentials)**
-- Existing `PostgreSQL 19.0` service (`postgresql-x64-19`) is running on `127.0.0.1:5432` (`88.73 MB` RAM).
-- Per security guidelines, credentials were **not** guessed, bypassed, or read from unauthorized sources.
-- No remote or production database was contacted.
-- No mocked result is substituted for real PostgreSQL execution.
+- **Server**: `PostgreSQL 19.0` at `127.0.0.1:55432`, database `beblush_studio_test`, encoding `UTF8`
+- **All migrations `001`–`012` + local RPC contracts applied cleanly**
+- **Live safety**: Production Supabase (`d107928`) and `main` (`000ca03`) were never contacted or modified.
 
-## Pending 15+ Real-DB Scenarios
-1. Authorized administrator publication — Pending
-2. Anonymous rejection (`42501`) — Pending
-3. Unauthorized authenticated-user rejection (`42501`) — Pending
-4. Invalid JSON / missing / null field rejection (`22023`) — Pending
-5. Stale microsecond revision rejection (`40001`) — Pending
-6. Concurrent service editing — Pending
-7. Concurrent creation of same service ID — Pending
-8. Concurrent catalogue capacity enforcement (350 limit) — Pending
-9. Transaction rollback after later-record failure — Pending
-10. Durable publishing idempotency (`catalogue_publish_requests`) — Pending
-11. Historical appointment preservation (`ON DELETE RESTRICT` + snapshots) — Pending
-12. Booking v2 acknowledgement validation (`CATALOGUE_CHANGED:` / `P0001`) — Pending
-13. Lost-response booking recovery — Pending
-14. Atomic administrator rescheduling (`admin_reschedule_booking`) — Pending
-15. Concurrent slot conflict handling — Pending
-16. Concurrent catalogue publication vs customer booking submission (`FOR SHARE` consistency) — Pending
+## Executed Scenario Matrix (16/16 PASS)
 
-## Distinction vs Full Hosted Supabase
-Native PostgreSQL verifies SQL transactions, locking, constraints, triggers, and RLS policy predicates. Hosted Supabase Auth (GoTrue JWT issuance), PostgREST HTTP serialization, and Realtime WebSocket delivery still require a dedicated isolated Supabase staging project before production release.
+| # | Scenario | Mode | Result | Evidence |
+|---|---|---|---|---|
+| 1 | Authorized administrator publication | Single-tx smoke (`ROLLBACK`) | **PASS** | `affected_count=1`, Tamil UTF-8 persisted |
+| 2 | Anonymous publication rejection | Single-tx smoke (`ROLLBACK`) | **PASS** | `insufficient_privilege` |
+| 3 | Unauthorized authenticated-user rejection | Single-tx smoke (`ROLLBACK`) | **PASS** | `SQLSTATE 42501` |
+| 4 | Invalid JSON / prohibited `delete` rejection | Single-tx smoke (`ROLLBACK`) | **PASS** | `SQLSTATE 22023` |
+| 5 | Stale microsecond revision rejection | Single-tx smoke (`ROLLBACK`) | **PASS** | `SQLSTATE 40001` |
+| 6 | Concurrent edits to the same service | Multi-connection (`run-local-pg-concurrency.ps1`) | **PASS** | `wins=1 conflicts=1` |
+| 7 | Concurrent duplicate service ID creation | Multi-connection (`run-local-pg-concurrency.ps1`) | **PASS** | `wins=1 dbCount=1` |
+| 8 | Concurrent 350-record capacity limit | Multi-connection (`run-local-pg-concurrency.ps1`) | **PASS** | `wins=1 total=350` |
+| 9 | Atomic multi-service publish rollback | Multi-connection (`run-local-pg-concurrency.ps1`) | **PASS** | `exit=3 svcCount=0 idemCount=0` |
+| 10 | Durable publishing idempotency | Single-tx smoke (`ROLLBACK`) | **PASS** | Identical JSON response on retry |
+| 11 | Historical appointment preservation | Single-tx smoke (`ROLLBACK`) | **PASS** | `price_inr=1800` vs catalogue `2500` |
+| 12 | Booking V2 acknowledgement validation | Single-tx smoke (`ROLLBACK`) | **PASS** | `SQLSTATE P0001` (`CATALOGUE_CHANGED:`) |
+| 13 | Lost-response booking recovery | Single-tx smoke (`ROLLBACK`) | **PASS** | Same ID, `booking_count=1`, UTF-8 `e282b9312c383030` (`₹1,800`) |
+| 14 | Atomic administrator rescheduling + failure preservation | Single-tx smoke (`ROLLBACK`) | **PASS** | Moved to 14:00; failed 22:00 move kept 14:00 |
+| 15 | Concurrent slot conflict protection | Multi-connection (`run-local-pg-concurrency.ps1`) | **PASS** | `wins=1 slotRows=1` |
+| 16 | Concurrent publish vs Booking V2 | Multi-connection (`run-local-pg-concurrency.ps1`) | **PASS** | `publishExit=0 bookingOutcome=REJECTED` (`CATALOGUE_CHANGED:`) |
+
+Machine-readable concurrency report: [local-pg-concurrency-report.json](file:///d:/Be-Blush-Ambur-main/docs/v3/local-pg-concurrency-report.json).
+
+## Remaining Hosted-Platform Limitations (Not Covered by Native PG 19)
+- Hosted **Supabase Auth** (GoTrue JWT issuance & session refresh), **PostgREST** HTTP error/range serialization, and **Realtime** WebSocket delivery still require a dedicated isolated **Supabase staging project** (PostgreSQL 17 parity).
+- Native PostgreSQL 19.0 passed all SQL/transaction checks; verify final DDL against PostgreSQL 17 in staging before production rollout.
