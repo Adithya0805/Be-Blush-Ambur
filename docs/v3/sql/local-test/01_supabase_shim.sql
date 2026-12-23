@@ -9,6 +9,17 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE SCHEMA IF NOT EXISTS storage;
+
+-- Bridge pgcrypto digest() into extensions schema for Supabase compatibility
+CREATE OR REPLACE FUNCTION extensions.digest(data BYTEA, type TEXT)
+RETURNS BYTEA
+LANGUAGE sql
+IMMUTABLE
+STRICT
+AS $$
+  SELECT public.digest(data, type);
+$$;
 
 CREATE TABLE IF NOT EXISTS auth.users (
   id UUID PRIMARY KEY,

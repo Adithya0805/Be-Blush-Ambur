@@ -174,7 +174,15 @@ BEGIN
     RAISE EXCEPTION 'Selected service is unknown or unpublished.' USING ERRCODE = 'P0001';
   END IF;
 
-  -- 5. Lock & validate services strictly
+  -- 5. Lock ALL requested services in deterministic ascending ID order FOR SHARE
+  --    so concurrent catalogue publishing cannot alter rows between aggregate,
+  --    per-service snapshot, and primary-service reads inside this transaction.
+  PERFORM s.id
+  FROM public.services AS s
+  WHERE s.id = ANY(v_unique_ids)
+  ORDER BY s.id ASC
+  FOR SHARE;
+
   SELECT
     count(*)::INTEGER,
     coalesce(sum(price), 0)::INTEGER,
