@@ -35,6 +35,37 @@ function Add-Result {
   Write-Host ("[{0}] {1}: {2} - {3}" -f $(if ($Passed) { 'PASS' } else { 'FAIL' }), $Id, $Name, $Detail) -ForegroundColor $Color
 }
 
+function Extract-JsonLine {
+  param([string]$RawOutput)
+  if ([string]::IsNullOrWhiteSpace($RawOutput)) { return $null }
+  $Line = ($RawOutput -split "`r?`n") | ForEach-Object { $_.Trim() } | Where-Object { $_.StartsWith('{') -and $_.EndsWith('}') } | Select-Object -Last 1
+  return $Line
+}
+
+function Test-JsonEqual {
+  param($Left, $Right)
+  if ($null -eq $Left -and $null -eq $Right) { return $true }
+  if ($null -eq $Left -or $null -eq $Right) { return $false }
+  if ($Left -is [System.Collections.IDictionary] -or $Left.PSObject.TypeNames[0] -eq 'System.Management.Automation.PSCustomObject') {
+    if ($Right -isnot [System.Collections.IDictionary] -and $Right.PSObject.TypeNames[0] -ne 'System.Management.Automation.PSCustomObject') { return $false }
+    $LeftKeys = @($Left.PSObject.Properties.Name | Sort-Object)
+    $RightKeys = @($Right.PSObject.Properties.Name | Sort-Object)
+    if (($LeftKeys -join ',') -ne ($RightKeys -join ',')) { return $false }
+    foreach ($k in $LeftKeys) {
+      if (-not (Test-JsonEqual $Left.$k $Right.$k)) { return $false }
+    }
+    return $true
+  }
+  if ($Left -is [System.Array]) {
+    if ($Right -isnot [System.Array] -or $Left.Count -ne $Right.Count) { return $false }
+    for ($i = 0; $i -lt $Left.Count; $i++) {
+      if (-not (Test-JsonEqual $Left[$i] $Right[$i])) { return $false }
+    }
+    return $true
+  }
+  return ($Left -eq $Right) -and ($Left.GetType().Name -eq $Right.GetType().Name)
+}
+
 function Invoke-PsqlQuery {
   param([string]$Sql)
   $env:PGHOST = $HostAddr; $env:PGPORT = $Port; $env:PGDATABASE = $Db; $env:PGUSER = $User
@@ -138,20 +169,27 @@ SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111
 SELECT public.admin_publish_catalogue_changes('cc_edit_b', $EditPayloadB);
 "@
 
-  # Worker A runs edit inside an explicit transaction and holds the row lock until observer sees B waiting
+  # Worker A runs edit inside an explicit transaction, records PID, then waits for
+  # observer barrier 'edit_b_blocked' (bounded 6s) so overlap is deterministic.
   $WorkerA = @"
 INSERT INTO public.cc_barrier (step, pid) VALUES ('edit_a_pid', pg_backend_pid());
 BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
 SELECT public.admin_publish_catalogue_changes('cc_edit_a', $EditPayloadA)::text;
-SELECT pg_sleep(1.5);
+DO `$`$
+BEGIN
+  FOR i IN 1..120 LOOP
+    EXIT WHEN EXISTS (SELECT 1 FROM public.cc_barrier WHERE step = 'edit_b_blocked');
+    PERFORM pg_sleep(0.05);
+  END LOOP;
+END `$`$;
 COMMIT;
 "@
   $WorkerB = @"
 DO `$`$
 BEGIN
-  FOR i IN 1..50 LOOP
+  FOR i IN 1..100 LOOP
     EXIT WHEN EXISTS (SELECT 1 FROM public.cc_barrier WHERE step = 'edit_a_pid');
     PERFORM pg_sleep(0.05);
   END LOOP;
@@ -163,25 +201,38 @@ SELECT public.admin_publish_catalogue_changes('cc_edit_b', $EditPayloadB)::text;
 "@
   $jA = Start-PsqlWorker $WorkerA
   $jB = Start-PsqlWorker $WorkerB
-  Start-Sleep -Milliseconds 700
-  $lockObs = (Invoke-PsqlQuery "SELECT count(*) FROM pg_stat_activity WHERE datname = 'beblush_studio_test' AND wait_event_type = 'Lock' AND pid <> pg_backend_pid();").output
+
+  # Deterministically poll pg_blocking_pids(pidB) for pidA (bounded 5s)
+  $pidA = ''
+  $pidB = ''
+  $blockingObserved = $false
+  for ($poll = 0; $poll -lt 100; $poll++) {
+    if (-not $pidA) { $pidA = (Invoke-PsqlQuery "SELECT pid FROM public.cc_barrier WHERE step = 'edit_a_pid';").output }
+    if (-not $pidB) { $pidB = (Invoke-PsqlQuery "SELECT pid FROM public.cc_barrier WHERE step = 'edit_b_pid';").output }
+    if ($pidA -and $pidB) {
+      $blkCheck = (Invoke-PsqlQuery "SELECT count(*) FROM pg_stat_activity WHERE pid = $pidB AND $pidA = ANY(pg_blocking_pids(pid));").output
+      if ($blkCheck -eq '1') {
+        $blockingObserved = $true
+        $null = Invoke-PsqlQuery "INSERT INTO public.cc_barrier (step, pid) VALUES ('edit_b_blocked', $pidB) ON CONFLICT (step) DO NOTHING;"
+        break
+      }
+    }
+    Start-Sleep -Milliseconds 50
+  }
+  if (-not $blockingObserved) {
+    $null = Invoke-PsqlQuery "INSERT INTO public.cc_barrier (step, pid) VALUES ('edit_b_blocked', 0) ON CONFLICT (step) DO NOTHING;"
+  }
+
   Wait-Job $jA, $jB | Out-Null
   $rA = Receive-Job $jA; $rB = Receive-Job $jB
   Remove-Job $jA, $jB
 
-  $pidA = (Invoke-PsqlQuery "SELECT pid FROM public.cc_barrier WHERE step = 'edit_a_pid';").output
-  $pidB = (Invoke-PsqlQuery "SELECT pid FROM public.cc_barrier WHERE step = 'edit_b_pid';").output
   $editWins = @($rA, $rB | Where-Object { $_.exitCode -eq 0 }).Count
   $editFails = @($rA, $rB | Where-Object { $_.exitCode -ne 0 -and $_.output -match 'CONFLICT|40001' }).Count
   $EditWinSql = if ($rA.exitCode -eq 0) { $EditSqlA } else { $EditSqlB }
-  $EditWinJson = if ($rA.exitCode -eq 0) {
-    (($rA.output -split "`n") | Where-Object { $_.Trim().StartsWith('{') } | Select-Object -First 1)
-  } else {
-    (($rB.output -split "`n") | Where-Object { $_.Trim().StartsWith('{') } | Select-Object -First 1)
-  }
-  if ($EditWinJson) { $EditWinJson = $EditWinJson.Trim() }
-  $overlapOk = ($pidA -ne '') -and ($pidB -ne '') -and ($pidA -ne $pidB)
-  Add-Result 'TEST-06' 'Concurrent service editing (overlap proof)' ($editWins -eq 1 -and $editFails -eq 1 -and $overlapOk) "wins=$editWins conflicts=$editFails pidA=$pidA pidB=$pidB lockWaitsObserved=$lockObs"
+  $EditWinJson = Extract-JsonLine $(if ($rA.exitCode -eq 0) { $rA.output } else { $rB.output })
+  $overlapOk = ($pidA -ne '') -and ($pidB -ne '') -and ($pidA -ne $pidB) -and $blockingObserved
+  Add-Result 'TEST-06' 'Concurrent service editing (pg_blocking_pids overlap proof)' ($editWins -eq 1 -and $editFails -eq 1 -and $overlapOk) "wins=$editWins conflicts=$editFails pidA=$pidA pidB=$pidB blockingObserved=$blockingObserved"
 
   # TEST 07: Concurrent duplicate service ID creation -> exactly 1 created
   $CreateSqlA = @"
@@ -308,12 +359,19 @@ SELECT public.admin_publish_catalogue_changes('cc_pub16', jsonb_build_array(json
   $bk17bPass = ($SameKeyRecover.exitCode -eq 0) -and ($WinCount -eq 1) -and ($WinPrice -eq $SlotPrice) -and $identityMatch
   Add-Result 'TEST-17B' 'Durable same-key booking recovery (exact identity match)' $bk17bPass "winnerPhone=$WinPhone count=$WinCount price=$WinPrice identityMatch=$identityMatch"
 
-  # TEST 18: Exact cross-transaction catalogue publish idempotency JSON equality
+  # TEST 18: Structural JSON equality for cross-transaction catalogue publish idempotency recovery
+  $PubRevBeforeRetry = (Invoke-PsqlQuery 'SELECT to_char(updated_at AT TIME ZONE ''UTC'', ''YYYY-MM-DD"T"HH24:MI:SS.US"Z"'') FROM public.services WHERE id = ''cc-edit-target'';').output
   $PubRetry = Invoke-PsqlQuery $EditWinSql
+  $PubRetryJson = Extract-JsonLine $PubRetry.output
+  $PubRevAfterRetry = (Invoke-PsqlQuery 'SELECT to_char(updated_at AT TIME ZONE ''UTC'', ''YYYY-MM-DD"T"HH24:MI:SS.US"Z"'') FROM public.services WHERE id = ''cc-edit-target'';').output
   $PubIdemRows = [int](Invoke-PsqlQuery "SELECT count(*) FROM public.catalogue_publish_requests WHERE request_id IN ('cc_edit_a','cc_edit_b');").output
-  $pubExactEqual = ($PubRetry.output.Trim() -eq $EditWinJson.Trim())
-  $pub18Pass = ($PubRetry.exitCode -eq 0) -and ($PubIdemRows -eq 1) -and $pubExactEqual
-  Add-Result 'TEST-18' 'Durable publish idempotency (exact JSON equality)' $pub18Pass "retryExit=$($PubRetry.exitCode) idemRows=$PubIdemRows exactEqual=$pubExactEqual"
+  $pubOrigObj = if ($EditWinJson) { $EditWinJson | ConvertFrom-Json } else { $null }
+  $pubRetryObj = if ($PubRetryJson) { $PubRetryJson | ConvertFrom-Json } else { $null }
+  $pubJsonValid = ($null -ne $pubOrigObj) -and ($null -ne $pubRetryObj)
+  $pubExactEqual = $pubJsonValid -and (Test-JsonEqual $pubOrigObj $pubRetryObj)
+  $noExtraMutation = ($PubRevBeforeRetry -eq $PubRevAfterRetry)
+  $pub18Pass = ($PubRetry.exitCode -eq 0) -and ($PubIdemRows -eq 1) -and $pubExactEqual -and $noExtraMutation
+  Add-Result 'TEST-18' 'Durable publish idempotency (structural JSON equality)' $pub18Pass "retryExit=$($PubRetry.exitCode) idemRows=$PubIdemRows exactEqual=$pubExactEqual noExtraMutation=$noExtraMutation"
 
   # Write JSON report
   $Results | ConvertTo-Json -Depth 4 | Set-Content -Path $ReportPath -Encoding UTF8
