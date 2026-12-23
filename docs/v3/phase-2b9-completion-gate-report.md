@@ -27,7 +27,8 @@
 - `npm.cmd test` (`npx tsx --test src/lib/*.test.ts`): **101 tests | 95 pass | 0 fail | 6 skipped** (`7.56s`)
 - `npm.cmd run build` (`vite build`): **PASS** (exit 0, `2.27s`)
 - Complete mocked Playwright regression suite (`express-booking`, `phase1a`, `1b`, `1c`, `1d`, `2a`, `2b`): **PASS** (**`23 passed | 15 viewport-scoped skipped | 0 failed`**, `1m41s`, clean first-pass run)
-- Local PostgreSQL 19.0 execution of the *newly assembled* staging candidates `013`–`016` and deterministic barrier/PID overlap + exact JSON equality script: **READY — awaiting secure manual PowerShell execution below.**
+- Local PostgreSQL 19.0 execution of staging candidates `013`–`016` (`.\scripts\verify-staging-candidates-local.ps1`): **PASS** (direct admin `INSERT`/`UPDATE`/`DELETE` rejected, authorized atomic publish succeeded, unauthorized publish & reschedule rejected, SQL transaction rolled back cleanly).
+- Final `TEST-06` confirmed lock-acquisition + `pg_blocking_pids()` overlap barrier & `TEST-18` structural JSON equality (`.\scripts\run-local-pg-concurrency.ps1 -RefreshRpcs`): **READY to execute.**
 
 ## Remaining Local & Staging Manual Gates
 1. Re-run actual staging candidate verification locally (`127.0.0.1:55432 / beblush_studio_test`):

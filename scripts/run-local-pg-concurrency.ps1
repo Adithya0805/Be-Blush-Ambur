@@ -177,6 +177,7 @@ BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
 SELECT public.admin_publish_catalogue_changes('cc_edit_a', $EditPayloadA)::text;
+RESET ROLE;
 DO `$`$
 BEGIN
   FOR i IN 1..120 LOOP
@@ -189,8 +190,8 @@ COMMIT;
   $WorkerB = @"
 DO `$`$
 BEGIN
-  FOR i IN 1..100 LOOP
-    EXIT WHEN EXISTS (SELECT 1 FROM public.cc_barrier WHERE step = 'edit_a_pid');
+  FOR i IN 1..120 LOOP
+    EXIT WHEN EXISTS (SELECT 1 FROM public.cc_barrier WHERE step = 'edit_a_locked');
     PERFORM pg_sleep(0.05);
   END LOOP;
 END `$`$;
@@ -202,12 +203,26 @@ SELECT public.admin_publish_catalogue_changes('cc_edit_b', $EditPayloadB)::text;
   $jA = Start-PsqlWorker $WorkerA
   $jB = Start-PsqlWorker $WorkerB
 
-  # Deterministically poll pg_blocking_pids(pidB) for pidA (bounded 5s)
+  # Phase 1: Confirm Worker A holds a granted write lock on public.services BEFORE releasing Worker B
   $pidA = ''
+  $lockAAcquired = $false
+  for ($poll = 0; $poll -lt 100; $poll++) {
+    if (-not $pidA) { $pidA = (Invoke-PsqlQuery "SELECT pid FROM public.cc_barrier WHERE step = 'edit_a_pid';").output }
+    if ($pidA) {
+      $heldCheck = (Invoke-PsqlQuery "SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname = 'services' AND l.pid = $pidA AND l.granted = TRUE AND l.mode = 'RowExclusiveLock';").output
+      if ($heldCheck -ge '1') {
+        $lockAAcquired = $true
+        $null = Invoke-PsqlQuery "INSERT INTO public.cc_barrier (step, pid) VALUES ('edit_a_locked', $pidA) ON CONFLICT (step) DO NOTHING;"
+        break
+      }
+    }
+    Start-Sleep -Milliseconds 50
+  }
+
+  # Phase 2: Deterministically poll pg_blocking_pids(pidB) for pidA (bounded 5s)
   $pidB = ''
   $blockingObserved = $false
   for ($poll = 0; $poll -lt 100; $poll++) {
-    if (-not $pidA) { $pidA = (Invoke-PsqlQuery "SELECT pid FROM public.cc_barrier WHERE step = 'edit_a_pid';").output }
     if (-not $pidB) { $pidB = (Invoke-PsqlQuery "SELECT pid FROM public.cc_barrier WHERE step = 'edit_b_pid';").output }
     if ($pidA -and $pidB) {
       $blkCheck = (Invoke-PsqlQuery "SELECT count(*) FROM pg_stat_activity WHERE pid = $pidB AND $pidA = ANY(pg_blocking_pids(pid));").output
@@ -231,8 +246,8 @@ SELECT public.admin_publish_catalogue_changes('cc_edit_b', $EditPayloadB)::text;
   $editFails = @($rA, $rB | Where-Object { $_.exitCode -ne 0 -and $_.output -match 'CONFLICT|40001' }).Count
   $EditWinSql = if ($rA.exitCode -eq 0) { $EditSqlA } else { $EditSqlB }
   $EditWinJson = Extract-JsonLine $(if ($rA.exitCode -eq 0) { $rA.output } else { $rB.output })
-  $overlapOk = ($pidA -ne '') -and ($pidB -ne '') -and ($pidA -ne $pidB) -and $blockingObserved
-  Add-Result 'TEST-06' 'Concurrent service editing (pg_blocking_pids overlap proof)' ($editWins -eq 1 -and $editFails -eq 1 -and $overlapOk) "wins=$editWins conflicts=$editFails pidA=$pidA pidB=$pidB blockingObserved=$blockingObserved"
+  $overlapOk = ($pidA -ne '') -and ($pidB -ne '') -and ($pidA -ne $pidB) -and $lockAAcquired -and $blockingObserved
+  Add-Result 'TEST-06' 'Concurrent service editing (pg_blocking_pids overlap proof)' ($editWins -eq 1 -and $editFails -eq 1 -and $overlapOk) "wins=$editWins conflicts=$editFails pidA=$pidA pidB=$pidB lockAAcquired=$lockAAcquired blockingObserved=$blockingObserved"
 
   # TEST 07: Concurrent duplicate service ID creation -> exactly 1 created
   $CreateSqlA = @"
