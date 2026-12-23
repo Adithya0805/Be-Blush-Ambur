@@ -13,6 +13,7 @@ import {
   fetchAuthoritativePublishedServices,
   formatServicePriceLocalized,
   getLocalizedServiceName,
+  type PublicSyncStatus,
 } from '../lib/servicesCatalog';
 import {
   captureServiceSnapshot,
@@ -139,15 +140,24 @@ function resolveInitialServiceIds(
 export interface UseBookingFlowOptions {
   lang: PortalLanguage;
   publishedServices: CatalogServiceRecord[];
+  catalogueSyncStatus?: PublicSyncStatus;
   preselectedServiceId?: string;
   preselectedNotes?: string;
   bagServiceIds?: string[];
   onClearBag?: () => void;
 }
 
+interface UnresolvedBookingAttempt {
+  key: string;
+  signature: string;
+  signatureHash: string;
+  payload: Parameters<typeof createSlotHold>[0];
+}
+
 export function useBookingFlow({
   lang,
   publishedServices,
+  catalogueSyncStatus,
   preselectedServiceId,
   preselectedNotes,
   bagServiceIds = [],
@@ -195,6 +205,8 @@ export function useBookingFlow({
   >(() => captureServiceSnapshot(publishedServices.filter((s) => selectedServiceIds.includes(s.id))));
 
   const attemptIdempotencyRef = useRef<{ signature: string; key: string } | null>(null);
+  const unresolvedAttemptRef = useRef<UnresolvedBookingAttempt | null>(null);
+  const submittingRef = useRef<boolean>(false);
   const prevPreselectRef = useRef<string | undefined>(hasInitialPreselection ? preselectedServiceId : undefined);
 
   // Sync if caller passes a new preselectedServiceId OR once publishedServices finishes loading
@@ -224,9 +236,21 @@ export function useBookingFlow({
       .filter((s): s is CatalogServiceRecord => Boolean(s));
   }, [selectedServiceIds, publishedServices]);
 
-  // Detect live catalogue changes (price, duration, unpublish) against the customer's acknowledged snapshot
+  // Detect live catalogue changes (price, duration, resource, unpublish, or verified empty catalogue)
+  const isCatalogueVerifiedEmpty = catalogueSyncStatus?.source === 'verified_empty';
   const catalogueRevalidation: BookingCatalogueRevalidationResult = useMemo(() => {
-    if (publishedServices.length === 0 || selectedServiceIds.length === 0) {
+    if (selectedServiceIds.length === 0) {
+      return {
+        hasChanges: false,
+        hasUnpublished: false,
+        allUnpublished: false,
+        hasMissingSnapshot: false,
+        requiresSlotReselection: false,
+        exceedsOnlineLimit: false,
+        issues: [],
+      };
+    }
+    if (publishedServices.length === 0 && !isCatalogueVerifiedEmpty) {
       return {
         hasChanges: false,
         hasUnpublished: false,
@@ -242,7 +266,7 @@ export function useBookingFlow({
       acknowledgedSnapshots,
       publishedServices
     );
-  }, [selectedServiceIds, acknowledgedSnapshots, publishedServices]);
+  }, [selectedServiceIds, acknowledgedSnapshots, publishedServices, isCatalogueVerifiedEmpty]);
 
   // Seed acknowledged snapshots for newly added services without overwriting existing ones
   useEffect(() => {
@@ -450,119 +474,30 @@ export function useBookingFlow({
   );
 
   const submitBooking = useCallback(async () => {
-    if (submitting) return;
+    // 1. Synchronous submission lock prevents rapid double-clicks BEFORE any await
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitError('');
+    setSubmitting(true);
 
-    if (catalogueRevalidation.hasChanges) {
-      setSubmitError(
-        lang === 'ta'
-          ? 'சேவை விவரங்கள் புதுப்பிக்கப்பட்டுள்ளன. தொடர்வதற்கு முன் மாற்றங்களை மதிப்பாய்வு செய்து ஏற்கவும்.'
-          : 'Service details have been updated. Please review and accept the changes before submitting.'
-      );
-      return;
-    }
-    if (selectedServices.length === 0) {
-      setStep(1);
-      return;
-    }
-    if (!durationValidation.valid) {
-      setSubmitError(lang === 'ta' ? durationValidation.messageTa : durationValidation.messageEn);
-      setStep(1);
-      return;
-    }
-    if (selectedHour === null) {
-      setSubmitError(
-        lang === 'ta' ? 'தயவுசெய்து ஒரு நேரத்தைத் தேர்ந்தெடுக்கவும்.' : 'Please select an appointment time.'
-      );
-      setStep(2);
-      return;
-    }
-    if (customerName.trim().length < 2) {
-      setSubmitError(
-        lang === 'ta' ? 'தயவுசெய்து உங்கள் முழுப் பெயரை உள்ளிடவும்.' : 'Please enter your full name.'
-      );
-      return;
-    }
-    const normalizedPhone = normalizeIndianPhone(customerPhone);
-    if (!normalizedPhone) {
-      setSubmitError(
-        lang === 'ta'
-          ? 'சரியான 10 இலக்க இந்திய மொபைல் எண்ணை உள்ளிடவும்.'
-          : 'Please enter a valid 10-digit Indian mobile number.'
-      );
-      return;
-    }
-    if (isBridalSelection && eventPlace === 'venue' && eventAddress.trim().length < 5) {
-      setSubmitError(
-        lang === 'ta'
-          ? 'நிகழ்வு / வீட்டு முகவரியை முழுமையாக உள்ளிடவும்.'
-          : 'Please enter your venue or home visit address.'
-      );
-      return;
-    }
-
-    const primary = selectedServices[0];
-    const summaryTitle =
-      selectedServices.length === 1
-        ? getLocalizedServiceName(primary, lang)
-        : `${getLocalizedServiceName(primary, lang)} + ${selectedServices.length - 1} more`;
-
-    const noteParts: string[] = [];
-    if (isBridalSelection) {
-      noteParts.push(
-        eventPlace === 'venue'
-          ? `Venue Visit Address: ${eventAddress.trim()}`
-          : 'Location: At BE BLUSH Studio'
-      );
-    }
-    if (notes.trim()) {
-      noteParts.push(notes.trim());
-    }
-    const mergedNotes = noteParts.join(' · ').slice(0, 400);
-
-    const attemptSignature = JSON.stringify({
-      date: selectedDate,
-      chair: selectedChairId,
-      hour: selectedHour,
-      serviceIds: selectedServices.map((s) => s.id),
-      customerName: customerName.trim(),
-      customerPhone: normalizedPhone,
-      notes: mergedNotes,
-    });
-    const signatureHash = hashSignatureClient(attemptSignature);
-
-    const existingRecoveryKey =
-      (attemptIdempotencyRef.current?.signature === attemptSignature
-        ? attemptIdempotencyRef.current.key
-        : null) || readIdempotencyRecovery(signatureHash);
-
-    // For NEW attempts (no unresolved idempotency key for this exact request),
-    // perform a fresh authoritative catalogue read before calling /api/book-slot.
-    // Recovering an unresolved previous attempt MUST NOT be blocked by a later
-    // catalogue change.
-    if (!existingRecoveryKey) {
-      let freshPublished: CatalogServiceRecord[];
-      try {
-        freshPublished = await fetchAuthoritativePublishedServices();
-      } catch {
-        setSubmitError(
-          lang === 'ta'
-            ? 'சமீபத்திய சேவை விவரங்களைச் சரிபார்க்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.'
-            : 'Unable to verify the latest published catalogue before booking. Please retry.'
-        );
+    try {
+      // 2. Recover an unresolved original booking attempt FIRST using its exact
+      //    original request payload and idempotency key — even if the catalogue
+      //    changed after the original attempt was sent.
+      const pendingAttempt = unresolvedAttemptRef.current;
+      if (pendingAttempt) {
+        const recovered = await createSlotHold(pendingAttempt.payload);
+        unresolvedAttemptRef.current = null;
+        attemptIdempotencyRef.current = null;
+        writeIdempotencyRecovery(null);
+        setConfirmedBooking(recovered);
+        onClearBag?.();
+        writeSafeDraft({ serviceIds: [], date: todayStr });
         return;
       }
 
-      const freshCheck = revalidateBookingSelectionAgainstCatalogue(
-        selectedServiceIds,
-        acknowledgedSnapshots,
-        freshPublished
-      );
-      if (freshCheck.hasChanges) {
-        if (freshCheck.requiresSlotReselection) {
-          setSelectedHour(null);
-          setStep(freshCheck.allUnpublished ? 1 : 2);
-        }
+      // 3. New attempt validation (before calling authoritative fetch or API)
+      if (catalogueRevalidation.hasChanges) {
         setSubmitError(
           lang === 'ta'
             ? 'சேவை விவரங்கள் புதுப்பிக்கப்பட்டுள்ளன. தொடர்வதற்கு முன் மாற்றங்களை மதிப்பாய்வு செய்து ஏற்கவும்.'
@@ -570,24 +505,119 @@ export function useBookingFlow({
         );
         return;
       }
-    }
+      if (selectedServices.length === 0) {
+        setStep(1);
+        return;
+      }
+      if (!durationValidation.valid) {
+        setSubmitError(lang === 'ta' ? durationValidation.messageTa : durationValidation.messageEn);
+        setStep(1);
+        return;
+      }
+      if (selectedHour === null) {
+        setSubmitError(
+          lang === 'ta' ? 'தயவுசெய்து ஒரு நேரத்தைத் தேர்ந்தெடுக்கவும்.' : 'Please select an appointment time.'
+        );
+        setStep(2);
+        return;
+      }
+      if (customerName.trim().length < 2) {
+        setSubmitError(
+          lang === 'ta' ? 'தயவுசெய்து உங்கள் முழுப் பெயரை உள்ளிடவும்.' : 'Please enter your full name.'
+        );
+        return;
+      }
+      const normalizedPhone = normalizeIndianPhone(customerPhone);
+      if (!normalizedPhone) {
+        setSubmitError(
+          lang === 'ta'
+            ? 'சரியான 10 இலக்க இந்திய மொபைல் எண்ணை உள்ளிடவும்.'
+            : 'Please enter a valid 10-digit Indian mobile number.'
+        );
+        return;
+      }
+      if (isBridalSelection && eventPlace === 'venue' && eventAddress.trim().length < 5) {
+        setSubmitError(
+          lang === 'ta'
+            ? 'நிகழ்வு / வீட்டு முகவரியை முழுமையாக உள்ளிடவும்.'
+            : 'Please enter your venue or home visit address.'
+        );
+        return;
+      }
 
-    if (
-      !attemptIdempotencyRef.current ||
-      attemptIdempotencyRef.current.signature !== attemptSignature
-    ) {
+      const primary = selectedServices[0];
+      const summaryTitle =
+        selectedServices.length === 1
+          ? getLocalizedServiceName(primary, lang)
+          : `${getLocalizedServiceName(primary, lang)} + ${selectedServices.length - 1} more`;
+
+      const noteParts: string[] = [];
+      if (isBridalSelection) {
+        noteParts.push(
+          eventPlace === 'venue'
+            ? `Venue Visit Address: ${eventAddress.trim()}`
+            : 'Location: At BE BLUSH Studio'
+        );
+      }
+      if (notes.trim()) {
+        noteParts.push(notes.trim());
+      }
+      const mergedNotes = noteParts.join(' · ').slice(0, 400);
+
+      const attemptSignature = JSON.stringify({
+        date: selectedDate,
+        chair: selectedChairId,
+        hour: selectedHour,
+        serviceIds: selectedServices.map((s) => s.id),
+        customerName: customerName.trim(),
+        customerPhone: normalizedPhone,
+        notes: mergedNotes,
+      });
+      const signatureHash = hashSignatureClient(attemptSignature);
+      const recoveredKey =
+        (attemptIdempotencyRef.current?.signature === attemptSignature
+          ? attemptIdempotencyRef.current.key
+          : null) || readIdempotencyRecovery(signatureHash);
+
+      // 4. Fresh authoritative catalogue read strictly for genuinely NEW attempts
+      if (!recoveredKey) {
+        let freshPublished: CatalogServiceRecord[];
+        try {
+          freshPublished = await fetchAuthoritativePublishedServices();
+        } catch {
+          setSubmitError(
+            lang === 'ta'
+              ? 'சமீபத்திய சேவை விவரங்களைச் சரிபார்க்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.'
+              : 'Unable to verify the latest published catalogue before booking. Please retry.'
+          );
+          return;
+        }
+
+        const freshCheck = revalidateBookingSelectionAgainstCatalogue(
+          selectedServiceIds,
+          acknowledgedSnapshots,
+          freshPublished
+        );
+        if (freshCheck.hasChanges) {
+          if (freshCheck.requiresSlotReselection) {
+            setSelectedHour(null);
+            setStep(freshCheck.allUnpublished ? 1 : 2);
+          }
+          setSubmitError(
+            lang === 'ta'
+              ? 'சேவை விவரங்கள் புதுப்பிக்கப்பட்டுள்ளன. தொடர்வதற்கு முன் மாற்றங்களை மதிப்பாய்வு செய்து ஏற்கவும்.'
+              : 'Service details have been updated. Please review and accept the changes before submitting.'
+          );
+          return;
+        }
+      }
+
       const key =
-        existingRecoveryKey ||
+        recoveredKey ||
         (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID().replace(/-/g, '')
           : `bkidem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
-      attemptIdempotencyRef.current = { signature: attemptSignature, key };
-      writeIdempotencyRecovery({ signatureHash, key, createdAtMs: Date.now() });
-    }
-
-    setSubmitting(true);
-    try {
-      const booking = await createSlotHold({
+      const payload: Parameters<typeof createSlotHold>[0] = {
         date: selectedDate,
         chairId: selectedChairId,
         hour: selectedHour,
@@ -600,9 +630,15 @@ export function useBookingFlow({
         customerName: customerName.trim(),
         customerPhone: normalizedPhone,
         notes: mergedNotes,
-        idempotencyKey: attemptIdempotencyRef.current.key,
-      });
+        idempotencyKey: key,
+      };
 
+      attemptIdempotencyRef.current = { signature: attemptSignature, key };
+      unresolvedAttemptRef.current = { key, signature: attemptSignature, signatureHash, payload };
+      writeIdempotencyRecovery({ signatureHash, key, createdAtMs: Date.now() });
+
+      const booking = await createSlotHold(payload);
+      unresolvedAttemptRef.current = null;
       attemptIdempotencyRef.current = null;
       writeIdempotencyRecovery(null);
       setConfirmedBooking(booking);
@@ -615,12 +651,28 @@ export function useBookingFlow({
           : lang === 'ta'
           ? 'இப்போது முன்பதிவு செய்ய முடியவில்லை. மீண்டும் முயற்சிக்கவும்.'
           : 'Unable to submit your request right now. Your details are saved—please retry.';
+      const lower = raw.toLowerCase();
+      // Keep unresolvedAttemptRef for network/timeout/5xx/unknown outcomes so retry recovers safely.
+      // Clear only on definite business rejections where no booking row was created.
+      const definiteRejection =
+        lower.includes('maximum 2 active holds') ||
+        lower.includes('slot was just reserved') ||
+        lower.includes('outside studio operating hours') ||
+        lower.includes('studio is closed') ||
+        lower.includes('cannot book a time slot in the past') ||
+        lower.includes('blocked by the studio') ||
+        lower.includes('unknown or unpublished') ||
+        lower.includes('idempotency key conflict') ||
+        lower.includes('360 minutes');
+      if (definiteRejection) {
+        unresolvedAttemptRef.current = null;
+      }
       setSubmitError(localizeBookingErrorMessage(raw, lang));
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }, [
-    submitting,
     catalogueRevalidation.hasChanges,
     selectedServices,
     selectedServiceIds,

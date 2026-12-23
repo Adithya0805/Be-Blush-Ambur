@@ -257,3 +257,39 @@ test('proposed SQL publishing contract enforces auth, locking, validation, and z
   assert.match(sql, /Deletion is prohibited/);
   assert.equal(/\bDELETE FROM public\.services\b/i.test(sql), false);
 });
+
+test('local-test SQL contracts exist and publishing recovery preserves stage and requestId', async () => {
+  const shim = readFileSync(resolve(process.cwd(), 'docs/v3/sql/local-test/01_supabase_shim.sql'), 'utf8');
+  const pubTable = readFileSync(resolve(process.cwd(), 'docs/v3/sql/local-test/02_catalogue_publish_contracts.sql'), 'utf8');
+  const bookV2 = readFileSync(resolve(process.cwd(), 'docs/v3/sql/local-test/03_create_booking_request_v2.sql'), 'utf8');
+  assert.match(shim, /CREATE OR REPLACE FUNCTION auth\.uid\(\)/);
+  assert.match(pubTable, /CREATE TABLE IF NOT EXISTS public\.catalogue_publish_requests/);
+  assert.match(bookV2, /CREATE OR REPLACE FUNCTION public\.create_booking_request_v2/);
+  assert.match(bookV2, /REVOKE ALL ON FUNCTION public\.create_booking_request_v2/);
+
+  const base = [makeService()];
+  const draft = [makeService({ price: 1850 })];
+  const preFail = await executeAtomicCataloguePublish({
+    base,
+    draft,
+    requestId: 'catpub_test_001',
+    allowLiveRpc: true,
+    fetchFreshCatalogue: async () => { throw new Error('offline'); },
+    invokePublishRpc: async () => { throw new Error('should not be called'); },
+  });
+  assert.equal(preFail.status, 'network-error');
+  assert.equal(preFail.requestId, 'catpub_test_001');
+  if (preFail.status === 'network-error') assert.equal(preFail.stage, 'pre-submission');
+
+  const netUnknown = await executeAtomicCataloguePublish({
+    base,
+    draft,
+    requestId: 'catpub_test_002',
+    allowLiveRpc: true,
+    fetchFreshCatalogue: async () => base,
+    invokePublishRpc: async () => { throw new Error('connection dropped'); },
+  });
+  assert.equal(netUnknown.status, 'network-error');
+  assert.equal(netUnknown.requestId, 'catpub_test_002');
+  if (netUnknown.status === 'network-error') assert.equal(netUnknown.stage, 'unknown');
+});

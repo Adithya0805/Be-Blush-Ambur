@@ -4,6 +4,7 @@ import { useBookingFlow } from '../../hooks/useBookingFlow';
 import {
   getLocalizedServiceName,
   usePublishedServicesCatalog,
+  usePublicServicesSyncStatus,
 } from '../../lib/servicesCatalog';
 import type { PortalLanguage } from '../../onboarding/types';
 import { BeBlushOfficialLogo } from '../BeBlushOfficialLogo';
@@ -37,9 +38,11 @@ export const ExpressBookingPage: React.FC<ExpressBookingPageProps> = ({
 }) => {
   const isTa = lang === 'ta';
   const publishedServices = usePublishedServicesCatalog();
+  const catalogueSyncStatus = usePublicServicesSyncStatus();
   const flow = useBookingFlow({
     lang,
     publishedServices,
+    catalogueSyncStatus,
     preselectedServiceId,
     preselectedNotes,
     bagServiceIds,

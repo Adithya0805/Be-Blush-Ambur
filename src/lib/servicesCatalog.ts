@@ -423,6 +423,8 @@ export function ensurePublicServicesListener(): void {
 /**
  * Fresh authoritative published catalogue read for pre-submission booking
  * revalidation. Never reads stale cache or built-in defaults.
+ * Verifies exact record count and rejects incomplete, truncated, or superseded
+ * responses.
  */
 export async function fetchAuthoritativePublishedServices(): Promise<CatalogServiceRecord[]> {
   const supabase = getSupabaseClient();
@@ -430,23 +432,31 @@ export async function fetchAuthoritativePublishedServices(): Promise<CatalogServ
     throw new Error('Catalogue verification service is unavailable.');
   }
   const ticket = ++publicFetchTicket;
-  const { data, error } = await supabase
+  const { data, error, count } = await supabase
     .from('services')
-    .select('*')
+    .select('*', { count: 'exact' })
     .eq('published', true)
-    .order('sort_order', { ascending: true });
+    .order('sort_order', { ascending: true })
+    .limit(MAX_CATALOG_SERVICES + 1);
   if (error) throw error;
-  const items = mapServiceRows(data ?? []).filter((r) => r.published);
-  if (ticket === publicFetchTicket) {
-    writeCachedAllServices(items, items.length === 0);
-    publishStateToSubscribers(items, {
-      source: items.length === 0 ? 'verified_empty' : 'live',
-      fromCache: false,
-      isQuotaError: false,
-      lastError: '',
-      updatedAtMs: Date.now(),
-    });
+  if (!Array.isArray(data)) {
+    throw new Error('Catalogue response was malformed.');
   }
+  if (typeof count === 'number' && (count !== data.length || count > MAX_CATALOG_SERVICES)) {
+    throw new Error('Catalogue response was incomplete or exceeded supported limits.');
+  }
+  if (ticket !== publicFetchTicket) {
+    throw new Error('Catalogue response was superseded by a newer refresh.');
+  }
+  const items = mapServiceRows(data).filter((r) => r.published);
+  writeCachedAllServices(items, items.length === 0);
+  publishStateToSubscribers(items, {
+    source: items.length === 0 ? 'verified_empty' : 'live',
+    fromCache: false,
+    isQuotaError: false,
+    lastError: '',
+    updatedAtMs: Date.now(),
+  });
   return filterPublishedCatalogServices(items);
 }
 

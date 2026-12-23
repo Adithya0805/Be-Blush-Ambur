@@ -94,25 +94,35 @@ export type CataloguePublishOutcome =
     }
   | {
       status: 'validation-error';
+      stage: 'pre-submission' | 'rejected';
+      requestId: string;
       errors: CatalogueValidationError[];
       message: string;
     }
   | {
       status: 'unauthorized';
+      stage: 'rejected';
+      requestId: string;
       message: string;
     }
   | {
       status: 'conflict';
+      stage: 'pre-submission' | 'rejected';
+      requestId: string;
       issues: CataloguePlanIssue[];
       freshRows: CatalogServiceRecord[];
       message: string;
     }
   | {
       status: 'rpc-unavailable';
+      stage: 'pre-submission' | 'rejected';
+      requestId: string;
       message: string;
     }
   | {
       status: 'network-error';
+      stage: 'pre-submission' | 'unknown';
+      requestId: string;
       message: string;
     }
   | {
@@ -450,6 +460,8 @@ function classifyRpcError(
   if (code === '42501' || msg.includes('administrator access') || msg.includes('authentication required')) {
     return {
       status: 'unauthorized',
+      stage: 'rejected',
+      requestId,
       message: 'Your administrator session is not authorized to publish catalogue changes.',
     };
   }
@@ -462,6 +474,8 @@ function classifyRpcError(
   ) {
     return {
       status: 'conflict',
+      stage: 'rejected',
+      requestId,
       issues: [],
       freshRows,
       message: 'Another administrator updated one or more services. Review the latest values and try again.',
@@ -476,12 +490,16 @@ function classifyRpcError(
   ) {
     return {
       status: 'rpc-unavailable',
+      stage: 'rejected',
+      requestId,
       message: 'The atomic catalogue publishing service is not deployed yet. Draft changes are preserved.',
     };
   }
   if (code === '22023') {
     return {
       status: 'validation-error',
+      stage: 'rejected',
+      requestId,
       errors: [],
       message: 'One or more service fields failed server validation.',
     };
@@ -495,6 +513,8 @@ function classifyRpcError(
   }
   return {
     status: 'network-error',
+    stage: 'unknown',
+    requestId,
     message: 'Unable to confirm publication due to a connection error. Draft changes are preserved.',
   };
 }
@@ -542,6 +562,8 @@ export async function executeAtomicCataloguePublish(
   if (!allowLiveRpc && !options.invokePublishRpc) {
     return {
       status: 'rpc-unavailable',
+      stage: 'pre-submission',
+      requestId,
       message: 'Live atomic catalogue publishing is disabled until the database contract is approved and deployed.',
     };
   }
@@ -553,6 +575,8 @@ export async function executeAtomicCataloguePublish(
   } catch {
     return {
       status: 'network-error',
+      stage: 'pre-submission',
+      requestId,
       message: 'Unable to fetch a fresh verified catalogue snapshot before publishing.',
     };
   }
@@ -562,6 +586,8 @@ export async function executeAtomicCataloguePublish(
   if (plan.issues.length > 0) {
     return {
       status: 'conflict',
+      stage: 'pre-submission',
+      requestId,
       issues: plan.issues,
       freshRows,
       message: 'Conflicts detected against the latest verified catalogue. Review before publishing.',
@@ -571,6 +597,8 @@ export async function executeAtomicCataloguePublish(
   if (plan.changes.length === 0) {
     return {
       status: 'validation-error',
+      stage: 'pre-submission',
+      requestId,
       errors: [],
       message: 'There are no pending catalogue changes to publish.',
     };
@@ -581,6 +609,8 @@ export async function executeAtomicCataloguePublish(
   if (errors.length > 0) {
     return {
       status: 'validation-error',
+      stage: 'pre-submission',
+      requestId,
       errors,
       message: 'Some draft services have invalid fields and must be corrected before publishing.',
     };
@@ -604,6 +634,8 @@ export async function executeAtomicCataloguePublish(
     }
     return {
       status: 'network-error',
+      stage: 'unknown',
+      requestId,
       message: 'Unable to reach the publishing service. Draft changes are preserved.',
     };
   }
