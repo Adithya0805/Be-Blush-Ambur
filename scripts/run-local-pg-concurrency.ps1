@@ -86,7 +86,7 @@ INSERT INTO public.services (
   $SetupRes = Invoke-PsqlQuery $Setup
   if ($SetupRes.exitCode -ne 0) { throw "Setup failed: $($SetupRes.output)" }
 
-  $Rev = (Invoke-PsqlQuery "SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') FROM public.services WHERE id = 'cc-edit-target';").output
+  $Rev = (Invoke-PsqlQuery 'SELECT to_char(updated_at AT TIME ZONE ''UTC'', ''YYYY-MM-DD"T"HH24:MI:SS.US"Z"'') FROM public.services WHERE id = ''cc-edit-target'';').output
 
   # TEST 06: Concurrent service editing (same revision) -> exactly 1 succeeds, 1 rejected
   $EditSqlA = @"
@@ -173,7 +173,7 @@ SELECT public.create_booking_request_v2('$Day'::DATE, 11::SMALLINT, 'salon', 1::
   Add-Result 'TEST-15' 'Concurrent slot conflict protection' ($sWins -eq 1 -and $slotRows -eq 1) "wins=$sWins slotRows=$slotRows"
 
   # TEST 16: Concurrent catalogue publish vs Booking V2 submission
-  $Rev16 = (Invoke-PsqlQuery "SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') FROM public.services WHERE id = 'cc-edit-target';").output
+  $Rev16 = (Invoke-PsqlQuery 'SELECT to_char(updated_at AT TIME ZONE ''UTC'', ''YYYY-MM-DD"T"HH24:MI:SS.US"Z"'') FROM public.services WHERE id = ''cc-edit-target'';').output
   $NewPrice16 = $SlotPrice + 500
   $Pub16 = @"
 SET ROLE authenticated;
