@@ -10,6 +10,7 @@ import {
 } from '../lib/bookingService';
 import {
   CatalogServiceRecord,
+  fetchAuthoritativePublishedServices,
   formatServicePriceLocalized,
   getLocalizedServiceName,
 } from '../lib/servicesCatalog';
@@ -194,15 +195,20 @@ export function useBookingFlow({
   >(() => captureServiceSnapshot(publishedServices.filter((s) => selectedServiceIds.includes(s.id))));
 
   const attemptIdempotencyRef = useRef<{ signature: string; key: string } | null>(null);
-  const prevPreselectRef = useRef<string | undefined>(preselectedServiceId);
+  const prevPreselectRef = useRef<string | undefined>(hasInitialPreselection ? preselectedServiceId : undefined);
 
-  // Sync if caller passes a new preselectedServiceId while mounted
+  // Sync if caller passes a new preselectedServiceId OR once publishedServices finishes loading
   useEffect(() => {
     if (preselectedServiceId && preselectedServiceId !== prevPreselectRef.current) {
-      prevPreselectRef.current = preselectedServiceId;
       const resolved = resolveInitialServiceIds(preselectedServiceId, [], publishedServices);
       if (resolved.length > 0) {
+        prevPreselectRef.current = preselectedServiceId;
         setSelectedServiceIds(resolved);
+        setAcknowledgedSnapshots(
+          captureServiceSnapshot(
+            resolved.map((id) => publishedServices.find((s) => s.id === id)!).filter(Boolean)
+          )
+        );
         setSelectedHour(null);
         setConfirmedBooking(null);
         setStep(2);
@@ -224,6 +230,8 @@ export function useBookingFlow({
       return {
         hasChanges: false,
         hasUnpublished: false,
+        allUnpublished: false,
+        hasMissingSnapshot: false,
         requiresSlotReselection: false,
         exceedsOnlineLimit: false,
         issues: [],
@@ -253,6 +261,7 @@ export function useBookingFlow({
               price: svc.price,
               isOnwards: Boolean(svc.isOnwards),
               estimatedMinutes: svc.estimatedMinutes,
+              isBridalResource: isBridalServiceSelection(svc.id, svc.name),
             });
             changed = true;
           }
@@ -374,10 +383,26 @@ export function useBookingFlow({
         });
         return prev.filter((id) => id !== serviceId);
       }
+      const svc = publishedServices.find((s) => s.id === serviceId);
+      if (svc) {
+        setAcknowledgedSnapshots((snap) => {
+          const next = new Map(snap);
+          next.set(svc.id, {
+            id: svc.id,
+            name: svc.name,
+            nameTa: svc.nameTa,
+            price: svc.price,
+            isOnwards: Boolean(svc.isOnwards),
+            estimatedMinutes: svc.estimatedMinutes,
+            isBridalResource: isBridalServiceSelection(svc.id, svc.name),
+          });
+          return next;
+        });
+      }
       return [...prev, serviceId];
     });
     setSubmitError('');
-  }, []);
+  }, [publishedServices]);
 
   const removeService = useCallback((serviceId: string) => {
     setSelectedServiceIds((prev) => prev.filter((id) => id !== serviceId));
@@ -506,13 +531,53 @@ export function useBookingFlow({
     });
     const signatureHash = hashSignatureClient(attemptSignature);
 
+    const existingRecoveryKey =
+      (attemptIdempotencyRef.current?.signature === attemptSignature
+        ? attemptIdempotencyRef.current.key
+        : null) || readIdempotencyRecovery(signatureHash);
+
+    // For NEW attempts (no unresolved idempotency key for this exact request),
+    // perform a fresh authoritative catalogue read before calling /api/book-slot.
+    // Recovering an unresolved previous attempt MUST NOT be blocked by a later
+    // catalogue change.
+    if (!existingRecoveryKey) {
+      let freshPublished: CatalogServiceRecord[];
+      try {
+        freshPublished = await fetchAuthoritativePublishedServices();
+      } catch {
+        setSubmitError(
+          lang === 'ta'
+            ? 'சமீபத்திய சேவை விவரங்களைச் சரிபார்க்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.'
+            : 'Unable to verify the latest published catalogue before booking. Please retry.'
+        );
+        return;
+      }
+
+      const freshCheck = revalidateBookingSelectionAgainstCatalogue(
+        selectedServiceIds,
+        acknowledgedSnapshots,
+        freshPublished
+      );
+      if (freshCheck.hasChanges) {
+        if (freshCheck.requiresSlotReselection) {
+          setSelectedHour(null);
+          setStep(freshCheck.allUnpublished ? 1 : 2);
+        }
+        setSubmitError(
+          lang === 'ta'
+            ? 'சேவை விவரங்கள் புதுப்பிக்கப்பட்டுள்ளன. தொடர்வதற்கு முன் மாற்றங்களை மதிப்பாய்வு செய்து ஏற்கவும்.'
+            : 'Service details have been updated. Please review and accept the changes before submitting.'
+        );
+        return;
+      }
+    }
+
     if (
       !attemptIdempotencyRef.current ||
       attemptIdempotencyRef.current.signature !== attemptSignature
     ) {
-      const recoveredKey = readIdempotencyRecovery(signatureHash);
       const key =
-        recoveredKey ||
+        existingRecoveryKey ||
         (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID().replace(/-/g, '')
           : `bkidem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
@@ -558,6 +623,8 @@ export function useBookingFlow({
     submitting,
     catalogueRevalidation.hasChanges,
     selectedServices,
+    selectedServiceIds,
+    acknowledgedSnapshots,
     durationValidation,
     lang,
     selectedHour,

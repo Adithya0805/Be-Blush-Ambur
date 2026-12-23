@@ -145,18 +145,32 @@ export const ExpressBookingPage: React.FC<ExpressBookingPageProps> = ({
                       );
                     }
                     const parts: string[] = [];
-                    if (issue.kinds.includes('price-changed')) {
+                    if (issue.kinds.includes('missing-snapshot')) {
+                      parts.push(
+                        isTa
+                          ? 'தற்போதைய விலை மற்றும் கால அளவைச் சரிபார்த்து ஏற்கவும்.'
+                          : 'Please review and confirm the current price and duration.'
+                      );
+                    }
+                    if (issue.kinds.includes('price-changed') && issue.previousPrice !== null) {
                       parts.push(
                         isTa
                           ? `விலை: ₹${issue.previousPrice.toLocaleString('en-IN')} → ₹${(issue.currentPrice ?? 0).toLocaleString('en-IN')}`
                           : `Price: ₹${issue.previousPrice.toLocaleString('en-IN')} → ₹${(issue.currentPrice ?? 0).toLocaleString('en-IN')}`
                       );
                     }
-                    if (issue.kinds.includes('duration-changed')) {
+                    if (issue.kinds.includes('duration-changed') && issue.previousMinutes !== null) {
                       parts.push(
                         isTa
                           ? `கால அளவு: ${issue.previousMinutes} நிமி → ${issue.currentMinutes ?? 0} நிமி`
                           : `Duration: ${issue.previousMinutes} min → ${issue.currentMinutes ?? 0} min`
+                      );
+                    }
+                    if (issue.kinds.includes('resource-changed') && issue.previousResource && issue.currentResource) {
+                      parts.push(
+                        isTa
+                          ? `இருக்கை வகை: ${issue.previousResource} → ${issue.currentResource}`
+                          : `Resource: ${issue.previousResource} → ${issue.currentResource}`
                       );
                     }
                     return (

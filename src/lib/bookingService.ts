@@ -31,6 +31,7 @@ import {
   getChairLabel,
   getConsecutiveHours,
   getConsecutiveSlotKeys,
+  isBridalServiceSelection,
   getEligibleChairsForSelection,
   getHoursForChair,
   getMinHourForChair,
@@ -78,6 +79,7 @@ export {
   getTodayDateString,
   getHoursForChair,
   getMinHourForChair,
+  isBridalServiceSelection,
   getEligibleChairsForSelection,
   localizeBookingErrorMessage,
   getChairLabel,
@@ -257,25 +259,6 @@ export function getUpcomingDates(
     });
   }
   return list;
-}
-
-export function isBridalServiceSelection(serviceId: string, serviceName = ''): boolean {
-  const hay = `${serviceId} ${serviceName}`.toLowerCase();
-  if (hay.includes('pre-bridal') || hay.includes('pre bridal')) {
-    return false;
-  }
-  if (serviceId.toLowerCase().startsWith('mk-')) {
-    return true;
-  }
-  return (
-    hay.includes('bridal') ||
-    hay.includes('muhurtham') ||
-    hay.includes('reception') ||
-    hay.includes('saree') ||
-    hay.includes('party') ||
-    hay.includes('event') ||
-    hay.includes('airbrush')
-  );
 }
 
 export function canModifyBookingOnline(target: {

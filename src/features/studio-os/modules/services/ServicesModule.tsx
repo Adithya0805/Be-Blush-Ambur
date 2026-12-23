@@ -7,7 +7,7 @@ import { hasLegacyCatalogueDraft } from '../../../../lib/servicesCatalog';
 import { planCatalogueChanges } from '../../../../lib/catalogueChangePlan';
 import { useCatalogueDraftWorkspace } from '../../hooks/useCatalogueDraftWorkspace';
 import { AdminButton, AdminCard, AdminSearchInput, AdminSelect, AdminStatusBadge } from '../../components/ui';
-import { catalogueCsv, catalogueQuality, selectCatalogueRows, type CatalogueFilter, type CatalogueSort } from './servicesRules';
+import { catalogueCsv, catalogueQuality, selectCatalogueRows, type CatalogueDurationFilter, type CatalogueFilter, type CatalogueResourceFilter, type CatalogueSort } from './servicesRules';
 import { groupLabel, reviewDrawerCopy, servicesCopy } from './servicesI18n';
 import { ServiceEditorDrawer } from './ServiceEditorDrawer';
 import { ServicePreviewDrawer } from './ServicePreviewDrawer';
@@ -25,6 +25,8 @@ export function ServicesModule({lang,reloadSignal,onToast}:Props) {
  const [filter,setFilter]=useState<CatalogueFilter>('all');
  const [sort,setSort]=useState<CatalogueSort>('order');
  const [priceType,setPriceType]=useState<'all'|'fixed'|'starting'>('all');
+ const [resource,setResource]=useState<CatalogueResourceFilter>('all');
+ const [durationBucket,setDurationBucket]=useState<CatalogueDurationFilter>('all');
  const [page,setPage]=useState(1);
  const [editor,setEditor]=useState<{initial:CatalogServiceRecord|null}|null>(null);
  const [previewId,setPreviewId]=useState<string|null>(null);
@@ -36,12 +38,12 @@ export function ServicesModule({lang,reloadSignal,onToast}:Props) {
  const plan=useMemo(()=>w?planCatalogueChanges(w.base,w.draft,w.current):null,[w]);
  const changedIds=useMemo(()=>new Set([...(plan?.changes.map(x=>x.id)??[]),...(plan?.issues.map(x=>x.id)??[])]),[plan]);
  const publishedIds=useMemo(()=>new Set(current.filter(x=>x.published).map(x=>x.id)),[current]);
- const filtered=useMemo(()=>selectCatalogueRows(rows,{search,category,filter,sort,priceType,changedIds,publishedIds,lang}),[rows,search,category,filter,sort,priceType,changedIds,publishedIds,lang]);
+ const filtered=useMemo(()=>selectCatalogueRows(rows,{search,category,filter,sort,priceType,resource,durationBucket,changedIds,publishedIds,lang}),[rows,search,category,filter,sort,priceType,resource,durationBucket,changedIds,publishedIds,lang]);
  const pages=Math.max(1,Math.ceil(filtered.length/PAGE_SIZE)),activePage=Math.min(page,pages);
  const visible=filtered.slice((activePage-1)*PAGE_SIZE,activePage*PAGE_SIZE);
  const pending=changedIds.size;
  const metrics=[{label:c.published,value:publishedIds.size},{label:c.draft,value:pending},{label:c.categories,value:new Set(rows.map(r=>r.categoryId)).size},{label:c.review,value:rows.filter(r=>catalogueQuality(r).length>0).length}];
- const setFilters=()=>{setSearch('');setCategory('all');setFilter('all');setSort('order');setPriceType('all');setPage(1);};
+ const setFilters=()=>{setSearch('');setCategory('all');setFilter('all');setSort('order');setPriceType('all');setResource('all');setDurationBucket('all');setPage(1);};
  const stage=(next:CatalogServiceRecord[])=>{state.stage(next);onToast(c.updated);};
  const save=(record:CatalogServiceRecord)=>{
    if(!w||!ready)throw new Error(c.unavailable);
@@ -101,10 +103,12 @@ export function ServicesModule({lang,reloadSignal,onToast}:Props) {
      <section className="bg-white border border-[#E2E8E5] rounded-xl min-w-0 overflow-hidden">
        <div className="p-3 sm:p-4 space-y-3 border-b border-[#E2E8E5]">
          <AdminSearchInput value={search} onChange={v=>{setSearch(v);setPage(1);}} placeholder={c.search} ariaLabel={c.search}/>
-         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
            <AdminSelect className="xl:hidden" aria-label={c.category} value={category} onChange={e=>{setCategory(e.target.value);setPage(1);}}>{categoryOptions.map(opt=><option key={opt.id} value={opt.id}>{opt.label}</option>)}</AdminSelect>
            <AdminSelect aria-label={c.visibility} value={filter} onChange={e=>{setFilter(e.target.value as CatalogueFilter);setPage(1);}}><option value="all">{c.all}</option><option value="published">{c.published}</option><option value="hidden">{c.hidden}</option><option value="changed">{c.changed}</option><option value="review">{c.quality}</option></AdminSelect>
            <AdminSelect aria-label={c.priceType} value={priceType} onChange={e=>{setPriceType(e.target.value as typeof priceType);setPage(1);}}><option value="all">{c.priceType}</option><option value="fixed">{c.fixed}</option><option value="starting">{c.starting}</option></AdminSelect>
+           <AdminSelect aria-label={lang==='ta'?'இருக்கை வகை':'Resource'} value={resource} onChange={e=>{setResource(e.target.value as CatalogueResourceFilter);setPage(1);}}><option value="all">{lang==='ta'?'அனைத்து இருக்கைகள்':'All resources'}</option><option value="salon">{lang==='ta'?'சலூன் இருக்கை':'Salon chair'}</option><option value="bridal">{lang==='ta'?'மணப்பெண் அறை':'Bridal suite'}</option></AdminSelect>
+           <AdminSelect aria-label={c.duration} value={durationBucket} onChange={e=>{setDurationBucket(e.target.value as CatalogueDurationFilter);setPage(1);}}><option value="all">{c.duration}</option><option value="short">{lang==='ta'?'≤ 30 நிமி':'≤ 30 min'}</option><option value="medium">{lang==='ta'?'31–90 நிமி':'31–90 min'}</option><option value="long">{lang==='ta'?'91–360 நிமி':'91–360 min'}</option><option value="enquiry">{lang==='ta'?'> 360 நிமி (விசாரணை)':'> 360 min (enquiry)'}</option></AdminSelect>
            <AdminSelect aria-label={c.sort} value={sort} onChange={e=>{setSort(e.target.value as CatalogueSort);setPage(1);}}><option value="order">{c.order}</option><option value="name">{c.name}</option><option value="price">{c.price}</option><option value="duration">{c.duration}</option></AdminSelect>
          </div>
          <div className="flex flex-wrap justify-between items-center gap-2"><p className="text-xs text-[#64748B]">{ready?filtered.length+' '+c.of+' '+rows.length:c.unknown}</p><div className="flex flex-wrap gap-2"><AdminButton variant="ghost" size="sm" onClick={setFilters}>{c.reset}</AdminButton><AdminButton variant="outline" size="sm" disabled={!ready||!filtered.length} onClick={exportRows} icon={<Download className="size-3.5"/>}>{c.export}</AdminButton></div></div>

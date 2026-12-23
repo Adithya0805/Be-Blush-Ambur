@@ -1,56 +1,82 @@
 -- ============================================================================
--- BE BLUSH 3.0 — Studio OS (Phase 2B.3)
+-- BE BLUSH 3.0 — Studio OS (Phase 2B.4 Hardened Proposal)
 -- PROPOSAL ONLY — DO NOT PLACE IN supabase/migrations/ OR APPLY TO PRODUCTION
 -- ============================================================================
--- Purpose: Extend public.create_booking_request (migration 012) with optional
---          expected total price and expected total duration checks so the
---          booking transaction itself guarantees a customer never silently
---          books at a higher price or longer duration published concurrently
---          between step review and submission.
+-- Versioned Booking Contract: public.create_booking_request_v2
 --
--- Existing migration 012 already:
---   - Validates published service IDs
---   - Computes authoritative price_inr & estimated_minutes from public.services
---   - Enforces chair eligibility, 360-minute cap, operating hours & holidays
---   - Serializes durable idempotency via pg_advisory_xact_lock + bookings row lock
+-- Why a versioned contract (instead of breaking migration 012 in-place):
+--   - Existing production clients continue calling `create_booking_request`
+--     safely during a controlled canary/rollout window.
+--   - New clients call `create_booking_request_v2` which REQUIRES explicit
+--     customer-accepted catalogue snapshots (aggregate + per-service).
+--   - Legacy `create_booking_request` is retired only after 100% client
+--     rollout and verification (revoke EXECUTE, then drop in a later release).
 --
--- What this proposal adds (separate approval required):
---   - New optional parameters:
---       p_expected_price_inr INTEGER DEFAULT NULL
---       p_expected_duration_minutes INTEGER DEFAULT NULL
---   - Order of checks:
---       1. Durable idempotency check FIRST (so a retry of an ALREADY-CREATED
---          booking returns the original booking result even if service price
---          changed afterwards!).
---       2. Strict service lookup & authoritative totals calculation.
---       3. If p_expected_price_inr IS NOT NULL AND v_total_price <> p_expected_price_inr
---          -> RAISE EXCEPTION 'CATALOGUE_CHANGED: Service price has been updated.'
---             USING ERRCODE = '40001';
---       4. If p_expected_duration_minutes IS NOT NULL AND v_total_minutes <> p_expected_duration_minutes
---          -> RAISE EXCEPTION 'CATALOGUE_CHANGED: Service duration has been updated.'
---             USING ERRCODE = '40001';
---       5. Note: api/book-slot.ts must ALSO include expected price/duration in
---          requestHash ONLY for new attempts (or keep requestHash scoped to the
---          original attempt so retries match reliably), and map ERRCODE 40001 /
---          'CATALOGUE_CHANGED:' to HTTP 409 Conflict with structured metadata.
---
--- IMPORTANT:
---   Frontend refresh/revalidation alone CANNOT eliminate the TOCTOU race
---   between catalogue validation and booking commit. Only enforcing this
---   inside the PostgreSQL transaction eliminates the race.
+-- Key Phase 2B.4 requirements satisfied:
+--   1. Durable idempotency recovery runs FIRST (before reading `public.services`)
+--      so retrying a committed booking after a lost response ALWAYS returns the
+--      original booking even if prices/durations changed afterwards.
+--   2. Missing expected price, duration, or per-service snapshot is rejected
+--      for new v2 attempts (`ERRCODE = '22023'`).
+--   3. Per-service accepted snapshot verification detects offsetting edits
+--      (e.g. Service A +₹100, Service B -₹100) that keep aggregate totals equal.
+--   4. Starting-price semantics (`is_onwards`), resource eligibility (`bridal` vs
+--      `salon`), and service identity are verified inside the same transaction.
+--   5. Distinct error codes:
+--        - `CATALOGUE_CHANGED:` uses `ERRCODE = 'P0001'` (mapped by API to HTTP 409)
+--        - Genuine PostgreSQL serialization conflicts keep `ERRCODE = '40001'`
+--          so retry logic never confuses them with customer-review rejections.
+--   6. Request-hash strategy:
+--        SHA-256 over canonical `{ date, hour, chair, sorted serviceIds,
+--        customerPhone, customerName, notes, expectedPriceInr,
+--        expectedDurationMinutes, sorted expectedServices[] }`.
+--        Existing idempotency keys always match their ORIGINAL attempt hash.
 -- ============================================================================
 
--- Conceptual diff inside public.create_booking_request(...) after step 3:
+-- Conceptual signature (do NOT deploy without staging verification):
 /*
-  IF p_expected_price_inr IS NOT NULL AND v_total_price <> p_expected_price_inr THEN
-    RAISE EXCEPTION 'CATALOGUE_CHANGED: Service price was updated from ₹% to ₹%. Please review before booking.',
-      p_expected_price_inr, v_total_price
-      USING ERRCODE = '40001';
+CREATE OR REPLACE FUNCTION public.create_booking_request_v2(
+  p_date DATE,
+  p_time SMALLINT,
+  p_chair TEXT,
+  p_slot_count SMALLINT,
+  p_service_id TEXT,
+  p_customer_name TEXT,
+  p_customer_phone TEXT,
+  p_notes TEXT DEFAULT '',
+  p_service_ids TEXT[] DEFAULT NULL,
+  p_idempotency_key TEXT DEFAULT NULL,
+  p_request_hash TEXT DEFAULT NULL,
+  p_expected_price_inr INTEGER DEFAULT NULL,
+  p_expected_duration_minutes INTEGER DEFAULT NULL,
+  p_expected_services JSONB DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  -- 0. Durable idempotency check FIRST (identical lock order to migration 012:
+  --    advisory lock -> public.bookings FOR UPDATE -> return original result).
+
+  -- 1. Require explicit accepted snapshots for NEW v2 attempts.
+  IF p_expected_price_inr IS NULL
+     OR p_expected_duration_minutes IS NULL
+     OR p_expected_services IS NULL
+     OR jsonb_typeof(p_expected_services) <> 'array' THEN
+    RAISE EXCEPTION 'Expected accepted service price, duration, and snapshots are required.'
+      USING ERRCODE = '22023';
   END IF;
 
-  IF p_expected_duration_minutes IS NOT NULL AND v_total_minutes <> p_expected_duration_minutes THEN
-    RAISE EXCEPTION 'CATALOGUE_CHANGED: Service duration was updated from % min to % min. Please review before booking.',
-      p_expected_duration_minutes, v_total_minutes
-      USING ERRCODE = '40001';
-  END IF;
+  -- 2. Re-read authoritative published services & validate totals + per-service
+  --    (id, price, is_onwards, estimated_minutes, chair eligibility).
+  --    On mismatch:
+  --      RAISE EXCEPTION 'CATALOGUE_CHANGED: Service details were updated.'
+  --        USING ERRCODE = 'P0001';
+
+  -- 3. Preserve all migration 012 checks (rate limiting in API, 2-hold cap,
+  --    360-minute limit, operating hours, holidays, blocked slots, atomic insert).
+END;
+$$;
 */

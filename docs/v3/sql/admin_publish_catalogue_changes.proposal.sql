@@ -1,30 +1,36 @@
 -- ============================================================================
--- BE BLUSH 3.0 — Studio OS (Phase 2B.3)
+-- BE BLUSH 3.0 — Studio OS (Phase 2B.4 Hardened Proposal)
 -- PROPOSAL ONLY — DO NOT PLACE IN supabase/migrations/ OR APPLY TO PRODUCTION
 -- ============================================================================
--- Function: public.admin_publish_catalogue_changes
--- Purpose:  Atomically publish explicit changed service records (create,
---           update, unpublish) with deterministic row locking, optimistic
---           compare-and-swap verification, strict schema validation, and zero
---           destructive deletes.
+-- Companion table for durable publish-request idempotency / recovery:
+--   CREATE TABLE IF NOT EXISTS public.catalogue_publish_requests (
+--     request_id TEXT PRIMARY KEY,
+--     request_hash TEXT NOT NULL,
+--     actor_user_id UUID NOT NULL,
+--     response_json JSONB NOT NULL,
+--     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+--     expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '24 hours')
+--   );
+--   ALTER TABLE public.catalogue_publish_requests ENABLE ROW LEVEL SECURITY;
+--   (No public/authenticated direct table policies; accessed strictly via this
+--    SECURITY DEFINER RPC.)
 --
--- Security Model Justification (SECURITY DEFINER):
---   Preferred model is SECURITY INVOKER when table grants/RLS alone suffice.
---   However, to make this RPC the SOLE administrative write authority (by
---   removing direct authenticated INSERT/UPDATE/DELETE policies on
---   public.services in an approved companion migration below), SECURITY DEFINER
---   is required so authenticated admins can mutate public.services strictly
---   through this audited transaction while direct table writes are denied.
---
--- Hardening:
---   - SET search_path = public, pg_temp
---   - Schema-qualified table and helper references throughout
---   - Explicit caller authentication (auth.uid() IS NOT NULL)
---   - Explicit trusted authorization (public.is_studio_admin())
---   - REVOKE ALL FROM PUBLIC, anon
---   - GRANT EXECUTE TO authenticated (never anon)
---   - Optional future hardening (commented below): revoke direct write RLS on
---     public.services so no browser client can bypass this RPC.
+-- Key Phase 2B.4 hardening fixes:
+--   1. Strict JSON key-existence & NULL-safe type validation (no missing keys,
+--      prohibited nulls, wrong types, or non-integer numbers).
+--   2. Concurrency-safe 350-record capacity guard via transaction advisory lock
+--      `pg_advisory_xact_lock(hashtext('beblush:services:capacity'))`.
+--   3. Exact microsecond-precision opaque revision token (UTC ISO with .US) —
+--      never rounded to JavaScript millisecond precision.
+--   4. Durable publish-request idempotency so retries after a lost response
+--      return the original committed result instead of double-applying.
+--   5. Deterministic lock ordering:
+--        (a) idempotency advisory lock (`catpub:<request_id>`)
+--        (b) capacity advisory lock (`beblush:services:capacity`) when creates > 0
+--        (c) `public.services` rows in ascending `id` order (`FOR UPDATE`)
+--   6. Explicit auth + `public.is_studio_admin()`, `SET search_path = public, pg_temp`,
+--      `REVOKE ALL FROM PUBLIC, anon; GRANT EXECUTE TO authenticated;`
+--   7. Zero destructive deletes (prohibited by design).
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION public.admin_publish_catalogue_changes(
@@ -38,6 +44,8 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_req_id TEXT := btrim(coalesce(p_request_id, ''));
+  v_req_hash TEXT;
+  v_idem public.catalogue_publish_requests%ROWTYPE;
   v_change_count INTEGER;
   v_seen_ids TEXT[] := '{}';
   v_existing_ids TEXT[] := '{}';
@@ -48,10 +56,11 @@ DECLARE
   v_after JSONB;
   v_expected JSONB;
   v_locked public.services%ROWTYPE;
+  v_locked_rev TEXT;
   v_updated public.services%ROWTYPE;
   v_updated_rows JSONB := '[]'::JSONB;
+  v_result JSONB;
 
-  -- Validated target fields (matching public.services exact schema)
   v_category_id TEXT;
   v_category_label TEXT;
   v_subgroup_title TEXT;
@@ -73,27 +82,17 @@ DECLARE
   v_published BOOLEAN;
   v_sort_num NUMERIC;
   v_sort_order INTEGER;
-  v_expected_updated_at TEXT;
-  v_expected_price NUMERIC;
-  v_expected_minutes NUMERIC;
-  v_expected_published BOOLEAN;
-  v_expected_name TEXT;
-  v_expected_name_ta TEXT;
-  v_expected_category_id TEXT;
-  v_expected_category_label TEXT;
-  v_expected_subgroup_title TEXT;
-  v_expected_is_onwards BOOLEAN;
-  v_expected_qualifier TEXT;
-  v_expected_waxing_variant TEXT;
-  v_expected_booking_service_id TEXT;
-  v_expected_is_regular BOOLEAN;
-  v_expected_is_effective BOOLEAN;
-  v_expected_benefit_hint TEXT;
-  v_expected_benefit_hint_ta TEXT;
-  v_expected_sort_order NUMERIC;
+
+  v_expected_rev TEXT;
   v_max_catalog_services CONSTANT INTEGER := 350;
   v_current_total INTEGER;
   v_creates_count INTEGER := 0;
+  v_required_keys CONSTANT TEXT[] := ARRAY[
+    'id', 'category_id', 'category_label', 'subgroup_title', 'name',
+    'price', 'is_onwards', 'booking_service_id', 'estimated_minutes',
+    'is_regular_essential', 'is_effective_pick', 'published', 'sort_order'
+  ];
+  v_rk TEXT;
 BEGIN
   -- 1. Authentication & trusted administrator authorization
   IF auth.uid() IS NULL THEN
@@ -104,13 +103,32 @@ BEGIN
     RAISE EXCEPTION 'Administrator access required.' USING ERRCODE = '42501';
   END IF;
 
-  -- 2. Request-level validation
+  -- 2. Request-level validation & durable idempotency check
   IF v_req_id = '' OR length(v_req_id) > 128 OR v_req_id !~ '^[a-zA-Z0-9_-]+$' THEN
     RAISE EXCEPTION 'Invalid publish request identifier.' USING ERRCODE = '22023';
   END IF;
 
   IF p_changes IS NULL OR jsonb_typeof(p_changes) <> 'array' THEN
     RAISE EXCEPTION 'Changes payload must be a JSON array.' USING ERRCODE = '22023';
+  END IF;
+
+  v_req_hash := encode(extensions.digest(convert_to(p_changes::TEXT, 'UTF8'), 'sha256'), 'hex');
+
+  PERFORM pg_advisory_xact_lock(hashtext('catpub:' || v_req_id));
+  DELETE FROM public.catalogue_publish_requests WHERE expires_at <= now();
+
+  SELECT * INTO v_idem
+  FROM public.catalogue_publish_requests
+  WHERE request_id = v_req_id;
+
+  IF FOUND THEN
+    IF v_idem.request_hash IS DISTINCT FROM v_req_hash THEN
+      RAISE EXCEPTION 'CONFLICT: Publish request ID reused with different payload.' USING ERRCODE = '40001';
+    END IF;
+    IF v_idem.actor_user_id IS DISTINCT FROM auth.uid() THEN
+      RAISE EXCEPTION 'Administrator access required.' USING ERRCODE = '42501';
+    END IF;
+    RETURN v_idem.response_json;
   END IF;
 
   v_change_count := jsonb_array_length(p_changes);
@@ -122,18 +140,26 @@ BEGIN
     RAISE EXCEPTION 'Too many catalogue changes in one transaction.' USING ERRCODE = '22023';
   END IF;
 
-  -- 3. Pre-pass: validate structure, detect duplicate IDs, collect existing IDs
+  -- 3. Pre-pass: strict key existence, NULL-safe types, duplicate ID check
   FOR v_item IN SELECT value FROM jsonb_array_elements(p_changes) LOOP
-    IF jsonb_typeof(v_item) <> 'object' THEN
+    IF v_item IS NULL OR jsonb_typeof(v_item) <> 'object' THEN
       RAISE EXCEPTION 'Each change entry must be a JSON object.' USING ERRCODE = '22023';
     END IF;
 
-    v_kind := btrim(coalesce(v_item->>'kind', ''));
+    IF NOT (v_item ? 'kind' AND v_item ? 'id' AND v_item ? 'after') THEN
+      RAISE EXCEPTION 'Change entry is missing required fields (kind, id, after).' USING ERRCODE = '22023';
+    END IF;
+
+    IF jsonb_typeof(v_item->'kind') <> 'string' OR jsonb_typeof(v_item->'id') <> 'string' THEN
+      RAISE EXCEPTION 'Change kind and id must be strings.' USING ERRCODE = '22023';
+    END IF;
+
+    v_kind := btrim(v_item->>'kind');
     IF v_kind NOT IN ('create', 'update', 'unpublish') THEN
       RAISE EXCEPTION 'Unsupported change kind: %. Deletion is prohibited.', v_kind USING ERRCODE = '22023';
     END IF;
 
-    v_id := btrim(coalesce(v_item->>'id', ''));
+    v_id := btrim(v_item->>'id');
     IF length(v_id) < 2 OR length(v_id) > 64 OR v_id !~ '^[a-zA-Z0-9_-]+$' THEN
       RAISE EXCEPTION 'Invalid service ID format.' USING ERRCODE = '22023';
     END IF;
@@ -143,17 +169,28 @@ BEGIN
     END IF;
     v_seen_ids := array_append(v_seen_ids, v_id);
 
+    IF jsonb_typeof(v_item->'after') <> 'object' THEN
+      RAISE EXCEPTION 'Target service record must be a JSON object for %.', v_id USING ERRCODE = '22023';
+    END IF;
+
+    FOREACH v_rk IN ARRAY v_required_keys LOOP
+      IF NOT ((v_item->'after') ? v_rk) OR jsonb_typeof((v_item->'after')->v_rk) = 'null' THEN
+        RAISE EXCEPTION 'Missing or null required field "%" for service %.', v_rk, v_id USING ERRCODE = '22023';
+      END IF;
+    END LOOP;
+
     IF v_kind = 'create' THEN
       v_creates_count := v_creates_count + 1;
     ELSE
       v_existing_ids := array_append(v_existing_ids, v_id);
-      IF jsonb_typeof(v_item->'expected') <> 'object' THEN
+      IF NOT (v_item ? 'expected') OR jsonb_typeof(v_item->'expected') <> 'object' THEN
         RAISE EXCEPTION 'Expected original snapshot is required for service %.', v_id USING ERRCODE = '22023';
       END IF;
-    END IF;
-
-    IF jsonb_typeof(v_item->'after') <> 'object' THEN
-      RAISE EXCEPTION 'Target service record is required for service %.', v_id USING ERRCODE = '22023';
+      FOREACH v_rk IN ARRAY v_required_keys LOOP
+        IF NOT ((v_item->'expected') ? v_rk) OR jsonb_typeof((v_item->'expected')->v_rk) = 'null' THEN
+          RAISE EXCEPTION 'Missing or null expected field "%" for service %.', v_rk, v_id USING ERRCODE = '22023';
+        END IF;
+      END LOOP;
     END IF;
 
     IF coalesce(v_item->'after'->>'id', '') <> v_id THEN
@@ -161,8 +198,16 @@ BEGIN
     END IF;
   END LOOP;
 
-  -- 4. Lock all affected existing rows in deterministic ascending ID order
-  --    (prevents deadlocks between concurrent admin publish transactions)
+  -- 4. Concurrency-safe capacity lock BEFORE counting creates
+  IF v_creates_count > 0 THEN
+    PERFORM pg_advisory_xact_lock(hashtext('beblush:services:capacity'));
+    SELECT count(*)::INTEGER INTO v_current_total FROM public.services;
+    IF v_current_total + v_creates_count > v_max_catalog_services THEN
+      RAISE EXCEPTION 'Catalogue limit (%) would be exceeded.', v_max_catalog_services USING ERRCODE = '22023';
+    END IF;
+  END IF;
+
+  -- 5. Deterministic row locks in ascending ID order
   IF array_length(v_existing_ids, 1) > 0 THEN
     PERFORM s.id
     FROM public.services AS s
@@ -171,126 +216,79 @@ BEGIN
     FOR UPDATE;
   END IF;
 
-  -- 5. Enforce catalogue max size bound on creates
-  IF v_creates_count > 0 THEN
-    SELECT count(*)::INTEGER INTO v_current_total FROM public.services;
-    IF v_current_total + v_creates_count > v_max_catalog_services THEN
-      RAISE EXCEPTION 'Catalogue limit (%) would be exceeded.', v_max_catalog_services USING ERRCODE = '22023';
-    END IF;
-  END IF;
-
-  -- 6. Validate every entry against schema constraints & expected locked state,
-  --    then apply mutations inside this single transaction.
+  -- 6. Validate and mutate inside this single transaction
   FOR v_item IN
     SELECT elem.value
     FROM jsonb_array_elements(p_changes) AS elem(value)
-    ORDER BY btrim(coalesce(elem.value->>'id', '')) ASC
+    ORDER BY btrim(elem.value->>'id') ASC
   LOOP
     v_kind := btrim(v_item->>'kind');
     v_id := btrim(v_item->>'id');
     v_after := v_item->'after';
     v_expected := v_item->'expected';
 
-    -- Extract & strictly validate fields (NO silent clamping or coercion)
-    v_category_id := btrim(coalesce(v_after->>'category_id', ''));
+    -- Strict field type & bound checks (NO silent clamping)
+    v_category_id := btrim(v_after->>'category_id');
     IF NOT EXISTS (SELECT 1 FROM public.categories AS c WHERE c.id = v_category_id) THEN
-      RAISE EXCEPTION 'Invalid category reference for service %: %', v_id, v_category_id USING ERRCODE = '22023';
+      RAISE EXCEPTION 'Invalid category reference for service %.', v_id USING ERRCODE = '22023';
     END IF;
 
-    v_category_label := btrim(coalesce(v_after->>'category_label', ''));
-    IF length(v_category_label) < 1 OR length(v_category_label) > 40 THEN
-      RAISE EXCEPTION 'Invalid category_label for service %.', v_id USING ERRCODE = '22023';
-    END IF;
-
-    v_subgroup_title := btrim(coalesce(v_after->>'subgroup_title', ''));
-    IF length(v_subgroup_title) < 1 OR length(v_subgroup_title) > 60 THEN
-      RAISE EXCEPTION 'Invalid subgroup_title for service %.', v_id USING ERRCODE = '22023';
-    END IF;
-
-    v_name := btrim(coalesce(v_after->>'name', ''));
-    IF length(v_name) < 2 OR length(v_name) > 80 THEN
-      RAISE EXCEPTION 'Invalid English name length for service %.', v_id USING ERRCODE = '22023';
-    END IF;
-
+    v_category_label := btrim(v_after->>'category_label');
+    v_subgroup_title := btrim(v_after->>'subgroup_title');
+    v_name := btrim(v_after->>'name');
     v_name_ta := nullif(btrim(coalesce(v_after->>'name_ta', '')), '');
-    IF v_name_ta IS NOT NULL AND length(v_name_ta) > 100 THEN
-      RAISE EXCEPTION 'Tamil name exceeds 100 characters for service %.', v_id USING ERRCODE = '22023';
-    END IF;
-
-    IF jsonb_typeof(v_after->'price') <> 'number' THEN
-      RAISE EXCEPTION 'Price must be a numeric integer for service %.', v_id USING ERRCODE = '22023';
-    END IF;
-    v_price_num := (v_after->>'price')::NUMERIC;
-    IF v_price_num <> trunc(v_price_num) OR v_price_num < 0 OR v_price_num > 500000 THEN
-      RAISE EXCEPTION 'Price must be a whole INR integer between 0 and 500000 for service %.', v_id USING ERRCODE = '22023';
-    END IF;
-    v_price := v_price_num::INTEGER;
-
-    IF jsonb_typeof(v_after->'is_onwards') <> 'boolean' THEN
-      RAISE EXCEPTION 'is_onwards must be a boolean for service %.', v_id USING ERRCODE = '22023';
-    END IF;
-    v_is_onwards := (v_after->>'is_onwards')::BOOLEAN;
-
-    v_price_display := '₹' || trim(to_char(v_price, 'FM999,999,990')) || CASE WHEN v_is_onwards THEN ' onwards' ELSE '' END;
-
     v_qualifier := nullif(btrim(coalesce(v_after->>'qualifier', '')), '');
-    IF v_qualifier IS NOT NULL AND length(v_qualifier) > 40 THEN
-      RAISE EXCEPTION 'Qualifier exceeds 40 characters for service %.', v_id USING ERRCODE = '22023';
-    END IF;
-
     v_waxing_variant := nullif(btrim(coalesce(v_after->>'waxing_variant', '')), '');
-    IF v_waxing_variant IS NOT NULL AND v_waxing_variant NOT IN ('hot', 'flavour', 'rollon') THEN
-      RAISE EXCEPTION 'Invalid waxing_variant for service %.', v_id USING ERRCODE = '22023';
+    v_booking_service_id := btrim(v_after->>'booking_service_id');
+    v_benefit_hint := nullif(btrim(coalesce(v_after->>'benefit_hint', '')), '');
+    v_benefit_hint_ta := nullif(btrim(coalesce(v_after->>'benefit_hint_ta', '')), '');
+
+    IF length(v_category_label) NOT BETWEEN 1 AND 40
+       OR length(v_subgroup_title) NOT BETWEEN 1 AND 60
+       OR length(v_name) NOT BETWEEN 2 AND 80
+       OR (v_name_ta IS NOT NULL AND length(v_name_ta) > 100)
+       OR (v_qualifier IS NOT NULL AND length(v_qualifier) > 40)
+       OR (v_waxing_variant IS NOT NULL AND v_waxing_variant NOT IN ('hot', 'flavour', 'rollon'))
+       OR length(v_booking_service_id) NOT BETWEEN 1 AND 40
+       OR (v_benefit_hint IS NOT NULL AND length(v_benefit_hint) > 140)
+       OR (v_benefit_hint_ta IS NOT NULL AND length(v_benefit_hint_ta) > 160) THEN
+      RAISE EXCEPTION 'Text field constraint violated for service %.', v_id USING ERRCODE = '22023';
     END IF;
 
-    v_booking_service_id := btrim(coalesce(v_after->>'booking_service_id', ''));
-    IF length(v_booking_service_id) < 1 OR length(v_booking_service_id) > 40 THEN
-      RAISE EXCEPTION 'Invalid booking_service_id for service %.', v_id USING ERRCODE = '22023';
-    END IF;
-
-    IF jsonb_typeof(v_after->'estimated_minutes') <> 'number' THEN
-      RAISE EXCEPTION 'estimated_minutes must be a numeric integer for service %.', v_id USING ERRCODE = '22023';
-    END IF;
-    v_est_min_num := (v_after->>'estimated_minutes')::NUMERIC;
-    IF v_est_min_num <> trunc(v_est_min_num) OR v_est_min_num < 5 OR v_est_min_num > 480 THEN
-      RAISE EXCEPTION 'Duration must be a whole integer between 5 and 480 minutes for service %.', v_id USING ERRCODE = '22023';
-    END IF;
-    v_estimated_minutes := v_est_min_num::INTEGER;
-
-    IF jsonb_typeof(v_after->'is_regular_essential') <> 'boolean'
+    IF jsonb_typeof(v_after->'price') <> 'number'
+       OR jsonb_typeof(v_after->'estimated_minutes') <> 'number'
+       OR jsonb_typeof(v_after->'sort_order') <> 'number'
+       OR jsonb_typeof(v_after->'is_onwards') <> 'boolean'
+       OR jsonb_typeof(v_after->'is_regular_essential') <> 'boolean'
        OR jsonb_typeof(v_after->'is_effective_pick') <> 'boolean'
        OR jsonb_typeof(v_after->'published') <> 'boolean' THEN
-      RAISE EXCEPTION 'Boolean flags are invalid for service %.', v_id USING ERRCODE = '22023';
+      RAISE EXCEPTION 'Invalid field types for service %.', v_id USING ERRCODE = '22023';
     END IF;
+
+    v_price_num := (v_after->>'price')::NUMERIC;
+    v_est_min_num := (v_after->>'estimated_minutes')::NUMERIC;
+    v_sort_num := (v_after->>'sort_order')::NUMERIC;
+
+    IF v_price_num <> trunc(v_price_num) OR v_price_num < 0 OR v_price_num > 500000
+       OR v_est_min_num <> trunc(v_est_min_num) OR v_est_min_num < 5 OR v_est_min_num > 480
+       OR v_sort_num <> trunc(v_sort_num) OR v_sort_num < 0 OR v_sort_num > 10000 THEN
+      RAISE EXCEPTION 'Numeric bounds violated for service %.', v_id USING ERRCODE = '22023';
+    END IF;
+
+    v_price := v_price_num::INTEGER;
+    v_estimated_minutes := v_est_min_num::INTEGER;
+    v_sort_order := v_sort_num::INTEGER;
+    v_is_onwards := (v_after->>'is_onwards')::BOOLEAN;
     v_is_regular_essential := (v_after->>'is_regular_essential')::BOOLEAN;
     v_is_effective_pick := (v_after->>'is_effective_pick')::BOOLEAN;
     v_published := (v_after->>'published')::BOOLEAN;
+    v_price_display := '₹' || trim(to_char(v_price, 'FM999,999,990')) || CASE WHEN v_is_onwards THEN ' onwards' ELSE '' END;
 
     IF v_kind = 'unpublish' AND v_published IS TRUE THEN
       RAISE EXCEPTION 'Unpublish change must set published = false for service %.', v_id USING ERRCODE = '22023';
     END IF;
 
-    v_benefit_hint := nullif(btrim(coalesce(v_after->>'benefit_hint', '')), '');
-    IF v_benefit_hint IS NOT NULL AND length(v_benefit_hint) > 140 THEN
-      RAISE EXCEPTION 'benefit_hint exceeds 140 characters for service %.', v_id USING ERRCODE = '22023';
-    END IF;
-
-    v_benefit_hint_ta := nullif(btrim(coalesce(v_after->>'benefit_hint_ta', '')), '');
-    IF v_benefit_hint_ta IS NOT NULL AND length(v_benefit_hint_ta) > 160 THEN
-      RAISE EXCEPTION 'benefit_hint_ta exceeds 160 characters for service %.', v_id USING ERRCODE = '22023';
-    END IF;
-
-    IF jsonb_typeof(v_after->'sort_order') <> 'number' THEN
-      RAISE EXCEPTION 'sort_order must be a numeric integer for service %.', v_id USING ERRCODE = '22023';
-    END IF;
-    v_sort_num := (v_after->>'sort_order')::NUMERIC;
-    IF v_sort_num <> trunc(v_sort_num) OR v_sort_num < 0 OR v_sort_num > 10000 THEN
-      RAISE EXCEPTION 'sort_order must be a whole integer between 0 and 10000 for service %.', v_id USING ERRCODE = '22023';
-    END IF;
-    v_sort_order := v_sort_num::INTEGER;
-
     IF v_kind = 'create' THEN
-      -- Protected by PRIMARY KEY (id) uniqueness constraint
       BEGIN
         INSERT INTO public.services (
           id, category_id, category_label, subgroup_title,
@@ -311,58 +309,36 @@ BEGIN
           RAISE EXCEPTION 'CONFLICT: Service ID already exists: %', v_id USING ERRCODE = '40001';
       END;
     ELSE
-      -- Re-read already-locked row
-      SELECT * INTO v_locked
-      FROM public.services AS s
-      WHERE s.id = v_id;
-
+      SELECT * INTO v_locked FROM public.services AS s WHERE s.id = v_id;
       IF NOT FOUND THEN
         RAISE EXCEPTION 'CONFLICT: Service no longer exists on server: %', v_id USING ERRCODE = '40001';
       END IF;
 
-      -- Optimistic compare-and-swap against expected original values
-      v_expected_updated_at := nullif(btrim(coalesce(v_expected->>'updated_at', '')), '');
-      IF v_expected_updated_at IS NOT NULL THEN
-        IF v_locked.updated_at <> v_expected_updated_at::TIMESTAMPTZ THEN
-          RAISE EXCEPTION 'CONFLICT: Concurrent modification detected for service % (revision mismatch).', v_id USING ERRCODE = '40001';
-        END IF;
+      -- Exact microsecond-precision opaque revision token comparison
+      v_locked_rev := to_char(v_locked.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"');
+      v_expected_rev := nullif(btrim(coalesce(v_expected->>'revision_token', '')), '');
+      IF v_expected_rev IS NOT NULL AND v_locked_rev IS DISTINCT FROM v_expected_rev THEN
+        RAISE EXCEPTION 'CONFLICT: Revision mismatch for service %.', v_id USING ERRCODE = '40001';
       END IF;
 
-      v_expected_name := v_expected->>'name';
-      v_expected_name_ta := nullif(v_expected->>'name_ta', '');
-      v_expected_category_id := v_expected->>'category_id';
-      v_expected_category_label := v_expected->>'category_label';
-      v_expected_subgroup_title := v_expected->>'subgroup_title';
-      v_expected_price := (v_expected->>'price')::NUMERIC;
-      v_expected_is_onwards := (v_expected->>'is_onwards')::BOOLEAN;
-      v_expected_qualifier := nullif(v_expected->>'qualifier', '');
-      v_expected_waxing_variant := nullif(v_expected->>'waxing_variant', '');
-      v_expected_booking_service_id := v_expected->>'booking_service_id';
-      v_expected_minutes := (v_expected->>'estimated_minutes')::NUMERIC;
-      v_expected_is_regular := (v_expected->>'is_regular_essential')::BOOLEAN;
-      v_expected_is_effective := (v_expected->>'is_effective_pick')::BOOLEAN;
-      v_expected_benefit_hint := nullif(v_expected->>'benefit_hint', '');
-      v_expected_benefit_hint_ta := nullif(v_expected->>'benefit_hint_ta', '');
-      v_expected_published := (v_expected->>'published')::BOOLEAN;
-      v_expected_sort_order := (v_expected->>'sort_order')::NUMERIC;
-
-      IF v_locked.name IS DISTINCT FROM v_expected_name
-         OR v_locked.name_ta IS DISTINCT FROM v_expected_name_ta
-         OR v_locked.category_id IS DISTINCT FROM v_expected_category_id
-         OR v_locked.category_label IS DISTINCT FROM v_expected_category_label
-         OR v_locked.subgroup_title IS DISTINCT FROM v_expected_subgroup_title
-         OR v_locked.price IS DISTINCT FROM v_expected_price::INTEGER
-         OR v_locked.is_onwards IS DISTINCT FROM v_expected_is_onwards
-         OR v_locked.qualifier IS DISTINCT FROM v_expected_qualifier
-         OR v_locked.waxing_variant IS DISTINCT FROM v_expected_waxing_variant
-         OR v_locked.booking_service_id IS DISTINCT FROM v_expected_booking_service_id
-         OR v_locked.estimated_minutes IS DISTINCT FROM v_expected_minutes::INTEGER
-         OR v_locked.is_regular_essential IS DISTINCT FROM v_expected_is_regular
-         OR v_locked.is_effective_pick IS DISTINCT FROM v_expected_is_effective
-         OR v_locked.benefit_hint IS DISTINCT FROM v_expected_benefit_hint
-         OR v_locked.benefit_hint_ta IS DISTINCT FROM v_expected_benefit_hint_ta
-         OR v_locked.published IS DISTINCT FROM v_expected_published
-         OR v_locked.sort_order IS DISTINCT FROM v_expected_sort_order::INTEGER THEN
+      -- Raw database column compare-and-swap
+      IF v_locked.name IS DISTINCT FROM (v_expected->>'name')
+         OR v_locked.name_ta IS DISTINCT FROM nullif(v_expected->>'name_ta', '')
+         OR v_locked.category_id IS DISTINCT FROM (v_expected->>'category_id')
+         OR v_locked.category_label IS DISTINCT FROM (v_expected->>'category_label')
+         OR v_locked.subgroup_title IS DISTINCT FROM (v_expected->>'subgroup_title')
+         OR v_locked.price IS DISTINCT FROM ((v_expected->>'price')::NUMERIC)::INTEGER
+         OR v_locked.is_onwards IS DISTINCT FROM (v_expected->>'is_onwards')::BOOLEAN
+         OR v_locked.qualifier IS DISTINCT FROM nullif(v_expected->>'qualifier', '')
+         OR v_locked.waxing_variant IS DISTINCT FROM nullif(v_expected->>'waxing_variant', '')
+         OR v_locked.booking_service_id IS DISTINCT FROM (v_expected->>'booking_service_id')
+         OR v_locked.estimated_minutes IS DISTINCT FROM ((v_expected->>'estimated_minutes')::NUMERIC)::INTEGER
+         OR v_locked.is_regular_essential IS DISTINCT FROM (v_expected->>'is_regular_essential')::BOOLEAN
+         OR v_locked.is_effective_pick IS DISTINCT FROM (v_expected->>'is_effective_pick')::BOOLEAN
+         OR v_locked.benefit_hint IS DISTINCT FROM nullif(v_expected->>'benefit_hint', '')
+         OR v_locked.benefit_hint_ta IS DISTINCT FROM nullif(v_expected->>'benefit_hint_ta', '')
+         OR v_locked.published IS DISTINCT FROM (v_expected->>'published')::BOOLEAN
+         OR v_locked.sort_order IS DISTINCT FROM ((v_expected->>'sort_order')::NUMERIC)::INTEGER THEN
         RAISE EXCEPTION 'CONFLICT: Concurrent modification detected for service %.', v_id USING ERRCODE = '40001';
       END IF;
 
@@ -391,34 +367,27 @@ BEGIN
     END IF;
 
     v_affected_ids := array_append(v_affected_ids, v_updated.id);
-    v_updated_rows := v_updated_rows || jsonb_build_array(to_jsonb(v_updated));
+    v_updated_rows := v_updated_rows || jsonb_build_array(
+      to_jsonb(v_updated) || jsonb_build_object(
+        'revision_token',
+        to_char(v_updated.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+      )
+    );
   END LOOP;
 
-  RETURN jsonb_build_object(
+  v_result := jsonb_build_object(
     'request_id', v_req_id,
     'affected_ids', to_jsonb(v_affected_ids),
     'affected_count', coalesce(array_length(v_affected_ids, 1), 0),
     'services', v_updated_rows
   );
+
+  INSERT INTO public.catalogue_publish_requests (request_id, request_hash, actor_user_id, response_json)
+  VALUES (v_req_id, v_req_hash, auth.uid(), v_result);
+
+  RETURN v_result;
 END;
 $$;
 
--- Restrict RPC execution strictly to authenticated users (internal check requires admin role)
 REVOKE ALL ON FUNCTION public.admin_publish_catalogue_changes(TEXT, JSONB) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_publish_catalogue_changes(TEXT, JSONB) TO authenticated;
-
--- ============================================================================
--- COMPANION HARDENING (REQUIRED FOR "SOLE WRITE AUTHORITY" CLAIM):
--- Currently migration 002 grants:
---   CREATE POLICY services_admin_write ON public.services
---     FOR ALL TO authenticated
---     USING (public.is_studio_admin()) WITH CHECK (public.is_studio_admin());
---
--- Until that policy is removed/narrowed in an approved migration, an
--- authenticated admin client could still issue direct REST writes bypassing
--- admin_publish_catalogue_changes.
---
--- Uncomment ONLY when approved alongside production deployment:
---   DROP POLICY IF EXISTS services_admin_write ON public.services;
---   REVOKE INSERT, UPDATE, DELETE ON TABLE public.services FROM anon, authenticated;
--- ============================================================================

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, RotateCcw, Send } from 'lucide-react';
 import type { PortalLanguage } from '../../../../onboarding/types';
 import {
@@ -58,6 +58,31 @@ export function ServiceReviewDrawer({
   const fields = fieldLabelCopy[lang];
   const conflicts = conflictKindCopy[lang];
   const [confirmed, setConfirmed] = useState(false);
+
+  const planSignature = useMemo(
+    () =>
+      JSON.stringify({
+        changes: (plan?.changes ?? []).map((ch) => ({
+          id: ch.id,
+          kind: ch.kind,
+          price: ch.after.price,
+          isOnwards: ch.after.isOnwards,
+          minutes: ch.after.estimatedMinutes,
+          published: ch.after.published,
+          categoryId: ch.after.categoryId,
+          bookingServiceId: ch.after.bookingServiceId,
+          name: ch.after.name,
+          nameTa: ch.after.nameTa,
+        })),
+        issues: (plan?.issues ?? []).map((i) => `${i.id}:${i.kind}:${i.source}`),
+      }),
+    [plan]
+  );
+
+  // Reset confirmation whenever the reviewed payload changes
+  useEffect(() => {
+    setConfirmed(false);
+  }, [planSignature, open]);
 
   const baseById = useMemo(() => new Map(base.map((row) => [row.id, row])), [base]);
   const currentById = useMemo(() => new Map(current.map((row) => [row.id, row])), [current]);

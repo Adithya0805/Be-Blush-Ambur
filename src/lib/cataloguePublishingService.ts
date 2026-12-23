@@ -125,6 +125,13 @@ export type CataloguePublishOutcome =
       requestId: string;
       affectedIds: string[];
       message: string;
+    }
+  | {
+      status: 'reconciliation-required';
+      requestId: string;
+      affectedIds: string[];
+      mismatchedIds: string[];
+      message: string;
     };
 
 export interface ExecuteAtomicPublishOptions {
@@ -492,12 +499,39 @@ function classifyRpcError(
   };
 }
 
+function recordsMatchApprovedPayload(
+  persisted: CatalogServiceRecord,
+  approved: CatalogueDbServicePayload
+): boolean {
+  return (
+    persisted.id === approved.id &&
+    persisted.categoryId === approved.category_id &&
+    persisted.categoryLabel.trim() === approved.category_label &&
+    persisted.subgroupTitle.trim() === approved.subgroup_title &&
+    persisted.name.trim() === approved.name &&
+    (persisted.nameTa?.trim() || null) === approved.name_ta &&
+    persisted.price === approved.price &&
+    Boolean(persisted.isOnwards) === approved.is_onwards &&
+    (persisted.qualifier?.trim() || null) === approved.qualifier &&
+    (persisted.waxingVariant ?? null) === approved.waxing_variant &&
+    persisted.bookingServiceId.trim() === approved.booking_service_id &&
+    persisted.estimatedMinutes === approved.estimated_minutes &&
+    Boolean(persisted.isRegularEssential) === approved.is_regular_essential &&
+    Boolean(persisted.isEffectivePick) === approved.is_effective_pick &&
+    (persisted.benefitHint?.trim() || null) === approved.benefit_hint &&
+    (persisted.benefitHintTa?.trim() || null) === approved.benefit_hint_ta &&
+    Boolean(persisted.published) === approved.published &&
+    persisted.sortOrder === approved.sort_order
+  );
+}
+
 /**
  * Executes the atomic changed-record publishing workflow.
  * - Never falls back to legacy `publishAdminServicesCatalog`.
  * - Never deletes omitted service records.
- * - Verifies exact affected service IDs and re-fetches authoritative records
- *   before returning `status: 'success'`.
+ * - Verifies returned request_id, affected_count, exact affected IDs, AND
+ *   every persisted field on re-fetched authoritative records before returning
+ *   `status: 'success'`.
  */
 export async function executeAtomicCataloguePublish(
   options: ExecuteAtomicPublishOptions
@@ -578,11 +612,15 @@ export async function executeAtomicCataloguePublish(
     return classifyRpcError(rpcResponse.error, requestId, freshRows);
   }
 
-  // 5. Verify exact affected service IDs
+  // 5. Verify exact request_id, affected_count, and affected service IDs
+  const returnedRequestId = rpcResponse.data?.request_id ?? '';
+  const returnedCount = rpcResponse.data?.affected_count;
   const returnedIds = Array.isArray(rpcResponse.data?.affected_ids)
     ? [...rpcResponse.data.affected_ids].sort()
     : [];
   const exactMatch =
+    returnedRequestId === requestId &&
+    returnedCount === expectedIds.length &&
     returnedIds.length === expectedIds.length &&
     returnedIds.every((id, idx) => id === expectedIds[idx]);
 
@@ -590,11 +628,11 @@ export async function executeAtomicCataloguePublish(
     return {
       status: 'unknown-outcome',
       requestId,
-      message: 'The publishing response did not match the expected service IDs. Reconcile before retrying.',
+      message: 'The publishing response did not match the expected request ID, count, or service IDs. Reconcile before retrying.',
     };
   }
 
-  // 6. Re-fetch authoritative records before declaring success / clearing drafts
+  // 6. Re-fetch authoritative records and verify every persisted field
   let authoritativeRows: CatalogServiceRecord[];
   try {
     authoritativeRows = await options.fetchFreshCatalogue();
@@ -607,8 +645,36 @@ export async function executeAtomicCataloguePublish(
     };
   }
 
+  const persistedById = new Map(authoritativeRows.map((row) => [row.id, row]));
+  const mismatchedIds: string[] = [];
+  for (const entry of entries) {
+    const persisted = persistedById.get(entry.id);
+    if (!persisted || !recordsMatchApprovedPayload(persisted, entry.after)) {
+      mismatchedIds.push(entry.id);
+    }
+  }
+
+  if (mismatchedIds.length > 0) {
+    return {
+      status: 'reconciliation-required',
+      requestId,
+      affectedIds: returnedIds,
+      mismatchedIds,
+      message: 'Authoritative catalogue records differ from the approved change payload. Review and reconcile before clearing drafts.',
+    };
+  }
+
   if (options.onAfterVerifiedPublish) {
-    await options.onAfterVerifiedPublish(authoritativeRows);
+    try {
+      await options.onAfterVerifiedPublish(authoritativeRows);
+    } catch {
+      return {
+        status: 'refresh-failed',
+        requestId,
+        affectedIds: returnedIds,
+        message: 'Changes were verified, but post-publication synchronization failed. Refresh the public catalogue.',
+      };
+    }
   }
 
   return {

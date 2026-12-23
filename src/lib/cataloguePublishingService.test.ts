@@ -171,6 +171,42 @@ test('executeAtomicCataloguePublish maps unauthorized, conflict, rpc-unavailable
     }),
   });
   assert.equal(refreshFailed.status, 'refresh-failed');
+
+  // Persisted field mismatch triggers reconciliation-required instead of false success
+  let reconCall = 0;
+  const recon = await executeAtomicCataloguePublish({
+    base,
+    draft,
+    allowLiveRpc: true,
+    fetchFreshCatalogue: async () => {
+      reconCall += 1;
+      if (reconCall > 1) return [makeService({ price: 1600 })]; // differs from approved 1800
+      return base;
+    },
+    invokePublishRpc: async (requestId) => ({
+      data: { request_id: requestId, affected_ids: ['sk-hydrafacial'], affected_count: 1, services: [] },
+      error: null,
+    }),
+  });
+  assert.equal(recon.status, 'reconciliation-required');
+
+  // Callback failure returns refresh-failed
+  let cbCall = 0;
+  const callbackFail = await executeAtomicCataloguePublish({
+    base,
+    draft,
+    allowLiveRpc: true,
+    fetchFreshCatalogue: async () => {
+      cbCall += 1;
+      return cbCall > 1 ? draft : base;
+    },
+    invokePublishRpc: async (requestId) => ({
+      data: { request_id: requestId, affected_ids: ['sk-hydrafacial'], affected_count: 1, services: [] },
+      error: null,
+    }),
+    onAfterVerifiedPublish: async () => { throw new Error('sync failed'); },
+  });
+  assert.equal(callbackFail.status, 'refresh-failed');
 });
 
 test('per-item conflict resolution discards or rebases one service without losing unrelated edits', () => {

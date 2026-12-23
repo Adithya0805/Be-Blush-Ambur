@@ -52,7 +52,14 @@ export interface SaveCatalogServiceInput {
   sortOrder?: number;
 }
 
-export type PublicDocSyncSource = 'cache' | 'live' | 'fallback_empty' | 'fallback_error';
+export type PublicDocSyncSource =
+  | 'loading'
+  | 'cache'
+  | 'live'
+  | 'verified_empty'
+  | 'offline'
+  | 'fallback_empty'
+  | 'fallback_error';
 
 export interface PublicSyncStatus {
   source: PublicDocSyncSource;
@@ -81,12 +88,14 @@ export const DEFAULT_CATALOG_SERVICES: CatalogServiceRecord[] = ALL_MENU_SERVICE
 let memoryAllServices: CatalogServiceRecord[] | null = null;
 let memoryPublishedServices: CatalogServiceRecord[] | null = null;
 let memorySyncStatus: PublicSyncStatus = {
-  source: 'cache',
-  fromCache: true,
+  source: 'loading',
+  fromCache: false,
   isQuotaError: false,
   lastError: '',
 };
 let sharedUnsubscribe: (() => void) | null = null;
+let publicFetchTicket = 0;
+let inFlightPublicRefresh: Promise<CatalogServiceRecord[]> | null = null;
 
 const publishedListeners = new Set<(items: CatalogServiceRecord[]) => void>();
 const allServicesListeners = new Set<(items: CatalogServiceRecord[]) => void>();
@@ -102,15 +111,25 @@ function readTimestampMs(raw: unknown): number | undefined {
   return undefined;
 }
 
-function readCachedAllServices(): CatalogServiceRecord[] | null {
+function readCachedAllServices(): { items: CatalogServiceRecord[]; verifiedEmpty: boolean } | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(PUBLIC_CACHE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { items?: CatalogServiceRecord[] };
-    if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
-      const clean = sanitizePublicServicesList(parsed.items);
-      return clean.length > 0 ? clean : null;
+    const parsed = JSON.parse(raw) as { items?: CatalogServiceRecord[]; verifiedEmpty?: boolean };
+    if (parsed && Array.isArray(parsed.items)) {
+      if (parsed.verifiedEmpty === true && parsed.items.length === 0) {
+        return { items: [], verifiedEmpty: true };
+      }
+      const hasUnpublished = parsed.items.some((r) => !r || r.published === false);
+      const clean = filterPublishedCatalogServices(sanitizePublicServicesList(parsed.items));
+      // Immediately scrub legacy unpublished entries from public persistent storage
+      if (hasUnpublished) {
+        writeCachedAllServices(clean, false);
+      }
+      if (clean.length > 0 || parsed.verifiedEmpty === true) {
+        return { items: clean, verifiedEmpty: clean.length === 0 && parsed.verifiedEmpty === true };
+      }
     }
   } catch {
     // Ignore storage read error
@@ -118,14 +137,18 @@ function readCachedAllServices(): CatalogServiceRecord[] | null {
   return null;
 }
 
-function writeCachedAllServices(items: CatalogServiceRecord[]): void {
+function writeCachedAllServices(items: CatalogServiceRecord[], verifiedEmpty = false): void {
   if (typeof window === 'undefined') return;
   try {
     // Public cache must NEVER store unpublished / private draft records.
     const publishedOnly = filterPublishedCatalogServices(items);
     window.localStorage.setItem(
       PUBLIC_CACHE_KEY,
-      JSON.stringify({ items: publishedOnly, cachedAt: Date.now() })
+      JSON.stringify({
+        items: publishedOnly,
+        verifiedEmpty: verifiedEmpty && publishedOnly.length === 0,
+        cachedAt: Date.now(),
+      })
     );
   } catch {
     // Ignore quota errors
@@ -274,45 +297,65 @@ let lastVisibilityRefreshMs = 0;
 
 /**
  * Starts ONE shared public services listener per tab.
- * Falls back cleanly to localStorage cache or built-in defaults if Supabase is unconfigured or offline.
- * Never labels cached fallback data as live.
+ * - Preserves a verified empty published catalogue as empty (never restores defaults).
+ * - Rejects stale out-of-order async responses via monotonic ticket counter.
+ * - Coalesces overlapping authoritative refreshes.
+ * - Never labels cached or offline fallback data as live.
  */
 export function ensurePublicServicesListener(): void {
   if (sharedUnsubscribe || typeof window === 'undefined') return;
 
   const supabase = getSupabaseClient();
   if (!supabase) {
-    const fallback = readCachedAllServices() ?? DEFAULT_CATALOG_SERVICES;
-    publishStateToSubscribers(fallback, {
-      source: 'fallback_empty',
-      fromCache: true,
-      isQuotaError: false,
-      lastError: '',
-    });
+    const cached = readCachedAllServices();
+    if (cached) {
+      publishStateToSubscribers(cached.items, {
+        source: cached.verifiedEmpty ? 'verified_empty' : 'cache',
+        fromCache: true,
+        isQuotaError: false,
+        lastError: '',
+      });
+    } else {
+      publishStateToSubscribers([], {
+        source: 'offline',
+        fromCache: false,
+        isQuotaError: false,
+        lastError: 'Catalogue service is not configured.',
+      });
+    }
     return;
   }
 
   let active = true;
-  const loadFromSupabase = async () => {
-    try {
+  const loadFromSupabase = async (force = false) => {
+    if (inFlightPublicRefresh && !force) return;
+    const ticket = ++publicFetchTicket;
+    const req = (async () => {
       const { data, error } = await supabase
         .from('services')
         .select('*')
+        .eq('published', true)
         .order('sort_order', { ascending: true });
-      if (!active) return;
       if (error) throw error;
-      const items = mapServiceRows(data ?? []);
+      return mapServiceRows(data ?? []).filter((r) => r.published);
+    })();
+    inFlightPublicRefresh = req;
+
+    try {
+      const items = await req;
+      if (!active || ticket !== publicFetchTicket) return;
       if (items.length === 0) {
-        const fallback = readCachedAllServices() ?? DEFAULT_CATALOG_SERVICES;
-        publishStateToSubscribers(fallback, {
-          source: 'fallback_empty',
-          fromCache: true,
+        writeCachedAllServices([], true);
+        publishStateToSubscribers([], {
+          source: 'verified_empty',
+          fromCache: false,
           isQuotaError: false,
           lastError: '',
+          updatedAtMs: Date.now(),
         });
         return;
       }
-      writeCachedAllServices(items);
+      writeCachedAllServices(items, false);
       publishStateToSubscribers(items, {
         source: 'live',
         fromCache: false,
@@ -321,14 +364,20 @@ export function ensurePublicServicesListener(): void {
         updatedAtMs: Date.now(),
       });
     } catch (error) {
-      if (!active) return;
-      const fallback = memoryAllServices ?? readCachedAllServices() ?? DEFAULT_CATALOG_SERVICES;
+      if (!active || ticket !== publicFetchTicket) return;
+      const cached = readCachedAllServices();
+      const fallback = memoryPublishedServices ?? cached?.items ?? [];
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
       publishStateToSubscribers(fallback, {
-        source: 'fallback_error',
-        fromCache: true,
+        source: isOffline ? 'offline' : 'fallback_error',
+        fromCache: fallback.length > 0,
         isQuotaError: false,
         lastError: error instanceof Error ? error.message : String(error),
       });
+    } finally {
+      if (inFlightPublicRefresh === req) {
+        inFlightPublicRefresh = null;
+      }
     }
   };
 
@@ -349,23 +398,56 @@ export function ensurePublicServicesListener(): void {
       'postgres_changes',
       { event: '*', schema: 'public', table: 'services' },
       () => {
-        void loadFromSupabase();
+        void loadFromSupabase(true);
       }
     )
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'categories' },
       () => {
-        void loadFromSupabase();
+        void loadFromSupabase(true);
       }
     )
     .subscribe();
 
   sharedUnsubscribe = () => {
     active = false;
+    publicFetchTicket += 1;
+    inFlightPublicRefresh = null;
     document.removeEventListener('visibilitychange', onVisibilityChange);
     void supabase.removeChannel(channel);
+    sharedUnsubscribe = null;
   };
+}
+
+/**
+ * Fresh authoritative published catalogue read for pre-submission booking
+ * revalidation. Never reads stale cache or built-in defaults.
+ */
+export async function fetchAuthoritativePublishedServices(): Promise<CatalogServiceRecord[]> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    throw new Error('Catalogue verification service is unavailable.');
+  }
+  const ticket = ++publicFetchTicket;
+  const { data, error } = await supabase
+    .from('services')
+    .select('*')
+    .eq('published', true)
+    .order('sort_order', { ascending: true });
+  if (error) throw error;
+  const items = mapServiceRows(data ?? []).filter((r) => r.published);
+  if (ticket === publicFetchTicket) {
+    writeCachedAllServices(items, items.length === 0);
+    publishStateToSubscribers(items, {
+      source: items.length === 0 ? 'verified_empty' : 'live',
+      fromCache: false,
+      isQuotaError: false,
+      lastError: '',
+      updatedAtMs: Date.now(),
+    });
+  }
+  return filterPublishedCatalogServices(items);
 }
 
 /**
@@ -374,37 +456,18 @@ export function ensurePublicServicesListener(): void {
  */
 export async function refreshPublicServicesFromAuthoritativeServer(): Promise<CatalogServiceRecord[]> {
   invalidateServicesCache();
-  const supabase = getSupabaseClient();
-  if (!supabase) {
-    throw new Error('Database connection is unavailable for public catalogue refresh.');
-  }
-  const { data, error } = await supabase
-    .from('services')
-    .select('*')
-    .eq('published', true)
-    .order('sort_order', { ascending: true });
-  if (error) throw error;
-  const items = mapServiceRows(data ?? []);
-  writeCachedAllServices(items);
-  publishStateToSubscribers(items, {
-    source: 'live',
-    fromCache: false,
-    isQuotaError: false,
-    lastError: '',
-    updatedAtMs: Date.now(),
-  });
-  return filterPublishedCatalogServices(items);
+  return fetchAuthoritativePublishedServices();
 }
 
 export function getInitialAllServicesSync(): CatalogServiceRecord[] {
   if (memoryAllServices) return memoryAllServices;
   const cached = readCachedAllServices();
   if (cached) {
-    memoryAllServices = cached;
-    memoryPublishedServices = filterPublishedCatalogServices(cached);
-    return cached;
+    memoryAllServices = cached.items;
+    memoryPublishedServices = filterPublishedCatalogServices(cached.items);
+    return cached.items;
   }
-  return DEFAULT_CATALOG_SERVICES;
+  return [];
 }
 
 export function getInitialPublicServicesSync(): CatalogServiceRecord[] {
@@ -448,24 +511,27 @@ export function usePublishedServicesCatalog(): CatalogServiceRecord[] {
 }
 
 export function useHiddenServiceIds(): Set<string> {
-  const [hiddenIds, setHiddenIds] = useState<Set<string>>(
-    () =>
-      new Set(
-        getInitialAllServicesSync()
-          .filter((s) => !s.published)
-          .map((s) => s.id)
-      )
+  const computeHidden = (publishedItems: CatalogServiceRecord[]) => {
+    const publishedIds = new Set(publishedItems.filter((s) => s.published).map((s) => s.id));
+    const hidden = new Set<string>();
+    for (const item of ALL_MENU_SERVICES) {
+      if (!publishedIds.has(item.id)) hidden.add(item.id);
+    }
+    return hidden;
+  };
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(() =>
+    computeHidden(getInitialPublicServicesSync())
   );
 
   useEffect(() => {
-    const listener = (allItems: CatalogServiceRecord[]) => {
-      setHiddenIds(new Set(allItems.filter((s) => !s.published).map((s) => s.id)));
+    const listener = (publishedItems: CatalogServiceRecord[]) => {
+      setHiddenIds(computeHidden(publishedItems));
     };
-    allServicesListeners.add(listener);
+    publishedListeners.add(listener);
     ensurePublicServicesListener();
-    listener(getInitialAllServicesSync());
+    listener(getInitialPublicServicesSync());
     return () => {
-      allServicesListeners.delete(listener);
+      publishedListeners.delete(listener);
     };
   }, []);
 
@@ -704,20 +770,18 @@ export async function fetchAllAdminServices(options?: {
 
   const supabase = getSupabaseClient();
   if (!supabase) {
-    const fallback = readCachedAllServices() ?? DEFAULT_CATALOG_SERVICES;
-    return { items: fallback, fromCache: true, seededNow: false };
+    return { items: [], fromCache: false, seededNow: false };
   }
 
   const { data, error } = await supabase.from('services').select('*').order('sort_order', { ascending: true });
   if (error) throw error;
 
   if (!data || data.length === 0) {
-    const seededRes = await seedDefaultServicesToSupabase();
-    return { items: seededRes.items, fromCache: false, seededNow: seededRes.seeded };
+    return { items: [], fromCache: false, seededNow: false };
   }
 
   const items = mapServiceRows(data);
-  writeCachedAllServices(items);
+  writeCachedAllServices(items, false);
   publishStateToSubscribers(items, {
     source: 'live',
     fromCache: false,

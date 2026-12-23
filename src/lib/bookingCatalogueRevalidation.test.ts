@@ -73,8 +73,45 @@ test('unpublished selected service is clearly flagged instead of silently droppe
   const res = revalidateBookingSelectionAgainstCatalogue([initial.id], ack, [unpublished]);
   assert.equal(res.hasChanges, true);
   assert.equal(res.hasUnpublished, true);
+  assert.equal(res.allUnpublished, true);
   assert.equal(res.requiresSlotReselection, true);
   assert.deepEqual(res.issues[0].kinds, ['unpublished']);
+});
+
+test('missing acknowledgement snapshot and resource eligibility change are never silently accepted', () => {
+  const salon = makeService({ id: 'sk-facial', name: 'Glow Facial', price: 1200 });
+  const emptyAck = new Map();
+  const missing = revalidateBookingSelectionAgainstCatalogue([salon.id], emptyAck, [salon]);
+  assert.equal(missing.hasChanges, true);
+  assert.equal(missing.hasMissingSnapshot, true);
+  assert.deepEqual(missing.issues[0].kinds, ['missing-snapshot']);
+
+  const ack = captureServiceSnapshot([salon]);
+  const changedToBridal = makeService({ id: 'sk-facial', name: 'Bridal Makeover', price: 1200 });
+  const resChange = revalidateBookingSelectionAgainstCatalogue([salon.id], ack, [changedToBridal]);
+  assert.equal(resChange.hasChanges, true);
+  assert.equal(resChange.requiresSlotReselection, true);
+  assert.ok(resChange.issues[0].kinds.includes('resource-changed'));
+});
+
+test('hardened SQL proposals include capacity lock, revision token, idempotency, and v2 error codes', () => {
+  const pubSql = readFileSync(
+    resolve(process.cwd(), 'docs/v3/sql/admin_publish_catalogue_changes.proposal.sql'),
+    'utf8'
+  );
+  assert.match(pubSql, /beblush:services:capacity/);
+  assert.match(pubSql, /catalogue_publish_requests/);
+  assert.match(pubSql, /YYYY-MM-DD"T"HH24:MI:SS\.US"Z"/);
+  assert.match(pubSql, /v_required_keys/);
+
+  const bookSql = readFileSync(
+    resolve(process.cwd(), 'docs/v3/sql/create_booking_request_price_revalidation.proposal.sql'),
+    'utf8'
+  );
+  assert.match(bookSql, /create_booking_request_v2/);
+  assert.match(bookSql, /CATALOGUE_CHANGED:/);
+  assert.match(bookSql, /p_expected_services/);
+  assert.match(bookSql, /ERRCODE = 'P0001'/);
 });
 
 test('migration 002 and 012 protect historical booking snapshots and durable idempotency', () => {

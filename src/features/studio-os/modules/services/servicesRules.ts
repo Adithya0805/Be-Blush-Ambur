@@ -1,8 +1,10 @@
 import type { CatalogServiceRecord } from '../../../../lib/serviceCatalogRules';
-import { validateBookingDurationMinutes } from '../../../../lib/bookingRules';
+import { isBridalServiceSelection, validateBookingDurationMinutes } from '../../../../lib/bookingRules';
 
 export type CatalogueFilter = 'all' | 'published' | 'hidden' | 'changed' | 'review';
 export type CatalogueSort = 'order' | 'name' | 'price' | 'duration';
+export type CatalogueResourceFilter = 'all' | 'salon' | 'bridal';
+export type CatalogueDurationFilter = 'all' | 'short' | 'medium' | 'long' | 'enquiry';
 export type QualityIssue = 'missing-tamil' | 'missing-benefit' | 'invalid-price' | 'invalid-duration' | 'enquiry-only' | 'missing-group';
 
 export function catalogueQuality(service: CatalogServiceRecord): QualityIssue[] {
@@ -18,7 +20,10 @@ export function catalogueQuality(service: CatalogServiceRecord): QualityIssue[] 
 
 export function selectCatalogueRows(rows: readonly CatalogServiceRecord[], options: {
   search: string; category: string; filter: CatalogueFilter; sort: CatalogueSort;
-  priceType: 'all' | 'fixed' | 'starting'; changedIds: ReadonlySet<string>;
+  priceType: 'all' | 'fixed' | 'starting';
+  resource?: CatalogueResourceFilter;
+  durationBucket?: CatalogueDurationFilter;
+  changedIds: ReadonlySet<string>;
   publishedIds: ReadonlySet<string>; lang: 'en' | 'ta';
 }): CatalogServiceRecord[] {
   const q = options.search.trim().normalize('NFC').toLocaleLowerCase();
@@ -30,6 +35,17 @@ export function selectCatalogueRows(rows: readonly CatalogServiceRecord[], optio
     if (options.filter === 'review' && !catalogueQuality(row).length) return false;
     if (options.priceType === 'fixed' && row.isOnwards) return false;
     if (options.priceType === 'starting' && !row.isOnwards) return false;
+    if (options.resource && options.resource !== 'all') {
+      const isBridal = isBridalServiceSelection(row.id, row.name);
+      if (options.resource === 'bridal' && !isBridal) return false;
+      if (options.resource === 'salon' && isBridal) return false;
+    }
+    if (options.durationBucket && options.durationBucket !== 'all') {
+      if (options.durationBucket === 'short' && row.estimatedMinutes > 30) return false;
+      if (options.durationBucket === 'medium' && (row.estimatedMinutes <= 30 || row.estimatedMinutes > 90)) return false;
+      if (options.durationBucket === 'long' && (row.estimatedMinutes <= 90 || row.estimatedMinutes > 360)) return false;
+      if (options.durationBucket === 'enquiry' && row.estimatedMinutes <= 360) return false;
+    }
     return !q || [row.id,row.name,row.nameTa,row.categoryLabel,row.subgroupTitle,row.benefitHint,row.benefitHintTa,row.qualifier]
       .some(value => value?.normalize('NFC').toLocaleLowerCase().includes(q));
   }).sort((a,b) => {
