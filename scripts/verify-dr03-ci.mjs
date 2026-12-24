@@ -295,18 +295,19 @@ async function main() {
     SELECT set_config('request.jwt.claims', '{"sub":"${admin1Id}","role":"authenticated"}', true);
     SELECT public.admin_register_visit_atomic(
       '${reqId}', 'phone', 'scheduled', '9000010001', 'Curated Original Name',
-      ARRAY['dr03-thread'], 'salon', '${raceDate}', 14, 'race', 0
+      ARRAY['dr03-thread']::TEXT[], 'salon', '${raceDate}'::DATE, 14::SMALLINT, 'race', 0::BIGINT
     );
     COMMIT;
   `;
   const [s1, s2] = await Promise.all([psqlAsync(slotSql('dr03-race-slot-A')), psqlAsync(slotSql('dr03-race-slot-B'))]);
   const slotWins = [s1, s2].filter((x) => x.ok).length;
   const slotRows = Number(psql(`SELECT count(*) FROM public.booking_slots WHERE date = '${raceDate}' AND time = 14 AND chair = 'salon';`));
+  const loserErr = [s1, s2].find((x) => !x.ok)?.stderr?.split('\n')[0] || 'none';
   record(
     'DR03-09',
     'Concurrent overlapping slot bookings allow exactly 1 winner',
     slotWins === 1 && slotRows === 1,
-    `wins=${slotWins} slotRows=${slotRows}`
+    `wins=${slotWins} slotRows=${slotRows} loserErr=${loserErr}`
   );
 
   // DR03-10: Idempotency replay, payload mismatch (notes), and cross-admin replay rejection
