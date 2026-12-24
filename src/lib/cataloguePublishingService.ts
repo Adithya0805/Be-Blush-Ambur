@@ -160,6 +160,14 @@ export interface ExecuteAtomicPublishOptions {
 
 const SERVICE_ID_RE = /^[a-zA-Z0-9_-]{2,64}$/;
 
+export function isUncertainPublishOutcome(outcome: CataloguePublishOutcome): boolean {
+  if (outcome.status === 'unknown-outcome') return true;
+  if (outcome.status === 'refresh-failed') return true;
+  if (outcome.status === 'reconciliation-required') return true;
+  if (outcome.status === 'network-error' && outcome.stage === 'unknown') return true;
+  return false;
+}
+
 export function createPublishRequestId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `catpub_${crypto.randomUUID().replace(/-/g, '')}`;
@@ -626,7 +634,7 @@ export async function executeAtomicCataloguePublish(
     rpcResponse = await invoke(requestId, entries);
   } catch (err) {
     const raw = err instanceof Error ? err.message.toLowerCase() : '';
-    if (raw.includes('timeout') || raw.includes('abort')) {
+    if (raw.includes('timeout') || raw.includes('timed out') || raw.includes('abort')) {
       return {
         status: 'unknown-outcome',
         requestId,
@@ -642,7 +650,21 @@ export async function executeAtomicCataloguePublish(
   }
 
   if (rpcResponse.error) {
-    return classifyRpcError(rpcResponse.error, requestId, freshRows);
+    const classified = classifyRpcError(rpcResponse.error, requestId, freshRows);
+    if (classified.status === 'conflict') {
+      try {
+        const latestRows = await options.fetchFreshCatalogue();
+        const latestPlan = planCatalogueChanges(options.base, options.draft, latestRows);
+        return {
+          ...classified,
+          freshRows: latestRows,
+          issues: latestPlan.issues,
+        };
+      } catch {
+        return classified;
+      }
+    }
+    return classified;
   }
 
   // 5. Verify exact request_id, affected_count, and affected service IDs
