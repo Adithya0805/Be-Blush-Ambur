@@ -1747,6 +1747,124 @@ export type RescheduleReconciliationOutcome =
   | { status: 'mismatch'; booking: BookingRecord | null }
   | { status: 'read-failed' };
 
+export interface PendingAdminReschedule {
+  epoch: number;
+  booking: BookingRecord;
+  targetDate: string;
+  targetHour: number;
+  targetChair: ChairId;
+}
+
+const pendingAdminReschedules = new Map<string, PendingAdminReschedule>();
+
+export function savePendingAdminReschedule(
+  pending: PendingAdminReschedule,
+  activeEpoch: number
+): boolean {
+  if (pending.epoch !== activeEpoch) return false;
+  pendingAdminReschedules.set(pending.booking.id, {
+    ...pending,
+    booking: { ...pending.booking, slotKeys: [...(pending.booking.slotKeys ?? [])] },
+  });
+  return true;
+}
+
+export function readPendingAdminReschedule(
+  bookingId: string,
+  activeEpoch: number
+): PendingAdminReschedule | null {
+  const entry = pendingAdminReschedules.get(bookingId);
+  if (!entry) return null;
+  if (entry.epoch !== activeEpoch) {
+    pendingAdminReschedules.delete(bookingId);
+    return null;
+  }
+  return entry;
+}
+
+export function clearPendingAdminReschedule(bookingId: string, activeEpoch: number): void {
+  const entry = pendingAdminReschedules.get(bookingId);
+  if (entry && entry.epoch === activeEpoch) {
+    pendingAdminReschedules.delete(bookingId);
+  }
+}
+
+export function clearAllPendingAdminReschedules(): void {
+  pendingAdminReschedules.clear();
+}
+
+/**
+ * Pure reconciliation evaluator verifying both booking coordinates and ALL
+ * consecutive original/target slot locks.
+ * - `committed`: booking is at target AND owns all consecutive target slots
+ *   with zero stale non-overlapping original slots.
+ * - `unchanged`: booking is at original AND owns all consecutive original slots
+ *   with zero unexpected non-overlapping target slots.
+ * - `mismatch`: any partial, missing, or unexpected slot/booking state.
+ */
+export function evaluateRescheduleReconciliation(
+  originalBooking: BookingRecord,
+  targetDate: string,
+  targetHour: number,
+  targetChair: ChairId,
+  freshBooking: BookingRecord | null,
+  locksByDate: Record<string, DualChairDateLocksMap>
+): RescheduleReconciliationOutcome {
+  if (!freshBooking) return { status: 'mismatch', booking: null };
+
+  const slotCount = getBookingSlotCount(originalBooking);
+  const targetHours = getConsecutiveHours(targetHour, slotCount);
+  const origHours = getConsecutiveHours(originalBooking.hour, slotCount);
+  const targetLocks = locksByDate[targetDate]?.[targetChair] ?? {};
+  const origLocks = locksByDate[originalBooking.date]?.[originalBooking.chairId] ?? {};
+
+  const allTargetOwned = targetHours.every(
+    (hr) => targetLocks[hr]?.bookingId === originalBooking.id
+  );
+  const allOrigOwned = origHours.every(
+    (hr) => origLocks[hr]?.bookingId === originalBooking.id
+  );
+
+  const staleOrigExists = origHours.some((hr) => {
+    const isAlsoTarget =
+      originalBooking.date === targetDate &&
+      originalBooking.chairId === targetChair &&
+      targetHours.includes(hr);
+    return !isAlsoTarget && origLocks[hr]?.bookingId === originalBooking.id;
+  });
+
+  const unexpectedTargetExists = targetHours.some((hr) => {
+    const isAlsoOrig =
+      originalBooking.date === targetDate &&
+      originalBooking.chairId === targetChair &&
+      origHours.includes(hr);
+    return !isAlsoOrig && targetLocks[hr]?.bookingId === originalBooking.id;
+  });
+
+  const movedToTarget =
+    freshBooking.date === targetDate &&
+    freshBooking.hour === targetHour &&
+    freshBooking.chairId === targetChair;
+
+  if (movedToTarget) {
+    if (allTargetOwned && !staleOrigExists) {
+      return { status: 'committed', booking: freshBooking };
+    }
+    return { status: 'mismatch', booking: freshBooking };
+  }
+
+  const stillAtOriginal =
+    freshBooking.date === originalBooking.date &&
+    freshBooking.hour === originalBooking.hour &&
+    freshBooking.chairId === originalBooking.chairId;
+
+  if (stillAtOriginal && allOrigOwned && !unexpectedTargetExists) {
+    return { status: 'unchanged', booking: freshBooking };
+  }
+
+  return { status: 'mismatch', booking: freshBooking };
+}
+
 /**
  * Reconciles an uncertain reschedule outcome by reading the authoritative
  * booking record and target/original slot locks directly from the database.
@@ -1758,7 +1876,6 @@ export async function reconcileAdminReschedule(
   targetChair: ChairId = originalBooking.chairId
 ): Promise<RescheduleReconciliationOutcome> {
   try {
-    const slotCount = getBookingSlotCount(originalBooking);
     const startDate = originalBooking.date < targetDate ? originalBooking.date : targetDate;
     const endDate = originalBooking.date > targetDate ? originalBooking.date : targetDate;
 
@@ -1767,46 +1884,23 @@ export async function reconcileAdminReschedule(
       fetchAdminSlotLocksByDateRange(startDate, endDate, { forceRefresh: true }),
     ]);
 
-    if (!freshBooking) return { status: 'mismatch', booking: null };
+    const outcome = evaluateRescheduleReconciliation(
+      originalBooking,
+      targetDate,
+      targetHour,
+      targetChair,
+      freshBooking,
+      locksRes.locksByDate
+    );
 
-    const targetHours = getConsecutiveHours(targetHour, slotCount);
-    const targetLocks = locksRes.locksByDate[targetDate]?.[targetChair] ?? {};
-    const allTargetOwned = targetHours.every((hr) => targetLocks[hr]?.bookingId === originalBooking.id);
-
-    const movedToTarget =
-      freshBooking.date === targetDate &&
-      freshBooking.hour === targetHour &&
-      freshBooking.chairId === targetChair;
-
-    if (movedToTarget && allTargetOwned) {
-      // Ensure no stale original slot remains if slot moved to a non-overlapping range
-      const origHours = getConsecutiveHours(originalBooking.hour, slotCount);
-      const origLocks = locksRes.locksByDate[originalBooking.date]?.[originalBooking.chairId] ?? {};
-      const staleOrigExists = origHours.some((hr) => {
-        const isAlsoTarget =
-          originalBooking.date === targetDate &&
-          originalBooking.chairId === targetChair &&
-          targetHours.includes(hr);
-        return !isAlsoTarget && origLocks[hr]?.bookingId === originalBooking.id;
-      });
-      if (staleOrigExists) return { status: 'mismatch', booking: freshBooking };
-
+    if (outcome.status === 'committed') {
       invalidateAdminBookingCache(originalBooking.date);
       invalidateAdminBookingCache(targetDate);
       invalidateAdminSlotLocksCache(originalBooking.date);
       invalidateAdminSlotLocksCache(targetDate);
-      return { status: 'committed', booking: freshBooking };
     }
 
-    const stillAtOriginal =
-      freshBooking.date === originalBooking.date &&
-      freshBooking.hour === originalBooking.hour &&
-      freshBooking.chairId === originalBooking.chairId;
-    if (stillAtOriginal) {
-      return { status: 'unchanged', booking: freshBooking };
-    }
-
-    return { status: 'mismatch', booking: freshBooking };
+    return outcome;
   } catch {
     return { status: 'read-failed' };
   }

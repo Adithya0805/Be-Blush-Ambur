@@ -276,7 +276,7 @@ test.describe('Studio OS Atomic Admin Rescheduling Integration', () => {
     expect(api.getBooking().price_inr).toBe(1800);
     expect(api.getBooking().slot_count).toBe(2);
 
-    // 5. Calendar entry point wires actual dialog + handles uncertain 504 timeout reconciliation
+    // 5. Calendar entry point wires actual dialog + 504 timeout state persists across close & module navigation
     api.setRpcMode('timeout-committed');
     await page.getByRole('button', { name: /^Calendar/i }).first().click();
     await expect(page.getByRole('button', { name: /Next/i }).first()).toBeVisible();
@@ -290,8 +290,25 @@ test.describe('Studio OS Atomic Admin Rescheduling Integration', () => {
     await calDialog.getByRole('button', { name: /5:00 PM/i }).click();
     await calDialog.getByRole('button', { name: /Confirm Reschedule/i }).click();
     await expect(calDialog.getByText(/Confirm reschedule outcome before retrying/i)).toBeVisible();
-    await calDialog.getByRole('button', { name: /Check booking status/i }).click();
-    await expect(calDialog).toHaveCount(0);
+
+    // Close dialog, navigate across modules (Calendar -> Appointments -> Overview -> Calendar), reopen:
+    // unresolved state MUST still lock another reschedule attempt until reconciliation succeeds!
+    const rpcCountAfterTimeout = api.rpcCalls.length;
+    await calDialog.getByRole('button', { name: /Keep Current Slot/i }).click();
+    await page.getByRole('button', { name: /^Appointments/i }).first().click();
+    await page.getByRole('button', { name: /^Overview/i }).first().click();
+    await page.getByRole('button', { name: /^Calendar/i }).first().click();
+    await page.locator('input[type="date"]').first().fill(api.d1);
+    await expect(page.getByText('Ananya Demo').first()).toBeVisible({ timeout: 10_000 });
+    await page.getByText('Ananya Demo').first().click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Reschedule' }).click();
+    const reopenedDialog = page.getByRole('dialog');
+    await expect(reopenedDialog.getByText(/Confirm reschedule outcome before retrying/i)).toBeVisible();
+    await expect(reopenedDialog.locator('input[type="date"]')).toBeDisabled();
+    await expect(reopenedDialog.getByRole('button', { name: /Confirm Reschedule/i })).toHaveCount(0);
+    await reopenedDialog.getByRole('button', { name: /Check booking status/i }).click();
+    await expect(reopenedDialog).toHaveCount(0);
+    expect(api.rpcCalls.length).toBe(rpcCountAfterTimeout);
     expect(api.getBooking().time).toBe(17);
 
     // 6. Tamil UI displays localized reschedule copy

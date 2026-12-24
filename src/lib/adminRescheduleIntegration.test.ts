@@ -4,8 +4,13 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   classifyRescheduleError,
+  clearAllPendingAdminReschedules,
+  clearPendingAdminReschedule,
+  evaluateRescheduleReconciliation,
   isLiveAdminRescheduleEnabled,
   isUncertainRescheduleError,
+  readPendingAdminReschedule,
+  savePendingAdminReschedule,
   type BookingRecord,
 } from './bookingService';
 import {
@@ -136,4 +141,111 @@ test('evaluateRescheduleHours blocks occupied, holiday, and insufficient multi-h
     nowMs: Date.parse('2099-05-01T06:00:00Z'),
   });
   assert.equal(holidayOptions.every((o) => !o.available && o.reason === 'holiday'), true);
+});
+
+test('evaluateRescheduleReconciliation returns unchanged only when all original slots are intact with zero unexpected target locks', () => {
+  const bk = makeBooking({ date: '2099-05-10', hour: 11, slotCount: 2, chairId: 'salon' });
+
+  // Intact original slots, zero target locks -> unchanged
+  const intact = evaluateRescheduleReconciliation(bk, '2099-05-10', 15, 'salon', bk, {
+    '2099-05-10': {
+      salon: {
+        11: { chairId: 'salon', date: '2099-05-10', hour: 11, slotKey: 'k11', status: 'confirmed', bookingId: bk.id },
+        12: { chairId: 'salon', date: '2099-05-10', hour: 12, slotKey: 'k12', status: 'confirmed', bookingId: bk.id },
+      },
+      bridal: {},
+    },
+  });
+  assert.equal(intact.status, 'unchanged');
+
+  // Missing one original consecutive slot -> mismatch (NOT unchanged!)
+  const missingOrig = evaluateRescheduleReconciliation(bk, '2099-05-10', 15, 'salon', bk, {
+    '2099-05-10': {
+      salon: {
+        11: { chairId: 'salon', date: '2099-05-10', hour: 11, slotKey: 'k11', status: 'confirmed', bookingId: bk.id },
+      },
+      bridal: {},
+    },
+  });
+  assert.equal(missingOrig.status, 'mismatch');
+
+  // Unexpected target slot owned by same booking -> mismatch (NOT unchanged!)
+  const unexpectedTarget = evaluateRescheduleReconciliation(bk, '2099-05-10', 15, 'salon', bk, {
+    '2099-05-10': {
+      salon: {
+        11: { chairId: 'salon', date: '2099-05-10', hour: 11, slotKey: 'k11', status: 'confirmed', bookingId: bk.id },
+        12: { chairId: 'salon', date: '2099-05-10', hour: 12, slotKey: 'k12', status: 'confirmed', bookingId: bk.id },
+        15: { chairId: 'salon', date: '2099-05-10', hour: 15, slotKey: 'k15', status: 'confirmed', bookingId: bk.id },
+      },
+      bridal: {},
+    },
+  });
+  assert.equal(unexpectedTarget.status, 'mismatch');
+
+  // Committed target with clean removal of original -> committed
+  const movedBk = { ...bk, hour: 15, slotKey: '2099-05-10_salon_15-00', slotKeys: ['2099-05-10_salon_15-00', '2099-05-10_salon_16-00'] };
+  const committed = evaluateRescheduleReconciliation(bk, '2099-05-10', 15, 'salon', movedBk, {
+    '2099-05-10': {
+      salon: {
+        15: { chairId: 'salon', date: '2099-05-10', hour: 15, slotKey: 'k15', status: 'confirmed', bookingId: bk.id },
+        16: { chairId: 'salon', date: '2099-05-10', hour: 16, slotKey: 'k16', status: 'confirmed', bookingId: bk.id },
+      },
+      bridal: {},
+    },
+  });
+  assert.equal(committed.status, 'committed');
+
+  // Committed target WITH stale original slot still present -> mismatch
+  const staleOrig = evaluateRescheduleReconciliation(bk, '2099-05-10', 15, 'salon', movedBk, {
+    '2099-05-10': {
+      salon: {
+        11: { chairId: 'salon', date: '2099-05-10', hour: 11, slotKey: 'k11', status: 'confirmed', bookingId: bk.id },
+        15: { chairId: 'salon', date: '2099-05-10', hour: 15, slotKey: 'k15', status: 'confirmed', bookingId: bk.id },
+        16: { chairId: 'salon', date: '2099-05-10', hour: 16, slotKey: 'k16', status: 'confirmed', bookingId: bk.id },
+      },
+      bridal: {},
+    },
+  });
+  assert.equal(staleOrig.status, 'mismatch');
+});
+
+test('pending admin reschedule state persists within session epoch and clears safely on session change', () => {
+  clearAllPendingAdminReschedules();
+  const bk = makeBooking({ id: 'bk_pending_01' });
+
+  assert.equal(
+    savePendingAdminReschedule(
+      { epoch: 5, booking: bk, targetDate: '2099-05-10', targetHour: 15, targetChair: 'salon' },
+      5
+    ),
+    true
+  );
+
+  // Same session epoch reads it back intact (simulating dialog close + module navigation)
+  const sameSession = readPendingAdminReschedule('bk_pending_01', 5);
+  assert.equal(sameSession?.targetHour, 15);
+  assert.equal(sameSession?.targetDate, '2099-05-10');
+
+  // Stale epoch write rejected
+  assert.equal(
+    savePendingAdminReschedule(
+      { epoch: 5, booking: bk, targetDate: '2099-05-10', targetHour: 16, targetChair: 'salon' },
+      6
+    ),
+    false
+  );
+
+  // Reading under new session epoch returns null and evicts the old session record
+  assert.equal(readPendingAdminReschedule('bk_pending_01', 6), null);
+  assert.equal(readPendingAdminReschedule('bk_pending_01', 5), null);
+
+  // Clearing explicitly removes only matching epoch entry
+  savePendingAdminReschedule(
+    { epoch: 7, booking: bk, targetDate: '2099-05-10', targetHour: 17, targetChair: 'salon' },
+    7
+  );
+  clearPendingAdminReschedule('bk_pending_01', 6); // Wrong epoch ignored
+  assert.equal(readPendingAdminReschedule('bk_pending_01', 7)?.targetHour, 17);
+  clearPendingAdminReschedule('bk_pending_01', 7);
+  assert.equal(readPendingAdminReschedule('bk_pending_01', 7), null);
 });

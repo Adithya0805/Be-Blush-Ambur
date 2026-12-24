@@ -4,6 +4,7 @@ import { getAdminCacheSessionEpoch } from '../../../../lib/adminCache';
 import {
   BookingRecord,
   classifyRescheduleError,
+  clearPendingAdminReschedule,
   createEmptyDualChairLocks,
   DualChairDateLocksMap,
   fetchAdminSlotLocksByDateRange,
@@ -11,8 +12,11 @@ import {
   getBookingSlotCount,
   getChairLabel,
   isLiveAdminRescheduleEnabled,
+  type PendingAdminReschedule,
+  readPendingAdminReschedule,
   reconcileAdminReschedule,
   rescheduleAdminBookingAtomic,
+  savePendingAdminReschedule,
 } from '../../../../lib/bookingService';
 import type { StudioSettingsRecord } from '../../../../lib/studioSettingsRules';
 import type { PortalLanguage } from '../../../../onboarding/types';
@@ -31,12 +35,7 @@ interface AppointmentRescheduleDialogProps {
   onRescheduled: () => void;
 }
 
-interface UncertainRescheduleState {
-  epoch: number;
-  booking: BookingRecord;
-  targetDate: string;
-  targetHour: number;
-}
+type UncertainRescheduleState = PendingAdminReschedule;
 
 export const AppointmentRescheduleDialog: React.FC<AppointmentRescheduleDialogProps> = ({
   open,
@@ -74,16 +73,21 @@ export const AppointmentRescheduleDialog: React.FC<AppointmentRescheduleDialogPr
       setInitializedForId(null);
       return;
     }
-    const initialDate = booking.date >= todayStr ? booking.date : todayStr;
+    const existingPending = readPendingAdminReschedule(booking.id, getAdminCacheSessionEpoch());
+    const initialDate = existingPending
+      ? existingPending.targetDate
+      : booking.date >= todayStr
+        ? booking.date
+        : todayStr;
     setTargetDate(initialDate);
-    setSelectedHour(booking.hour);
-    setError('');
+    setSelectedHour(existingPending ? existingPending.targetHour : booking.hour);
+    setError(existingPending ? copy.reschedule.errors.unknown : '');
     setSlotsError('');
     setReconcileNotice('');
-    setUncertain(null);
+    setUncertain(existingPending);
     setAvailabilityVerified(false);
     setInitializedForId(booking.id);
-  }, [open, booking?.id, todayStr]);
+  }, [open, booking?.id, todayStr, copy.reschedule.errors.unknown]);
 
   const loadFreshAvailability = useCallback(
     async (date: string) => {
@@ -140,7 +144,12 @@ export const AppointmentRescheduleDialog: React.FC<AppointmentRescheduleDialogPr
 
   const eligible = Boolean(booking && canRescheduleBooking(booking, nowMs));
   const currentEpoch = getAdminCacheSessionEpoch();
-  const activeUncertain = uncertain && uncertain.epoch === currentEpoch ? uncertain : null;
+  const activeUncertain = booking
+    ? readPendingAdminReschedule(booking.id, currentEpoch) ??
+      (uncertain && uncertain.epoch === currentEpoch && uncertain.booking.id === booking.id
+        ? uncertain
+        : null)
+    : null;
 
   const isSelectedSlotValid =
     selectedHour !== null && availableHours.some((o) => o.hour === selectedHour);
@@ -160,6 +169,11 @@ export const AppointmentRescheduleDialog: React.FC<AppointmentRescheduleDialogPr
     if (!booking || selectedHour === null || !canConfirm || submittingRef.current) return;
 
     const epoch = getAdminCacheSessionEpoch();
+    if (readPendingAdminReschedule(booking.id, epoch)) {
+      setUncertain(readPendingAdminReschedule(booking.id, epoch));
+      setError(copy.reschedule.errors.unknown);
+      return;
+    }
     submittingRef.current = true;
     setBusy(true);
     setError('');
@@ -225,7 +239,16 @@ export const AppointmentRescheduleDialog: React.FC<AppointmentRescheduleDialogPr
       if (epoch !== getAdminCacheSessionEpoch()) return;
       const classified = classifyRescheduleError(err);
       if (classified.uncertain) {
-        setUncertain({ epoch, booking, targetDate, targetHour: selectedHour });
+        const pendingRecord: PendingAdminReschedule = {
+          epoch,
+          booking,
+          targetDate,
+          targetHour: selectedHour,
+          targetChair: booking.chairId,
+        };
+        if (savePendingAdminReschedule(pendingRecord, getAdminCacheSessionEpoch())) {
+          setUncertain(pendingRecord);
+        }
         setError(copy.reschedule.errors.unknown);
       } else {
         setError(copy.reschedule.errors[classified.kind]);
@@ -258,10 +281,12 @@ export const AppointmentRescheduleDialog: React.FC<AppointmentRescheduleDialogPr
       if (epoch !== getAdminCacheSessionEpoch()) return;
 
       if (outcome.status === 'committed') {
+        clearPendingAdminReschedule(activeUncertain.booking.id, getAdminCacheSessionEpoch());
         setUncertain(null);
         onRescheduled();
         onClose();
       } else if (outcome.status === 'unchanged') {
+        clearPendingAdminReschedule(activeUncertain.booking.id, getAdminCacheSessionEpoch());
         setUncertain(null);
         setReconcileNotice(copy.reschedule.reconcileUnchanged);
         void loadFreshAvailability(targetDate);
