@@ -71,7 +71,7 @@ export const AppointmentMetrics: React.FC<AppointmentMetricsProps> = ({
       <p className="text-[11px] text-[#64748B] px-1">
         {copy.metrics.scopePrefix}: {scopeLabel}
         {metrics.isDataReady && metrics.totalCount !== null
-          ? ` (${metrics.totalCount})`
+          ? ` · ${metrics.totalCount} total`
           : ''}
       </p>
     </div>

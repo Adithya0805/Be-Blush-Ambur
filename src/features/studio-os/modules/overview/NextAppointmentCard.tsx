@@ -9,11 +9,14 @@ import {
 } from '../../../../lib/bookingService';
 import type { PortalLanguage } from '../../../../onboarding/types';
 import { AdminButton, AdminCard, AdminEmptyState, AdminStatusBadge } from '../../components/ui';
+import { canCompleteBooking } from '../appointments/appointmentRules';
 import { getOverviewCopy } from './overviewI18n';
 import type { NextAppointmentInfo } from './overviewMetrics';
 
 interface NextAppointmentCardProps {
   lang: PortalLanguage;
+  todayStr: string;
+  nowMs: number;
   nextAppointment: NextAppointmentInfo | null;
   busyBookingId: string | null;
   onCompleteBooking: (booking: BookingRecord) => void;
@@ -22,6 +25,8 @@ interface NextAppointmentCardProps {
 
 export const NextAppointmentCard: React.FC<NextAppointmentCardProps> = ({
   lang,
+  todayStr,
+  nowMs,
   nextAppointment,
   busyBookingId,
   onCompleteBooking,
@@ -77,6 +82,7 @@ export const NextAppointmentCard: React.FC<NextAppointmentCardProps> = ({
               variant="primary"
               size="sm"
               loading={busyBookingId === nextAppointment.booking.id}
+              disabled={!canCompleteBooking(nextAppointment.booking, todayStr, nowMs)}
               icon={<CheckCircle2 className="w-3.5 h-3.5" />}
               onClick={() => onCompleteBooking(nextAppointment.booking)}
             >

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
+  beginAdminCacheSession,
   invalidateAdminBookingCache,
   invalidateAdminSlotLocksCache,
 } from '../../../lib/adminCache';
 import { invalidateAdminCustomersCache } from '../../../lib/customerService';
 import {
   invalidateServicesCache,
-  seedDefaultServicesToSupabase,
 } from '../../../lib/servicesCatalog';
 import {
   invalidateStudioSettingsCache,
@@ -15,10 +15,13 @@ import {
 } from '../../../lib/studioSettings';
 import { getSupabaseClient } from '../../../lib/supabaseClient';
 import { createAuthVerificationTracker } from './adminSessionState';
+import { clearCatalogueDraftSession } from '../../../lib/catalogueDraftSession';
 
 export { createAuthVerificationTracker };
 
 export function clearAllAdminCaches(): void {
+  beginAdminCacheSession();
+  clearCatalogueDraftSession();
   invalidateAdminBookingCache();
   invalidateAdminSlotLocksCache();
   invalidateAdminCustomersCache();
@@ -78,15 +81,17 @@ export function useAdminAuth() {
           return;
         }
 
-        if (error) {
+        if (error || data?.user_id !== nextUserId) {
+          clearAllAdminCaches();
           setVerifiedUserId(null);
         } else {
-          setVerifiedUserId(data?.user_id === nextUserId ? nextUserId : null);
+          setVerifiedUserId(nextUserId);
         }
       } catch {
         if (!active || !trackerRef.current.isResultValid(verificationEpoch, nextUserId)) {
           return;
         }
+        clearAllAdminCaches();
         setVerifiedUserId(null);
       } finally {
         if (active && trackerRef.current.isResultValid(verificationEpoch, nextUserId)) {
@@ -116,7 +121,6 @@ export function useAdminAuth() {
 
   useEffect(() => {
     if (!authReady || !isAuthorizedOwner) return;
-    void seedDefaultServicesToSupabase().catch(() => {});
     void seedDefaultStudioSettingsOnce().catch(() => {});
   }, [authReady, isAuthorizedOwner]);
 

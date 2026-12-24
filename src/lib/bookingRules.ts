@@ -61,6 +61,25 @@ export function getTodayDateString(): string {
   return formatLocalDate(new Date());
 }
 
+export function isBridalServiceSelection(serviceId: string, serviceName = ''): boolean {
+  const hay = `${serviceId} ${serviceName}`.toLowerCase();
+  if (hay.includes('pre-bridal') || hay.includes('pre bridal')) {
+    return false;
+  }
+  if (serviceId.toLowerCase().startsWith('mk-')) {
+    return true;
+  }
+  return (
+    hay.includes('bridal') ||
+    hay.includes('muhurtham') ||
+    hay.includes('reception') ||
+    hay.includes('saree') ||
+    hay.includes('party') ||
+    hay.includes('event') ||
+    hay.includes('airbrush')
+  );
+}
+
 export function getEligibleChairsForSelection(isBridalSelection: boolean): ChairId[] {
   return isBridalSelection ? ['bridal'] : ['salon'];
 }

@@ -85,8 +85,20 @@ test('computeAppointmentMetrics handles >200 records, excludes expired holds, an
   assert.equal(metrics.completedCount, 60);
   assert.equal(metrics.cancelledOrRejectedCount, 120);
 
-  assert.equal(canCompleteBooking(makeBooking({ date: '2026-12-18', status: 'confirmed' }), todayStr), true);
-  assert.equal(canCompleteBooking(makeBooking({ date: '2026-12-19', status: 'confirmed' }), todayStr), false);
+  const afterEndMs = istDateHourToEpochMs(todayStr, 12);
+  const beforeEndMs = istDateHourToEpochMs(todayStr, 11) + 30 * 60_000;
+  assert.equal(
+    canCompleteBooking(makeBooking({ date: '2026-12-18', hour: 11, slotCount: 1, status: 'confirmed' }), todayStr, afterEndMs),
+    true
+  );
+  assert.equal(
+    canCompleteBooking(makeBooking({ date: '2026-12-18', hour: 11, slotCount: 1, status: 'confirmed' }), todayStr, beforeEndMs),
+    false
+  );
+  assert.equal(
+    canCompleteBooking(makeBooking({ date: '2026-12-19', hour: 11, slotCount: 1, status: 'confirmed' }), todayStr, afterEndMs),
+    false
+  );
 });
 
 test('evaluateRescheduleHours respects duration span, blocked slots, past hours, and own booking slots', () => {
@@ -168,7 +180,7 @@ test('buildAppointmentsCsv protects against formula injection, omits phones by d
 
   assert.ok(csv.startsWith('\uFEFF'));
   assert.ok(csv.includes("'=CMD|calc!A0"));
-  assert.ok(csv.includes('Partial export (1 of 250 matching rows)'));
+  assert.ok(csv.includes('Current-page export (1 of 250 total matching rows)'));
   assert.equal(csv.includes('9000099999'), false);
   assert.equal(csv.includes('private note'), false);
 });

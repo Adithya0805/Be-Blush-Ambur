@@ -82,10 +82,10 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
             <div className="bg-white/95 rounded-lg px-1.5 py-1 shrink-0">
               <BeBlushOfficialLogo className="h-6 w-auto" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 leading-tight">
               <p
                 title={studioName}
-                className="text-xs font-bold tracking-[0.06em] uppercase text-[#C9A96E] truncate"
+                className="text-[11px] font-bold tracking-[0.04em] uppercase text-[#C9A96E] break-words line-clamp-1"
               >
                 {studioName}
               </p>

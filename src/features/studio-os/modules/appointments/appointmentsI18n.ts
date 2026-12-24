@@ -41,7 +41,7 @@ export const APPOINTMENTS_COPY = {
       confirmed: 'Confirmed',
       completed: 'Completed',
       closed: 'Cancelled / Rejected',
-      scopePrefix: 'Scope',
+      scopePrefix: 'Current-page counters · Filtered total',
       unavailable: 'Unavailable',
     },
     table: {
@@ -78,7 +78,9 @@ export const APPOINTMENTS_COPY = {
       whatsapp: 'WhatsApp',
       expiredHold: 'Hold expired',
       expiresIn: (mins: number) => `${mins}m left`,
-      futureCompleteBlocked: 'Future-dated visits cannot be completed early.',
+      futureCompleteBlocked: 'Cannot complete before scheduled end time.',
+      rescheduleDisabled: 'Rescheduling temporarily disabled pending atomic database RPC.',
+      viewInCalendar: 'View in Calendar',
     },
     drawer: {
       title: 'Appointment Details',
@@ -150,7 +152,7 @@ export const APPOINTMENTS_COPY = {
       confirmed: 'உறுதி செய்தவை',
       completed: 'முடிந்தவை',
       closed: 'ரத்து / நிராகரிப்பு',
-      scopePrefix: 'வரம்பு',
+      scopePrefix: 'தற்போதைய பக்க எண்ணிக்கை · மொத்த பொருத்தங்கள்',
       unavailable: 'கிடைக்கவில்லை',
     },
     table: {
@@ -187,7 +189,9 @@ export const APPOINTMENTS_COPY = {
       whatsapp: 'WhatsApp',
       expiredHold: 'பிடிப்பு காலாவதியானது',
       expiresIn: (mins: number) => `${mins} நிமிடம் மீதம்`,
-      futureCompleteBlocked: 'எதிர்காலத் தேதி சந்திப்பை முன்கூட்டியே முடிக்க முடியாது.',
+      futureCompleteBlocked: 'திட்டமிட்ட முடிவு நேரத்திற்கு முன் முடிக்க முடியாது.',
+      rescheduleDisabled: 'பாதுகாப்பான தரவுத்தள RPC வரும் வரை நேர மாற்றம் தற்காலிகமாக நிறுத்தப்பட்டுள்ளது.',
+      viewInCalendar: 'நாட்காட்டியில் பார்க்க',
     },
     drawer: {
       title: 'முன்பதிவு விவரங்கள்',

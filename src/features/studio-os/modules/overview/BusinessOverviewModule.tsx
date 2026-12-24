@@ -194,6 +194,8 @@ export const BusinessOverviewModule: React.FC<BusinessOverviewModuleProps> = ({
 
           <TodaySchedule
             lang={lang}
+            todayStr={todayStr}
+            nowMs={nowMs}
             bookings={todaySchedule}
             busyBookingId={busyBookingId}
             onCompleteBooking={onCompleteBooking}
@@ -205,6 +207,8 @@ export const BusinessOverviewModule: React.FC<BusinessOverviewModuleProps> = ({
         <div className="xl:col-span-5 space-y-4 sm:space-y-5">
           <NextAppointmentCard
             lang={lang}
+            todayStr={todayStr}
+            nowMs={nowMs}
             nextAppointment={nextAppointment}
             busyBookingId={busyBookingId}
             onCompleteBooking={onCompleteBooking}
@@ -232,6 +236,8 @@ export const BusinessOverviewModule: React.FC<BusinessOverviewModuleProps> = ({
 
       <AppointmentDetailDialog
         lang={lang}
+        todayStr={todayStr}
+        nowMs={nowMs}
         booking={selectedBooking}
         busyBookingId={busyBookingId}
         onClose={() => setSelectedBookingId(null)}

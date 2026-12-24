@@ -10,10 +10,13 @@ import {
 } from '../../../../lib/bookingService';
 import type { PortalLanguage } from '../../../../onboarding/types';
 import { AdminButton, AdminDialog, AdminStatusBadge } from '../../components/ui';
+import { canCompleteBooking } from '../appointments/appointmentRules';
 import { getOverviewCopy } from './overviewI18n';
 
 interface AppointmentDetailDialogProps {
   lang: PortalLanguage;
+  todayStr: string;
+  nowMs: number;
   booking: BookingRecord | null;
   busyBookingId: string | null;
   onClose: () => void;
@@ -24,6 +27,8 @@ interface AppointmentDetailDialogProps {
 
 export const AppointmentDetailDialog: React.FC<AppointmentDetailDialogProps> = ({
   lang,
+  todayStr,
+  nowMs,
   booking,
   busyBookingId,
   onClose,
@@ -93,6 +98,7 @@ export const AppointmentDetailDialog: React.FC<AppointmentDetailDialogProps> = (
                 variant="primary"
                 size="sm"
                 loading={isBusy}
+                disabled={!canCompleteBooking(booking, todayStr, nowMs)}
                 icon={<CheckCircle2 className="w-3.5 h-3.5" />}
                 onClick={() => {
                   onCompleteBooking(booking);

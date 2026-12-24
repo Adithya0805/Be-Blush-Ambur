@@ -13,10 +13,13 @@ import {
   AdminEmptyState,
   AdminStatusBadge,
 } from '../../components/ui';
+import { canCompleteBooking } from '../appointments/appointmentRules';
 import { getOverviewCopy } from './overviewI18n';
 
 interface TodayScheduleProps {
   lang: PortalLanguage;
+  todayStr: string;
+  nowMs: number;
   bookings: BookingRecord[];
   busyBookingId: string | null;
   onCompleteBooking: (booking: BookingRecord) => void;
@@ -34,6 +37,8 @@ function getStatusTone(status: BookingRecord['status']) {
 
 export const TodaySchedule: React.FC<TodayScheduleProps> = ({
   lang,
+  todayStr,
+  nowMs,
   bookings,
   busyBookingId,
   onCompleteBooking,
@@ -97,6 +102,7 @@ export const TodaySchedule: React.FC<TodayScheduleProps> = ({
                       variant="outline"
                       size="sm"
                       loading={busyBookingId === b.id}
+                      disabled={!canCompleteBooking(b, todayStr, nowMs)}
                       icon={<CheckCircle2 className="w-3.5 h-3.5" />}
                       onClick={() => onCompleteBooking(b)}
                     >

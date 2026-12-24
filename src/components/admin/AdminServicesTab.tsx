@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -25,22 +25,19 @@ import {
 import {
   buildDraftServiceRecord,
   CatalogServiceRecord,
-  clearServicesDraftBuffer,
-  DEFAULT_CATALOG_SERVICES,
-  diffServicesCatalog,
-  fetchAllAdminServices,
+  hasLegacyCatalogueDraft,
+  MAX_CATALOG_SERVICES,
   filterPublishedCatalogServices,
   formatServicePriceDisplay,
   formatServicePriceLocalized,
   getLocalizedCategoryLabel,
   getLocalizedServiceBenefit,
   getLocalizedServiceName,
-  publishAdminServicesCatalog,
-  readServicesDraftBuffer,
   SaveCatalogServiceInput,
   sortServicesByOrder,
-  writeServicesDraftBuffer,
 } from '../../lib/servicesCatalog';
+import { planCatalogueChanges } from '../../lib/catalogueChangePlan';
+import { useCatalogueDraftWorkspace } from '../../features/studio-os/hooks/useCatalogueDraftWorkspace';
 import { ConfirmActionModal } from './ConfirmActionModal';
 import { getAdminCopy } from './adminI18n';
 
@@ -67,11 +64,43 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
   onToast,
 }) => {
   const t = getAdminCopy(lang);
-  const [liveServices, setLiveServices] = useState<CatalogServiceRecord[]>([]);
-  const [draftServices, setDraftServices] = useState<CatalogServiceRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [fromCache, setFromCache] = useState(false);
-  const [error, setError] = useState('');
+  const draftWorkspace = useCatalogueDraftWorkspace(reloadSignal);
+  const { workspace, loading, error } = draftWorkspace;
+  const liveServices = workspace?.current ?? [];
+  const draftServices = workspace?.draft ?? [];
+  const canEdit = Boolean(workspace && !loading && !error);
+  const plan = useMemo(() => workspace
+    ? planCatalogueChanges(workspace.base, workspace.draft, workspace.current)
+    : null, [workspace]);
+  const hasChanges = Boolean(plan && (plan.changes.length || plan.issues.length));
+  const [legacyDraftExists] = useState(hasLegacyCatalogueDraft);
+  const copy = lang === 'ta' ? {
+    draftOnly: 'வரைவு மட்டும். வெளியிடும் வசதி தற்போது முடக்கப்பட்டுள்ளது.',
+    session: 'இந்த நிர்வாக அமர்வில் மட்டுமே வரைவு இருக்கும். பக்கத்தை மீண்டும் ஏற்றினால் அல்லது வெளியேறினால் வரைவு அழியும்.',
+    legacy: 'பழைய வரைவு பாதுகாக்கப்பட்டுள்ளது; சரிபார்க்கப்பட்ட அடிப்படை இல்லாததால் தானாக ஏற்றப்படவில்லை.',
+    conflict: 'சேவையில் முரண்பாடு உள்ளது. வெளியிடுவதற்கு முன் சரிபார்க்கவும்.',
+    review: 'வரைவு மாற்றங்கள்', saved: 'வரைவில் சேமிக்கப்பட்டது', unavailable: 'பட்டியலைப் புதுப்பிக்கவும்',
+    publishBlocked: 'வெளியீடு முடக்கப்பட்டது', archive: 'மறைக்க வரைவு', restore: 'காட்ட வரைவு',
+    archiveTitle: 'சேவையை மறைக்கவா?', archiveBody: 'இது வரைவு மாற்றம் மட்டுமே. சேவை அல்லது பழைய முன்பதிவுகள் நீக்கப்படாது.',
+    proposed: 'முன்மொழியப்பட்டவை', live: 'வெளியிடப்பட்டவை', changes: 'வரைவு மாற்றங்கள்',
+    invalid: 'பெயர், முழு எண் விலை மற்றும் 5–480 நிமிட கால அளவைச் சரிபார்க்கவும்.',
+    duplicate: 'இந்த சேவை அடையாளம் ஏற்கனவே உள்ளது.',
+    limit: 'சேவை வரம்பை அடைந்துவிட்டீர்கள்.',
+    closeUnsaved: 'சேமிக்காத படிவ மாற்றங்களை கைவிடவா?',
+  } : {
+    draftOnly: 'Draft only. Live publishing is temporarily disabled pending the safe publishing workflow.',
+    session: 'Drafts stay in this administrator session only. Reloading the browser or signing out discards them.',
+    legacy: 'A legacy draft is preserved but not imported because it has no verified base snapshot.',
+    conflict: 'Catalogue conflicts detected. Review before any future publication.',
+    review: 'Draft change review', saved: 'Saved to draft', unavailable: 'Refresh the verified catalogue',
+    publishBlocked: 'Publishing disabled', archive: 'Stage hide', restore: 'Stage show',
+    archiveTitle: 'Stage service unpublishing?', archiveBody: 'This changes the draft only. No service or historical booking will be deleted.',
+    proposed: 'Proposed services', live: 'Live published', changes: 'Draft changes',
+    invalid: 'Check the name, whole-number price and duration of 5–480 minutes.',
+    duplicate: 'This service ID already exists.',
+    limit: 'The supported catalogue limit has been reached.',
+    closeUnsaved: 'Discard unsaved form changes?',
+  };
 
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | ServiceCategoryId>('all');
@@ -105,59 +134,20 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
 
   // Confirmation modals
   const [pendingDelete, setPendingDelete] = useState<CatalogServiceRecord | null>(null);
-  const [pendingSeed, setPendingSeed] = useState(false);
   const [pendingDiscard, setPendingDiscard] = useState(false);
-  const [pendingPublish, setPendingPublish] = useState(false);
-  const [publishing, setPublishing] = useState(false);
 
-  const loadServices = useCallback(
-    async (forceRefresh = false) => {
-      setLoading(true);
-      setError('');
-      try {
-        const res = await fetchAllAdminServices({ forceRefresh });
-        setLiveServices(res.items);
-        const bufferedDraft = readServicesDraftBuffer();
-        setDraftServices(bufferedDraft && !forceRefresh ? bufferedDraft : res.items);
-        setFromCache(res.fromCache);
-        if (res.seededNow) {
-          onToast(
-            lang === 'ta'
-              ? `${res.items.length} சேவைகள் public/services-இல் முதன்முறையாக சேமிக்கப்பட்டன.`
-              : `Seeded ${res.items.length} default services to public/services.`
-          );
-        }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to load services.');
-      } finally {
-        setLoading(false);
-      }
-    },
-    [lang, onToast]
-  );
-
-  useEffect(() => {
-    void loadServices(false);
-  }, [loadServices, reloadSignal]);
-
-  const diffInfo = useMemo(
-    () => diffServicesCatalog(draftServices, liveServices),
-    [draftServices, liveServices]
-  );
-
-  const commitDraftUpdate = (updater: (prev: CatalogServiceRecord[]) => CatalogServiceRecord[]) => {
-    setDraftServices((prev) => {
-      const next = sortServicesByOrder(updater(prev));
-      writeServicesDraftBuffer(next);
-      return next;
-    });
+  const counts = {
+    total: draftServices.length,
+    published: liveServices.filter(s => s.published).length,
+    draft: plan?.changes.length ?? 0,
   };
-
-  const counts = useMemo(() => {
-    const published = draftServices.filter((s) => s.published).length;
-    const draft = draftServices.length - published;
-    return { total: draftServices.length, published, draft };
-  }, [draftServices]);
+  const stageCatalog = (next: CatalogServiceRecord[]) => {
+    draftWorkspace.stage(sortServicesByOrder(next));
+    onToast(copy.saved);
+  };
+  const closeForm = () => {
+    if (window.confirm(copy.closeUnsaved)) setModalOpen(false);
+  };
 
   const filteredServices = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -197,6 +187,8 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
   }, [formState.categoryId, draftServices]);
 
   const openCreateModal = () => {
+    if (!canEdit) return;
+    if (draftServices.length >= MAX_CATALOG_SERVICES) { onToast(copy.limit); return; }
     const defaultCat = categoryFilter !== 'all' ? categoryFilter : 'skincare';
     const templateCat = SERVICE_MENU_CATEGORIES.find((c) => c.id === defaultCat);
     setEditingService(null);
@@ -223,6 +215,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
   };
 
   const openEditModal = (svc: CatalogServiceRecord) => {
+    if (!canEdit) return;
     setEditingService(svc);
     setFormError('');
     setFormState({
@@ -247,127 +240,55 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
     setModalOpen(true);
   };
 
-  const persistCatalog = async (nextList: CatalogServiceRecord[], toastMsg: string) => {
-    setError('');
-    setPublishing(true);
-    try {
-      const saved = await publishAdminServicesCatalog(nextList);
-      setLiveServices(saved);
-      setDraftServices(saved);
-      setFromCache(false);
-      onToast(toastMsg);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to save services to Supabase.';
-      setError(msg);
-      onToast(msg);
-      throw err;
-    } finally {
-      setPublishing(false);
-    }
+  const handleTogglePublishedInDraft = (svc: CatalogServiceRecord) => {
+    if (!canEdit) return;
+    try { stageCatalog(draftServices.map(item => item.id === svc.id ? { ...item, published: !item.published } : item)); }
+    catch (err) { onToast(err instanceof Error ? err.message : copy.unavailable); }
   };
 
-  const handleTogglePublishedInDraft = async (svc: CatalogServiceRecord) => {
-    const nextPublished = !svc.published;
-    const nextList = sortServicesByOrder(
-      draftServices.map((item) =>
-        item.id === svc.id ? { ...item, published: nextPublished } : item
-      )
-    );
-    await persistCatalog(
-      nextList,
-      `${svc.name} — ${nextPublished ? t.svcPublishedLabel : t.svcDraftLabel}`
-    ).catch(() => {});
-  };
-
-  const handleMoveService = async (svc: CatalogServiceRecord, direction: -1 | 1) => {
+  const handleMoveService = (svc: CatalogServiceRecord, direction: -1 | 1) => {
+    if (!canEdit) return;
     const sorted = sortServicesByOrder(draftServices);
-    const idx = sorted.findIndex((s) => s.id === svc.id);
+    const idx = sorted.findIndex(s => s.id === svc.id);
     const targetIdx = idx + direction;
     if (idx < 0 || targetIdx < 0 || targetIdx >= sorted.length) return;
-    const swapped = [...sorted];
-    const tmp = swapped[idx];
-    swapped[idx] = swapped[targetIdx];
-    swapped[targetIdx] = tmp;
-    const reindexed = swapped.map((item, i) => ({ ...item, sortOrder: (i + 1) * 10 }));
-    await persistCatalog(
-      reindexed,
-      lang === 'ta' ? `${svc.name} வரிசை சேமிக்கப்பட்டது.` : `Reordered: ${svc.name}`
-    ).catch(() => {});
+    [sorted[idx], sorted[targetIdx]] = [sorted[targetIdx], sorted[idx]];
+    try { stageCatalog(sorted.map((item, i) => ({ ...item, sortOrder: (i + 1) * 10 }))); }
+    catch (err) { onToast(err instanceof Error ? err.message : copy.unavailable); }
   };
 
-  const handleSaveFormToDraft = async (e: React.FormEvent) => {
+  const handleSaveFormToDraft = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
-    if (formState.name.trim().length < 2) {
-      setFormError(lang === 'ta' ? 'சேவை பெயரை உள்ளிடவும்.' : 'Enter a valid service name.');
+    if (!canEdit) { setFormError(copy.unavailable); return; }
+    if (formState.name.trim().length < 2 || formState.name.trim().length > 80 ||
+        !Number.isInteger(formState.price) || formState.price < 0 || formState.price > 500000 ||
+        !Number.isInteger(formState.estimatedMinutes) || formState.estimatedMinutes < 5 || formState.estimatedMinutes > 480) {
+      setFormError(copy.invalid);
       return;
     }
-    if (!Number.isFinite(formState.price) || formState.price < 0) {
-      setFormError(lang === 'ta' ? 'சரியான விலையை உள்ளிடவும்.' : 'Enter a valid price.');
-      return;
-    }
-
     try {
+      if (!editingService && draftServices.length >= MAX_CATALOG_SERVICES) throw new Error(copy.limit);
       const built = buildDraftServiceRecord(formState, editingService, draftServices.length);
-      const exists = draftServices.some((s) => s.id === built.id);
-      const nextList = sortServicesByOrder(
-        exists
-          ? draftServices.map((s) => (s.id === built.id ? built : s))
-          : [...draftServices, built]
-      );
-      await persistCatalog(nextList, `${built.name} (${built.priceDisplay}) — Saved`);
+      if (!editingService && draftServices.some(s => s.id === built.id)) throw new Error(copy.duplicate);
+      if (editingService && !draftServices.some(s => s.id === editingService.id)) throw new Error(copy.unavailable);
+      stageCatalog(editingService
+        ? draftServices.map(item => item.id === built.id ? built : item)
+        : [...draftServices, built]);
       setModalOpen(false);
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Unable to save service.');
-    }
+    } catch (err) { setFormError(err instanceof Error ? err.message : copy.invalid); }
   };
 
-  const confirmDeleteFromDraft = async () => {
-    if (!pendingDelete) return;
-    const target = pendingDelete;
-    const nextList = sortServicesByOrder(draftServices.filter((item) => item.id !== target.id));
-    await persistCatalog(nextList, `${t.svcDeleteBtn}: ${target.name}`).catch(() => {});
-    setPendingDelete(null);
-  };
-
-  const confirmSeedMissingToDraft = async () => {
-    const existingIds = new Set(draftServices.map((s) => s.id));
-    const missing = DEFAULT_CATALOG_SERVICES.filter((d) => !existingIds.has(d.id));
-    if (missing.length > 0) {
-      const nextList = sortServicesByOrder([...draftServices, ...missing]);
-      await persistCatalog(
-        nextList,
-        lang === 'ta'
-          ? `${missing.length} இயல்பு சேவைகள் சேமிக்கப்பட்டன.`
-          : `Saved ${missing.length} default services.`
-      ).catch(() => {});
-    } else {
-      onToast('All default services are already in your catalog.');
-    }
-    setPendingSeed(false);
-  };
-
-  const confirmDiscardDraft = () => {
-    clearServicesDraftBuffer();
-    setDraftServices(liveServices);
-    setPendingDiscard(false);
-    onToast(t.draftDiscardBtn);
-  };
-
-  const confirmPublishLive = async () => {
-    setPublishing(true);
+  const confirmDeleteFromDraft = () => {
+    if (!pendingDelete || !canEdit) return;
     try {
-      const published = await publishAdminServicesCatalog(draftServices);
-      setLiveServices(published);
-      setDraftServices(published);
-      setFromCache(false);
-      setPendingPublish(false);
-      onToast(t.publishedServicesToast);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to publish services.');
-    } finally {
-      setPublishing(false);
-    }
+      stageCatalog(draftServices.map(item => item.id === pendingDelete.id ? { ...item, published: false } : item));
+      setPendingDelete(null);
+    } catch (err) { onToast(err instanceof Error ? err.message : copy.unavailable); }
+  };
+  const confirmDiscardDraft = () => {
+    try { draftWorkspace.discard(); setPendingDiscard(false); onToast(t.draftDiscardBtn); }
+    catch (err) { onToast(err instanceof Error ? err.message : copy.unavailable); }
   };
 
   return (
@@ -375,7 +296,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
       {/* Draft / Preview / Publish Banner */}
       <div
         className={`rounded-2xl border p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
-          diffInfo.hasChanges
+          hasChanges
             ? 'bg-[#fbf6e9] border-[#c59a38]'
             : 'bg-surface-container-lowest border-outline-variant/35'
         }`}
@@ -384,25 +305,24 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
           <p className="text-sm font-bold text-on-surface flex items-center gap-2">
             <span
               className={`w-2.5 h-2.5 rounded-full ${
-                diffInfo.hasChanges ? 'bg-[#c59a38]' : 'bg-[#167A4B]'
+                hasChanges ? 'bg-[#c59a38]' : 'bg-[#167A4B]'
               }`}
             />
             <span>
-              {diffInfo.hasChanges
-                ? `${t.draftUnpublishedBanner} (${diffInfo.changedCount})`
-                : t.draftLiveSyncedLabel}
+              {hasChanges
+                ? `${t.draftUnpublishedBanner} (${(plan?.changes.length ?? 0)})`
+                : (workspace ? copy.draftOnly : copy.unavailable)}
             </span>
           </p>
           <p className="text-xs text-on-surface-variant">
-            {lang === 'ta'
-              ? 'நீங்கள் செய்யும் மாற்றங்கள் "நேரலையில் வெளியிடு" அழுத்தும் வரை பொதுத் தளத்தில் வராது.'
-              : 'Your edits stay safely in Draft until you verify Preview and tap Publish Live.'}
+            {copy.draftOnly} {copy.session}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled={!workspace}
             onClick={() => {
               setPreviewLang(lang);
               setPreviewOpen(true);
@@ -413,9 +333,10 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
             <span>{t.draftPreviewBtn}</span>
           </button>
 
-          {diffInfo.hasChanges && (
+          {hasChanges && (
             <button
               type="button"
+              disabled={!canEdit}
               onClick={() => setPendingDiscard(true)}
               className="min-h-[44px] px-4 py-2 rounded-xl bg-white border border-error/35 text-xs font-semibold text-error inline-flex items-center gap-1.5 cursor-pointer"
             >
@@ -426,40 +347,55 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
 
           <button
             type="button"
-            disabled={publishing}
-            onClick={() => setPendingPublish(true)}
+            disabled
+            title={copy.draftOnly}
             className="min-h-[44px] px-5 py-2 rounded-xl bg-[#002823] hover:bg-[#003b35] text-[#e6c770] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Send className="w-4 h-4" />
-            <span>{publishing ? t.savingLabel : t.draftPublishBtn}</span>
+            <span>{copy.publishBlocked}</span>
           </button>
         </div>
       </div>
+
+      {legacyDraftExists && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{copy.legacy}</p>}
+      {hasChanges && plan && (
+        <section className="rounded-xl border border-outline-variant/35 bg-white p-4 space-y-2">
+          <h3 className="font-semibold">{copy.review} ({plan.changes.length})</h3>
+          {plan.issues.length > 0 && <div role="alert" className="text-sm text-error">{copy.conflict}
+            <ul className="list-disc pl-5">{plan.issues.map((issue, i) => <li key={i}>{issue.id}: {issue.kind}</li>)}</ul>
+          </div>}
+          <ul className="text-sm space-y-1 max-h-60 overflow-y-auto">
+            {plan.changes.map(change => <li key={change.id} className="break-words">
+              {getLocalizedServiceName(change.after, lang)} — {change.before ? change.fields.join(', ') : (lang === 'ta' ? 'புதிய சேவை' : 'New service')}
+            </li>)}
+          </ul>
+        </section>
+      )}
 
       {/* 3-Card KPI Strip */}
       <div className="grid grid-cols-3 gap-3 sm:gap-4 tabular-nums">
         <div className="bg-surface-container-lowest border border-outline-variant/35 rounded-2xl p-3.5 sm:p-4">
           <span className="text-[11px] sm:text-xs font-medium text-on-surface-variant block">
-            {t.svcTotalLabel}
+            {copy.proposed}
           </span>
           <span className="font-serif-display text-2xl sm:text-3xl font-bold text-on-surface mt-1 block">
-            {counts.total}
+            {workspace && !loading && !error ? counts.total : '—'}
           </span>
         </div>
         <div className="bg-surface-container-lowest border border-outline-variant/35 rounded-2xl p-3.5 sm:p-4">
           <span className="text-[11px] sm:text-xs font-medium text-on-surface-variant block">
-            {t.svcPublishedLabel}
+            {copy.live}
           </span>
           <span className="font-serif-display text-2xl sm:text-3xl font-bold text-secondary mt-1 block">
-            {counts.published}
+            {workspace && !loading && !error ? counts.published : '—'}
           </span>
         </div>
         <div className="bg-surface-container-lowest border border-outline-variant/35 rounded-2xl p-3.5 sm:p-4">
           <span className="text-[11px] sm:text-xs font-medium text-on-surface-variant block">
-            {t.svcDraftLabel}
+            {copy.changes}
           </span>
           <span className="font-serif-display text-2xl sm:text-3xl font-bold text-[#8c6b1c] mt-1 block">
-            {counts.draft}
+            {workspace && !loading && !error ? counts.draft : '—'}
           </span>
         </div>
       </div>
@@ -483,27 +419,21 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
 
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] text-on-surface-variant hidden md:inline">
-                {fromCache ? t.cacheHitBadge : 'public/services Live'}
+                {loading ? (lang === 'ta' ? 'ஏற்றுகிறது' : 'Loading') : error ? copy.unavailable : (lang === 'ta' ? 'சரிபார்க்கப்பட்ட பட்டியல்' : 'Verified catalogue')}
               </span>
               <button
                 type="button"
-                onClick={() => void loadServices(true)}
+                onClick={() => void draftWorkspace.refresh()}
                 disabled={loading}
                 className="min-h-[42px] px-3 py-2 rounded-xl bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 text-primary ${loading ? 'animate-spin' : ''}`} />
                 <span>{t.refreshData}</span>
               </button>
+
               <button
                 type="button"
-                onClick={() => setPendingSeed(true)}
-                className="min-h-[42px] px-3 py-2 rounded-xl bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-tertiary" />
-                <span>{t.seedDefaultsBtn}</span>
-              </button>
-              <button
-                type="button"
+                disabled={!canEdit}
                 onClick={openCreateModal}
                 className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#002823] hover:bg-[#003b35] text-[#e6c770] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
@@ -649,7 +579,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    disabled={publishing}
+                    disabled={!canEdit}
                     onClick={() => void handleMoveService(svc, -1)}
                     title="Move Up"
                     className="min-h-[44px] px-2.5 py-2 rounded-xl bg-surface-container-low border border-outline-variant/45 text-on-surface text-xs font-semibold inline-flex items-center cursor-pointer disabled:opacity-40"
@@ -658,7 +588,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
                   </button>
                   <button
                     type="button"
-                    disabled={publishing}
+                    disabled={!canEdit}
                     onClick={() => void handleMoveService(svc, 1)}
                     title="Move Down"
                     className="min-h-[44px] px-2.5 py-2 rounded-xl bg-surface-container-low border border-outline-variant/45 text-on-surface text-xs font-semibold inline-flex items-center cursor-pointer disabled:opacity-40"
@@ -667,7 +597,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
                   </button>
                   <button
                     type="button"
-                    disabled={publishing}
+                    disabled={!canEdit}
                     onClick={() => void handleTogglePublishedInDraft(svc)}
                     className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                       svc.published
@@ -678,18 +608,19 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
                     {svc.published ? (
                       <>
                         <EyeOff className="w-4 h-4" />
-                        <span>{t.svcHideBtn}</span>
+                        <span>{copy.archive}</span>
                       </>
                     ) : (
                       <>
                         <Eye className="w-4 h-4" />
-                        <span>{t.svcPublishBtn}</span>
+                        <span>{copy.restore}</span>
                       </>
                     )}
                   </button>
 
                   <button
                     type="button"
+                    disabled={!canEdit}
                     onClick={() => openEditModal(svc)}
                     className="min-h-[44px] px-3.5 py-2 rounded-xl bg-surface-container-low border border-outline-variant/45 hover:border-primary text-on-surface text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
@@ -699,11 +630,12 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
 
                   <button
                     type="button"
+                    disabled={!canEdit || !svc.published}
                     onClick={() => setPendingDelete(svc)}
                     className="min-h-[44px] px-3.5 py-2 rounded-xl bg-surface-container-low hover:bg-error-container text-error text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
-                    <span>{t.svcDeleteBtn}</span>
+                    <span>{copy.archive}</span>
                   </button>
                 </div>
               </div>
@@ -719,7 +651,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
           role="dialog"
           aria-modal="true"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setModalOpen(false);
+            if (e.target === e.currentTarget) closeForm();
           }}
         >
           <div className="w-full sm:max-w-xl bg-white border border-outline-variant/45 rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92vh] overflow-y-auto">
@@ -729,7 +661,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
               </h3>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={closeForm}
                 className="w-10 h-10 rounded-xl border border-white/20 text-white flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -830,7 +762,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
                     required
                     value={formState.price}
                     onChange={(e) =>
-                      setFormState((f) => ({ ...f, price: Math.max(0, Number(e.target.value) || 0) }))
+                      setFormState((f) => ({ ...f, price: e.target.valueAsNumber }))
                     }
                     className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-surface-container-low border border-outline-variant/45 text-sm font-semibold tabular-nums text-on-surface"
                   />
@@ -853,7 +785,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
                     onChange={(e) =>
                       setFormState((f) => ({
                         ...f,
-                        estimatedMinutes: Math.max(5, Math.min(480, Number(e.target.value) || 30)),
+                        estimatedMinutes: e.target.valueAsNumber,
                       }))
                     }
                     className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-surface-container-low border border-outline-variant/45 text-sm font-semibold tabular-nums text-on-surface"
@@ -1017,19 +949,19 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
               <div className="sticky bottom-0 bg-surface-container-lowest flex flex-col-reverse sm:flex-row gap-2.5 pt-3 pb-2 border-t border-outline-variant/25">
                 <button
                   type="button"
-                  disabled={publishing}
-                  onClick={() => setModalOpen(false)}
+                  disabled={!canEdit}
+                  onClick={closeForm}
                   className="w-full sm:flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-surface-container text-on-surface text-sm font-semibold cursor-pointer"
                 >
                   {t.cancel}
                 </button>
                 <button
                   type="submit"
-                  disabled={publishing}
+                  disabled={!canEdit}
                   className="w-full sm:flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-[#002823] text-[#e6c770] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>{publishing ? (lang === 'ta' ? 'சேமிக்கிறது…' : 'Saving…') : t.svcSaveBtn}</span>
+                  <span>{lang === 'ta' ? 'வரைவில் சேமி' : 'Save to draft'}</span>
                 </button>
               </div>
             </form>
@@ -1144,14 +1076,12 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setPreviewOpen(false);
-                  setPendingPublish(true);
-                }}
+                disabled
+                title={copy.draftOnly}
                 className="min-h-[44px] px-5 py-2 rounded-xl bg-[#002823] text-[#e6c770] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Send className="w-4 h-4" />
-                <span>{t.draftPublishBtn}</span>
+                <span>{copy.publishBlocked}</span>
               </button>
             </div>
           </div>
@@ -1161,27 +1091,16 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
       {/* Confirmation Modals */}
       <ConfirmActionModal
         open={Boolean(pendingDelete)}
-        title={t.deleteServiceConfirmTitle}
-        description={t.deleteServiceConfirmBody}
+        title={copy.archiveTitle}
+        description={copy.archiveBody}
         subjectSummary={
           pendingDelete ? `${pendingDelete.name} · ${pendingDelete.priceDisplay}` : undefined
         }
-        confirmLabel={t.deleteServiceConfirmCta}
+        confirmLabel={copy.archive}
         cancelLabel={t.cancel}
         tone="danger"
         onConfirm={confirmDeleteFromDraft}
         onCancel={() => setPendingDelete(null)}
-      />
-
-      <ConfirmActionModal
-        open={pendingSeed}
-        title={t.seedConfirmTitle}
-        description={t.seedConfirmBody}
-        confirmLabel={t.seedConfirmCta}
-        cancelLabel={t.cancel}
-        tone="primary"
-        onConfirm={confirmSeedMissingToDraft}
-        onCancel={() => setPendingSeed(false)}
       />
 
       <ConfirmActionModal
@@ -1195,20 +1114,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
         onCancel={() => setPendingDiscard(false)}
       />
 
-      <ConfirmActionModal
-        open={pendingPublish}
-        title={t.publishServicesConfirmTitle}
-        description={t.publishServicesConfirmBody}
-        subjectSummary={`${counts.published} ${t.svcPublishedLabel} · ${counts.draft} ${t.svcDraftLabel}`}
-        confirmLabel={t.publishServicesConfirmCta}
-        cancelLabel={t.cancel}
-        tone="primary"
-        busy={publishing}
-        onConfirm={() => void confirmPublishLive()}
-        onCancel={() => {
-          if (!publishing) setPendingPublish(false);
-        }}
-      />
+
     </div>
   );
 };

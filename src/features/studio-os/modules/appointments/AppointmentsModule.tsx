@@ -31,6 +31,7 @@ interface AppointmentsModuleProps {
   onCompleteBooking: (b: BookingRecord) => void;
   onRequestCancelBooking: (b: BookingRecord) => void;
   onOpenWalkIn: (name?: string, phone?: string, chairId?: ChairId) => void;
+  onViewInCalendar?: (booking: BookingRecord) => void;
   onMutated: () => void;
   onToast: (msg: string) => void;
 }
@@ -51,6 +52,7 @@ export const AppointmentsModule: React.FC<AppointmentsModuleProps> = ({
   onCompleteBooking,
   onRequestCancelBooking,
   onOpenWalkIn,
+  onViewInCalendar,
   onMutated,
   onToast,
 }) => {
@@ -99,7 +101,7 @@ export const AppointmentsModule: React.FC<AppointmentsModuleProps> = ({
         todayStr={todayStr}
         freshnessState={freshnessState}
         lastSyncedAtMs={lastSyncedAtMs}
-        canExport={state.hasLoaded && state.rows.length > 0}
+        canExport={state.hasLoaded && !state.loading && !state.error && state.rows.length > 0}
         onRefresh={state.retryLoad}
         onExportCsv={handleExportCsv}
         onNewBooking={() => onOpenWalkIn()}
@@ -219,6 +221,7 @@ export const AppointmentsModule: React.FC<AppointmentsModuleProps> = ({
         onCancel={onRequestCancelBooking}
         onReschedule={(b) => setRescheduleTargetId(b.id)}
         onRebook={(b) => onOpenWalkIn(b.customerName, b.customerPhone, b.chairId)}
+        onViewInCalendar={onViewInCalendar}
       />
 
       <AppointmentRescheduleDialog

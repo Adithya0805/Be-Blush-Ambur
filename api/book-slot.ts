@@ -71,6 +71,7 @@ function isValidCalendarDate(dateStr: string): boolean {
 function toSafeBookingError(rawMessage: string): string {
   const msg = rawMessage || '';
   if (
+    msg.startsWith('CATALOGUE_CHANGED:') ||
     msg.includes('Selected service is unknown or unpublished') ||
     msg.includes('Online bookings are limited to 360 minutes') ||
     msg.includes('Slot count cannot be smaller') ||
@@ -89,6 +90,105 @@ function toSafeBookingError(rawMessage: string): string {
     return msg;
   }
   return 'Unable to complete booking request right now. Please try again.';
+}
+
+interface ExpectedServiceSnapshot {
+  id: string;
+  price: number;
+  is_onwards: boolean;
+  estimated_minutes: number;
+}
+
+function validateExpectedBookingSnapshots(
+  body: Record<string, unknown>,
+  requestedIds: string[]
+):
+  | {
+      ok: true;
+      expectedPriceInr: number;
+      expectedDurationMinutes: number;
+      expectedServices: ExpectedServiceSnapshot[];
+    }
+  | { ok: false; error: string } {
+  const expectedPriceInr = Number(body.p_expected_price_inr);
+  if (
+    body.p_expected_price_inr === undefined ||
+    body.p_expected_price_inr === null ||
+    typeof body.p_expected_price_inr !== 'number' ||
+    !Number.isInteger(expectedPriceInr) ||
+    expectedPriceInr < 0 ||
+    expectedPriceInr > 5_000_000
+  ) {
+    return { ok: false, error: 'Accepted total price snapshot is required.' };
+  }
+
+  const expectedDurationMinutes = Number(body.p_expected_duration_minutes);
+  if (
+    body.p_expected_duration_minutes === undefined ||
+    body.p_expected_duration_minutes === null ||
+    typeof body.p_expected_duration_minutes !== 'number' ||
+    !Number.isInteger(expectedDurationMinutes) ||
+    expectedDurationMinutes < 5 ||
+    expectedDurationMinutes > 360
+  ) {
+    return { ok: false, error: 'Accepted total duration snapshot is required (5 to 360 minutes).' };
+  }
+
+  if (!Array.isArray(body.p_expected_services) || body.p_expected_services.length === 0) {
+    return { ok: false, error: 'Accepted per-service snapshots are required.' };
+  }
+
+  const requestedSet = new Set(requestedIds);
+  const seen = new Set<string>();
+  const cleaned: ExpectedServiceSnapshot[] = [];
+
+  for (const rawItem of body.p_expected_services) {
+    if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
+      return { ok: false, error: 'Invalid per-service snapshot format.' };
+    }
+    const item = rawItem as Record<string, unknown>;
+    const id = typeof item.id === 'string' ? item.id.trim() : '';
+    const price = item.price;
+    const isOnwards = item.is_onwards;
+    const estimatedMinutes = item.estimated_minutes;
+
+    if (!SERVICE_ID_RE.test(id) || seen.has(id) || !requestedSet.has(id)) {
+      return { ok: false, error: 'Accepted service snapshots must match selected services.' };
+    }
+    if (
+      typeof price !== 'number' ||
+      !Number.isInteger(price) ||
+      price < 0 ||
+      price > 500_000 ||
+      typeof isOnwards !== 'boolean' ||
+      typeof estimatedMinutes !== 'number' ||
+      !Number.isInteger(estimatedMinutes) ||
+      estimatedMinutes < 5 ||
+      estimatedMinutes > 480
+    ) {
+      return { ok: false, error: 'Invalid price or duration in accepted service snapshot.' };
+    }
+
+    seen.add(id);
+    cleaned.push({
+      id,
+      price,
+      is_onwards: isOnwards,
+      estimated_minutes: estimatedMinutes,
+    });
+  }
+
+  if (cleaned.length !== requestedSet.size) {
+    return { ok: false, error: 'Accepted service snapshot count does not match selected services.' };
+  }
+
+  cleaned.sort((a, b) => a.id.localeCompare(b.id));
+  return {
+    ok: true,
+    expectedPriceInr,
+    expectedDurationMinutes,
+    expectedServices: cleaned,
+  };
 }
 
 export default async function handler(req: VercelReq, res: VercelRes): Promise<void> {
@@ -202,20 +302,65 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     idempotencyKey = body.p_idempotency_key.trim();
   }
 
-  const requestHash = createHash('sha256')
-    .update(
-      JSON.stringify({
-        date,
-        hour,
-        chair,
-        serviceId,
-        serviceIds: serviceIds ? [...serviceIds].sort() : null,
-        customerPhone,
-        customerName,
-        notes,
-      })
-    )
-    .digest('hex');
+  // Server-controlled Booking Request V2 feature flag (DISABLED by default).
+  const useBookingRpcV2 = process.env.ENABLE_BOOKING_RPC_V2 === 'true';
+  const requestedIds = serviceIds && serviceIds.length > 0 ? serviceIds : [serviceId];
+  const hasAnySnapshotField =
+    (body.p_expected_price_inr !== undefined && body.p_expected_price_inr !== null) ||
+    (body.p_expected_duration_minutes !== undefined && body.p_expected_duration_minutes !== null) ||
+    (body.p_expected_services !== undefined && body.p_expected_services !== null);
+
+  let v2Snapshots:
+    | {
+        expectedPriceInr: number;
+        expectedDurationMinutes: number;
+        expectedServices: ExpectedServiceSnapshot[];
+      }
+    | null = null;
+  let snapshotValidationError: string | null = null;
+
+  if (hasAnySnapshotField || useBookingRpcV2) {
+    const validated = validateExpectedBookingSnapshots(body, requestedIds);
+    if (validated.ok) {
+      v2Snapshots = {
+        expectedPriceInr: validated.expectedPriceInr,
+        expectedDurationMinutes: validated.expectedDurationMinutes,
+        expectedServices: validated.expectedServices,
+      };
+    } else {
+      snapshotValidationError = validated.error;
+      // If there is no idempotency key (definitely a new request) or caller sent
+      // malformed snapshot fields, fail immediately before touching the database.
+      if (hasAnySnapshotField || !idempotencyKey) {
+        res.status(400).json({ error: validated.error });
+        return;
+      }
+    }
+  }
+
+  const basePayload: Record<string, unknown> = {
+    date,
+    hour,
+    chair,
+    serviceId,
+    serviceIds: serviceIds ? [...serviceIds].sort() : null,
+    customerPhone,
+    customerName,
+    notes,
+  };
+  const baseRequestHash = createHash('sha256').update(JSON.stringify(basePayload)).digest('hex');
+  const v2RequestHash = v2Snapshots
+    ? createHash('sha256')
+        .update(
+          JSON.stringify({
+            ...basePayload,
+            expectedPriceInr: v2Snapshots.expectedPriceInr,
+            expectedDurationMinutes: v2Snapshots.expectedDurationMinutes,
+            expectedServices: v2Snapshots.expectedServices,
+          })
+        )
+        .digest('hex')
+    : null;
 
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -266,25 +411,141 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     return;
   }
 
-  const { data, error } = await supabase.rpc('create_booking_request', {
-    p_date: date,
-    p_time: hour,
-    p_chair: chair,
-    p_slot_count: slotCount,
-    p_service_id: serviceId,
-    p_service_ids: serviceIds,
-    p_customer_name: customerName,
-    p_customer_phone: customerPhone,
-    p_notes: notes,
-    p_idempotency_key: idempotencyKey,
-    p_request_hash: requestHash,
-  });
+  // Cross-version durable idempotency lookup (trusted server-side service_role).
+  // Identifies the original booking contract (v1 vs v2) BEFORE dispatching so
+  // unresolved attempts recover safely across ENABLE_BOOKING_RPC_V2 activations
+  // and rollbacks, while rejecting any genuinely different payload with HTTP 409.
+  // New V1 bookings ALWAYS store baseRequestHash, even when the updated frontend
+  // includes valid V2 snapshot fields while ENABLE_BOOKING_RPC_V2 is disabled.
+  let dispatchRpc: 'v1' | 'v2' = useBookingRpcV2 ? 'v2' : 'v1';
+  let dispatchHash = useBookingRpcV2 ? (v2RequestHash ?? baseRequestHash) : baseRequestHash;
+
+  if (idempotencyKey) {
+    const { data: existingIdem, error: idemLookupErr } = await supabase
+      .from('booking_idempotency')
+      .select('idempotency_key, request_hash, contract_version, base_request_hash, expires_at')
+      .eq('idempotency_key', idempotencyKey)
+      .maybeSingle();
+
+    if (idemLookupErr) {
+      console.warn('[api/book-slot] Idempotency lookup failed (fail-closed)');
+      res.status(503).json({
+        error: 'Booking service is temporarily busy. Please try again in a moment.',
+      });
+      return;
+    }
+
+    const isActiveIdem =
+      existingIdem &&
+      typeof existingIdem.expires_at === 'string' &&
+      new Date(existingIdem.expires_at).getTime() > Date.now();
+
+    if (isActiveIdem) {
+      const origContract: 'v1' | 'v2' = existingIdem.contract_version === 'v2' ? 'v2' : 'v1';
+
+      if (origContract === 'v1') {
+        if ((existingIdem.request_hash ?? '') !== baseRequestHash) {
+          res.status(409).json({
+            error: 'Idempotency key conflict: request parameters do not match the original booking attempt.',
+          });
+          return;
+        }
+        // Recover using the original V1 contract hash & RPC (never creates a new booking).
+        dispatchRpc = 'v1';
+        dispatchHash = baseRequestHash;
+      } else {
+        // Original attempt was V2:
+        // - If snapshots were supplied, verify the FULL V2 request hash (catches tampered snapshots).
+        // - If no snapshots were supplied (e.g. legacy client retry after rollback), verify base_request_hash.
+        if (v2RequestHash) {
+          if ((existingIdem.request_hash ?? '') !== v2RequestHash) {
+            res.status(409).json({
+              error: 'Idempotency key conflict: request parameters do not match the original booking attempt.',
+            });
+            return;
+          }
+          dispatchRpc = 'v2';
+          dispatchHash = v2RequestHash;
+        } else {
+          if (
+            !existingIdem.base_request_hash ||
+            existingIdem.base_request_hash !== baseRequestHash
+          ) {
+            res.status(409).json({
+              error: 'Idempotency key conflict: request parameters do not match the original booking attempt.',
+            });
+            return;
+          }
+          dispatchRpc = 'v2';
+          dispatchHash = existingIdem.request_hash;
+        }
+      }
+    } else if (useBookingRpcV2 && !v2Snapshots) {
+      // Truly new booking attempt under V2 MUST provide valid snapshots.
+      res.status(400).json({
+        error: snapshotValidationError ?? 'Accepted total price snapshot is required.',
+      });
+      return;
+    }
+  } else if (useBookingRpcV2 && !v2Snapshots) {
+    res.status(400).json({
+      error: snapshotValidationError ?? 'Accepted total price snapshot is required.',
+    });
+    return;
+  }
+
+  // IMPORTANT: Never fall back automatically to legacy `create_booking_request`
+  // after a V2 error or ambiguous outcome for a new booking attempt.
+  const { data, error } =
+    dispatchRpc === 'v2'
+      ? await supabase.rpc('create_booking_request_v2', {
+          p_date: date,
+          p_time: hour,
+          p_chair: chair,
+          p_slot_count: slotCount,
+          p_service_id: serviceId,
+          p_service_ids: serviceIds,
+          p_customer_name: customerName,
+          p_customer_phone: customerPhone,
+          p_notes: notes,
+          p_idempotency_key: idempotencyKey,
+          p_request_hash: dispatchHash,
+          p_expected_price_inr: v2Snapshots?.expectedPriceInr ?? null,
+          p_expected_duration_minutes: v2Snapshots?.expectedDurationMinutes ?? null,
+          p_expected_services: v2Snapshots?.expectedServices ?? null,
+          p_base_request_hash: baseRequestHash,
+        })
+      : await supabase.rpc('create_booking_request', {
+          p_date: date,
+          p_time: hour,
+          p_chair: chair,
+          p_slot_count: slotCount,
+          p_service_id: serviceId,
+          p_service_ids: serviceIds,
+          p_customer_name: customerName,
+          p_customer_phone: customerPhone,
+          p_notes: notes,
+          p_idempotency_key: idempotencyKey,
+          p_request_hash: dispatchHash,
+        });
 
   if (error) {
     const safeMsg = toSafeBookingError(error.message);
-    console.warn('[api/book-slot] Booking rejected:', { code: error.code ?? 'rpc_error', chair, date });
-    const status = safeMsg.includes('Idempotency key conflict') ? 409 : 400;
-    res.status(status).json({ error: safeMsg });
+    console.warn('[api/book-slot] Booking rejected:', {
+      code: error.code ?? 'rpc_error',
+      rpc: dispatchRpc,
+      chair,
+      date,
+    });
+    const isConflict =
+      safeMsg.includes('Idempotency key conflict') ||
+      safeMsg.startsWith('CATALOGUE_CHANGED:');
+    const status = isConflict ? 409 : 400;
+    const responseBody: Record<string, unknown> = { error: safeMsg };
+    if (safeMsg.startsWith('CATALOGUE_CHANGED:')) {
+      responseBody.code = 'CATALOGUE_CHANGED';
+    }
+    res.status(status).json(responseBody);
     return;
   }
 
