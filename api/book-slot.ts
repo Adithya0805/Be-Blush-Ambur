@@ -361,7 +361,6 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         )
         .digest('hex')
     : null;
-  const requestHash = v2RequestHash ?? baseRequestHash;
 
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -416,8 +415,10 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   // Identifies the original booking contract (v1 vs v2) BEFORE dispatching so
   // unresolved attempts recover safely across ENABLE_BOOKING_RPC_V2 activations
   // and rollbacks, while rejecting any genuinely different payload with HTTP 409.
+  // New V1 bookings ALWAYS store baseRequestHash, even when the updated frontend
+  // includes valid V2 snapshot fields while ENABLE_BOOKING_RPC_V2 is disabled.
   let dispatchRpc: 'v1' | 'v2' = useBookingRpcV2 ? 'v2' : 'v1';
-  let dispatchHash = requestHash;
+  let dispatchHash = useBookingRpcV2 ? (v2RequestHash ?? baseRequestHash) : baseRequestHash;
 
   if (idempotencyKey) {
     const { data: existingIdem, error: idemLookupErr } = await supabase

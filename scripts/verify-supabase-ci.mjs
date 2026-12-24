@@ -578,6 +578,118 @@ try {
     `v1ToV2Conflict=${conflictV1ToV2.status}, v2ToV1BaseConflict=${conflictV2ToV1Base.status}, v2ToV1SnapConflict=${conflictV2ToV1Snap.status}, newV2NoSnap=${newNoSnapUnderV2.status}`
   );
 
+  // CI-17: New V1 booking created WITH V2 snapshot fields supplied (flag disabled)
+  // must store baseRequestHash and recover cleanly both while flag is off and
+  // after V2 activation (HTTP 200, same ID, preserved historical price, 1 row).
+  const ci17PayloadWithSnap = {
+    p_date: bookDate,
+    p_time: 18,
+    p_chair: 'salon',
+    p_slot_count: 1,
+    p_service_id: 'ci-hydra-ta',
+    p_customer_name: 'CI Snap V1 Guest',
+    p_customer_phone: '9444400004',
+    p_notes: '',
+    p_idempotency_key: 'ci_v1_with_snap_001',
+    p_expected_price_inr: 2100,
+    p_expected_duration_minutes: 60,
+    p_expected_services: [{ id: 'ci-hydra-ta', price: 2100, is_onwards: false, estimated_minutes: 60 }],
+  };
+  const ci17PayloadNoSnap = {
+    p_date: bookDate,
+    p_time: 18,
+    p_chair: 'salon',
+    p_slot_count: 1,
+    p_service_id: 'ci-hydra-ta',
+    p_customer_name: 'CI Snap V1 Guest',
+    p_customer_phone: '9444400004',
+    p_notes: '',
+    p_idempotency_key: 'ci_v1_with_snap_001',
+  };
+  // Use a dedicated test IP header so CI-17 tests idempotency rather than hitting
+  // the 15/15m IP rate limit already consumed by CI-07..CI-16 on 127.0.0.1.
+  const invokeWithIp = async (body, useV2Flag, ip) => {
+    const prevUrl = process.env.SUPABASE_URL;
+    const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const prevV2 = process.env.ENABLE_BOOKING_RPC_V2;
+    process.env.SUPABASE_URL = apiUrl;
+    process.env.SUPABASE_SERVICE_ROLE_KEY = serviceRoleKey;
+    process.env.ENABLE_BOOKING_RPC_V2 = useV2Flag ? 'true' : 'false';
+    let status = 0;
+    let json = {};
+    try {
+      await bookSlotHandler(
+        { method: 'POST', headers: { 'x-real-ip': ip }, body },
+        {
+          setHeader: () => {},
+          status: (code) => ({
+            json: (data) => {
+              status = code;
+              json = data ?? {};
+            },
+          }),
+        }
+      );
+    } finally {
+      if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL = prevUrl;
+      if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+      if (prevV2 === undefined) delete process.env.ENABLE_BOOKING_RPC_V2;
+      else process.env.ENABLE_BOOKING_RPC_V2 = prevV2;
+    }
+    return { status, body: json };
+  };
+
+  const ci17Created = await invokeWithIp(ci17PayloadWithSnap, false, '127.0.0.2');
+  const ci17RetryV1NoSnap = await invokeWithIp(ci17PayloadNoSnap, false, '127.0.0.2');
+  const ci17RetryV2WithSnap = await invokeWithIp(ci17PayloadWithSnap, true, '127.0.0.2');
+  const ci17RetryV2NoSnap = await invokeWithIp(ci17PayloadNoSnap, true, '127.0.0.2');
+
+  const ci17BookingCount = Number(
+    execFileSync(
+      'psql',
+      [
+        dbUrl,
+        '-t',
+        '-A',
+        '-c',
+        "SELECT count(*) FROM public.bookings WHERE customer_phone = '919444400004';",
+      ],
+      { encoding: 'utf8' }
+    ).trim()
+  );
+  const ci17StoredContract = execFileSync(
+    'psql',
+    [
+      dbUrl,
+      '-t',
+      '-A',
+      '-c',
+      "SELECT contract_version FROM public.booking_idempotency WHERE idempotency_key = 'ci_v1_with_snap_001';",
+    ],
+    { encoding: 'utf8' }
+  ).trim();
+
+  record(
+    'CI-17',
+    'New V1 booking with snapshots stores baseRequestHash & recovers under V1 and V2',
+    ci17Created.status === 200 &&
+      ci17RetryV1NoSnap.status === 200 &&
+      ci17RetryV2WithSnap.status === 200 &&
+      ci17RetryV2NoSnap.status === 200 &&
+      ci17RetryV1NoSnap.body?.data?.id === ci17Created.body?.data?.id &&
+      ci17RetryV2WithSnap.body?.data?.id === ci17Created.body?.data?.id &&
+      ci17RetryV2NoSnap.body?.data?.id === ci17Created.body?.data?.id &&
+      ci17Created.body?.data?.price_label === '₹2,100' &&
+      ci17RetryV1NoSnap.body?.data?.price_label === '₹2,100' &&
+      ci17RetryV2WithSnap.body?.data?.price_label === '₹2,100' &&
+      ci17RetryV2NoSnap.body?.data?.price_label === '₹2,100' &&
+      ci17BookingCount === 1 &&
+      ci17StoredContract === 'v1',
+    `statuses=${ci17Created.status}/${ci17RetryV1NoSnap.status}/${ci17RetryV2WithSnap.status}/${ci17RetryV2NoSnap.status}, bookingCount=${ci17BookingCount}, contract=${ci17StoredContract}, price=${ci17RetryV2WithSnap.body?.data?.price_label}`
+  );
+
   // 6. Atomic admin reschedule via PostgREST + failure preservation
   const bookingId = v2Ok.body.data.id;
   const { data: reschOk, error: reschErr } = await adminClient.rpc('admin_reschedule_booking', {

@@ -61,12 +61,12 @@ Copy **only** approved candidates `013`, `014`, and `015` into the deployment pi
 Activate **one flag at a time**, pausing to verify logs and smoke tests between each step:
 
 1. **Catalogue Publishing:** Set `VITE_ENABLE_ATOMIC_CATALOGUE_PUBLISH=true`, redeploy, test creating/updating a draft hidden service, verify Tamil UTF-8, verify Realtime refresh on public menu, then discard/unpublish the test record.
-2. **Booking Request V2:** Set `ENABLE_BOOKING_RPC_V2=true` in Vercel Production env vars (no client rebuild required for server flag), test:
+2. **Booking Request V2:** Set `ENABLE_BOOKING_RPC_V2=true` in Vercel Production env vars **and trigger a new Vercel production deployment** (Vercel serverless functions do not pick up changed env vars until redeployed!), then test:
    - Fresh booking with valid snapshot succeeds (`200`).
    - Stale snapshot returns `409 CATALOGUE_CHANGED`.
    - Missing snapshot for new booking returns `400`.
    - Lost-response retry recovers exact original booking ID & price.
-   - Pre-activation V1 idempotency key (if any active) recovers original V1 booking cleanly.
+   - Pre-activation V1 idempotency key (created with or without snapshots while flag was off) recovers original V1 booking cleanly.
 3. **Atomic Admin Rescheduling:** Set `VITE_ENABLE_ATOMIC_ADMIN_RESCHEDULE=true`, redeploy, reschedule a synthetic test booking, confirm failed out-of-hours move preserves original slot, then cancel the test booking.
 
 ### Step 6 — Production Smoke Tests
@@ -93,7 +93,7 @@ Each feature can be rolled back independently without dropping tables or losing 
 
 | Layer | Rollback Action | Data Safety Guarantee |
 | --- | --- | --- |
-| Booking V2 | Set `ENABLE_BOOKING_RPC_V2=false` | Already-committed V2 bookings recover cleanly via `contract_version='v2'` + `base_request_hash`/`request_hash` (verified in `CI-15`). |
+| Booking V2 | Set `ENABLE_BOOKING_RPC_V2=false` & redeploy | Already-committed V2 bookings recover cleanly via `contract_version='v2'` + `base_request_hash`/`request_hash` (verified in `CI-15`). |
 | Catalogue Publishing | Set `VITE_ENABLE_ATOMIC_CATALOGUE_PUBLISH=false` & redeploy | Already-published services stay consistent; draft edits remain protected. |
 | Admin Rescheduling | Set `VITE_ENABLE_ATOMIC_ADMIN_RESCHEDULE=false` & redeploy | Historical bookings and slot counts remain intact. |
 | Migration `016` | Re-create `services_admin_write` policy & re-grant DML to `authenticated` (only if emergency rollback to legacy writer is approved) | No data loss; RLS remains enabled. |
@@ -103,7 +103,7 @@ Each feature can be rolled back independently without dropping tables or losing 
 
 ## Remaining Managed Supabase & Vercel Environment Differences
 
-Items verified in local PG `19.0` (19/19 PASS) and isolated CI Supabase PG `17.12` (16/16 target) that still differ slightly from hosted production:
+Items verified in local PG `19.0` (19/19 PASS) and isolated CI Supabase PG `17.12` (17/17 target) that still differ slightly from hosted production:
 
 1. **Supavisor / PgBouncer transaction pooling:** Hosted Supabase pooler (port `6543`) differs from direct connections (`5432`/CI `54322`). Ensure `pg_advisory_xact_lock` (transaction-scoped, already used everywhere) is used — never session-scoped advisory locks.
 2. **Hosted GoTrue SMTP & Auth redirect URLs:** Production uses real email delivery, rate limits, and HTTPS redirect allowlists.
