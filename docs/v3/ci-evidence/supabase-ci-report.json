@@ -1,0 +1,88 @@
+{
+  "runId": "51523101967",
+  "timestamp": "2026-12-24T06:04:54.815Z",
+  "postgresVersion": "17.12",
+  "tests": [
+    {
+      "id": "CI-01",
+      "name": "GoTrue Auth signup, login & admin mapping",
+      "status": "PASS",
+      "detail": "admin + non-admin JWT sessions issued"
+    },
+    {
+      "id": "CI-02",
+      "name": "PostgREST anon publish rejection",
+      "status": "PASS",
+      "detail": "code=42501"
+    },
+    {
+      "id": "CI-03",
+      "name": "PostgREST non-admin publish rejection",
+      "status": "PASS",
+      "detail": "code=42501"
+    },
+    {
+      "id": "CI-04",
+      "name": "PostgREST authenticated blocked from direct create_booking_request_v2",
+      "status": "PASS",
+      "detail": "code=42501"
+    },
+    {
+      "id": "CI-05",
+      "name": "Atomic publish + Tamil UTF-8 + durable idempotency via PostgREST",
+      "status": "PASS",
+      "detail": "affected=1, exactEqual=true"
+    },
+    {
+      "id": "CI-06",
+      "name": "Realtime postgres_changes propagation on services INSERT",
+      "status": "PASS",
+      "detail": "status=SUBSCRIBED, history=SUBSCRIBED, pubCount=1, wal=logical, system=ok:Subscribed to PostgreSQL, eventReceived=true"
+    },
+    {
+      "id": "CI-07",
+      "name": "api/book-slot legacy mode (ENABLE_BOOKING_RPC_V2=false)",
+      "status": "PASS",
+      "detail": "http=200"
+    },
+    {
+      "id": "CI-08",
+      "name": "api/book-slot V2 rejects missing snapshot (HTTP 400)",
+      "status": "PASS",
+      "detail": "http=400"
+    },
+    {
+      "id": "CI-09",
+      "name": "api/book-slot V2 rejects stale price (HTTP 409 CATALOGUE_CHANGED)",
+      "status": "PASS",
+      "detail": "http=409, code=CATALOGUE_CHANGED"
+    },
+    {
+      "id": "CI-10",
+      "name": "api/book-slot V2 lost-response recovery after price increase",
+      "status": "PASS",
+      "detail": "http=200, sameId=true, label=₹1,500"
+    },
+    {
+      "id": "CI-11",
+      "name": "Legacy booking idempotency survives V2 flag rollback",
+      "status": "PASS",
+      "detail": "http=200, sameId=true"
+    },
+    {
+      "id": "CI-12",
+      "name": "Atomic admin reschedule + failed move preservation via PostgREST",
+      "status": "PASS",
+      "detail": "movedTo=16, preserved=16"
+    },
+    {
+      "id": "CI-13",
+      "name": "Candidate 016 blocks direct admin writes while RPC publish succeeds",
+      "status": "PASS",
+      "detail": "directErrCode=42501, rpcPrice=2250"
+    }
+  ],
+  "status": "PASS",
+  "passed": 13,
+  "failed": 0
+}
