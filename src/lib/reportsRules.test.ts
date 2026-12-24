@@ -130,7 +130,7 @@ test('computeStudioReport aggregates date-bounded totals, chair split, top servi
   assert.equal(report.bridalRevenueInr, 25000);
   assert.equal(report.averageTicketInr, 9900);
 
-  assert.deepEqual(report.sources, { online: 3, walkin: 1, waitlist: 1 });
+  assert.deepEqual(report.sources, { online: 3, walkin: 1, phone: 0, whatsapp: 0, waitlist: 1 });
   assert.equal(report.topServices[0].serviceName, 'Muhurtham Bridal');
   assert.equal(report.topServices[0].estimatedRevenueInr, 25000);
   assert.equal(report.peakHours[0].hour, 11);

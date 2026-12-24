@@ -180,6 +180,10 @@ BEGIN
     RETURN NEW;
   END IF;
 
+  -- Reverse sync checks:
+  -- 1. Reject cancelling/rejecting a booking whose linked visit is already paid.
+  -- 2. Void unpaid linked visits when booking is cancelled/rejected.
+  -- 3. Reject premature completion of future appointments (Asia/Kolkata).
   IF NEW.status IN ('cancelled', 'rejected') THEN
     IF v_visit.payment_status = 'paid' THEN
       RAISE EXCEPTION 'Cannot cancel booking % because its linked visit % is already paid.', NEW.id, v_visit.id
@@ -193,6 +197,12 @@ BEGIN
       WHERE id = v_visit.id;
     END IF;
   ELSIF NEW.status = 'completed' THEN
+    IF NEW.date > (now() AT TIME ZONE 'Asia/Kolkata')::DATE
+       OR (NEW.date = (now() AT TIME ZONE 'Asia/Kolkata')::DATE
+           AND NEW.time > extract(hour FROM (now() AT TIME ZONE 'Asia/Kolkata'))::INTEGER) THEN
+      RAISE EXCEPTION 'PREMATURE_COMPLETION: cannot complete future appointment % before its scheduled Asia/Kolkata hour.', NEW.id
+        USING ERRCODE = 'P0001';
+    END IF;
     IF v_visit.lifecycle_status IN ('registered', 'in_service') THEN
       UPDATE public.visits
       SET lifecycle_status = 'completed',
@@ -458,8 +468,10 @@ BEGIN
   );
 
   -- Canonical lock order step 0: idempotency serialization
+  -- NOTE (DR-04): Do NOT auto-purge visit_requests rows on write — retaining
+  -- request_id durably prevents an unresolved/delayed retry from silently
+  -- creating a duplicate booking or visit after 24 hours.
   PERFORM pg_advisory_xact_lock(hashtext('visit_req:' || v_req_id));
-  DELETE FROM public.visit_requests WHERE expires_at <= now();
 
   SELECT * INTO v_idem
   FROM public.visit_requests AS vr
@@ -881,6 +893,10 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_visit public.visits%ROWTYPE;
+  v_booking public.bookings%ROWTYPE;
+  v_ist_now TIMESTAMP;
+  v_ist_today DATE;
+  v_ist_hour INTEGER;
   v_actor UUID := auth.uid();
 BEGIN
   IF v_actor IS NULL THEN
@@ -901,7 +917,7 @@ BEGIN
   END IF;
 
   IF v_visit.booking_id IS NOT NULL THEN
-    PERFORM 1 FROM public.bookings AS b WHERE b.id = v_visit.booking_id FOR UPDATE;
+    SELECT * INTO v_booking FROM public.bookings AS b WHERE b.id = v_visit.booking_id FOR UPDATE;
   END IF;
 
   SELECT * INTO v_visit FROM public.visits AS v WHERE v.id = p_visit_id FOR UPDATE;
@@ -943,12 +959,37 @@ BEGIN
       UPDATE public.bookings SET status = 'cancelled', expires_at = NULL WHERE id = v_visit.booking_id;
     END IF;
   ELSIF p_target_status = 'in_service' THEN
+    IF v_booking.id IS NOT NULL THEN
+      IF v_booking.status NOT IN ('held', 'confirmed') THEN
+        RAISE EXCEPTION 'Cannot start service for booking in status %.', v_booking.status
+          USING ERRCODE = 'P0001';
+      END IF;
+      IF v_booking.status = 'held' AND v_booking.expires_at IS NOT NULL AND v_booking.expires_at <= now() THEN
+        RAISE EXCEPTION 'Cannot start service for an expired hold.' USING ERRCODE = 'P0001';
+      END IF;
+    END IF;
     UPDATE public.visits
     SET lifecycle_status = 'in_service',
         service_started_at = coalesce(service_started_at, now())
     WHERE id = v_visit.id
     RETURNING * INTO v_visit;
   ELSIF p_target_status = 'completed' THEN
+    IF v_booking.id IS NOT NULL THEN
+      IF v_booking.status NOT IN ('held', 'confirmed') THEN
+        RAISE EXCEPTION 'Cannot complete visit for booking in status %.', v_booking.status
+          USING ERRCODE = 'P0001';
+      END IF;
+      IF v_booking.status = 'held' AND v_booking.expires_at IS NOT NULL AND v_booking.expires_at <= now() THEN
+        RAISE EXCEPTION 'Cannot complete visit for an expired hold.' USING ERRCODE = 'P0001';
+      END IF;
+      v_ist_now := now() AT TIME ZONE 'Asia/Kolkata';
+      v_ist_today := v_ist_now::DATE;
+      v_ist_hour := extract(hour FROM v_ist_now)::INTEGER;
+      IF v_booking.date > v_ist_today OR (v_booking.date = v_ist_today AND v_booking.time > v_ist_hour) THEN
+        RAISE EXCEPTION 'PREMATURE_COMPLETION: cannot complete future appointment before its scheduled Asia/Kolkata hour.'
+          USING ERRCODE = 'P0001';
+      END IF;
+    END IF;
     UPDATE public.visits
     SET lifecycle_status = 'completed',
         completed_at = now()

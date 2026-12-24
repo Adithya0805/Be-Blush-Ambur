@@ -383,6 +383,8 @@ async function main() {
   const { error: earlyPayErr } = await admin1.rpc('admin_confirm_visit_payment', {
     p_visit_id: multiVisit.visit_id, p_payment_method: 'upi', p_expected_final_paise: 177450,
   });
+  // Advance appointment time to past (realistic due appointment) so completion guard allows it
+  psql(`UPDATE public.bookings SET date = '${pastDate}', time = 10 WHERE id = '${multiVisit.booking_id}';`);
   const { error: completeErr } = await admin1.rpc('admin_transition_visit_lifecycle', {
     p_visit_id: multiVisit.visit_id, p_target_status: 'completed',
   });
@@ -398,6 +400,7 @@ async function main() {
     p_customer_phone: '9000010001', p_customer_name: 'Curated Original Name',
     p_service_ids: ['dr03-comp'], p_chair: 'salon', p_date: compDate, p_time: 10,
   });
+  psql(`UPDATE public.bookings SET date = '${pastDate}', time = 11 WHERE id = '${compVisit.booking_id}';`);
   await admin1.rpc('admin_transition_visit_lifecycle', { p_visit_id: compVisit.visit_id, p_target_status: 'completed' });
   const { error: compBadErr } = await admin1.rpc('admin_confirm_visit_payment', {
     p_visit_id: compVisit.visit_id, p_payment_method: 'upi', p_expected_final_paise: 0,
@@ -453,6 +456,38 @@ async function main() {
     'PII tables excluded from supabase_realtime publication',
     rtTables === '',
     `exposed=${rtTables || 'none'}`
+  );
+
+  // DR03-16: Premature completion of future booking rejected via BOTH RPC and trigger
+  const futCompDate = istOffsetDate(25);
+  const { data: futVisit } = await admin1.rpc('admin_register_visit_atomic', {
+    p_request_id: 'dr03-fut-comp-001', p_source: 'whatsapp', p_timing: 'scheduled',
+    p_customer_phone: '9000010001', p_customer_name: 'Curated Original Name',
+    p_service_ids: ['dr03-thread'], p_chair: 'salon', p_date: futCompDate, p_time: 10,
+  });
+  const { error: futRpcErr } = await admin1.rpc('admin_transition_visit_lifecycle', {
+    p_visit_id: futVisit.visit_id, p_target_status: 'completed',
+  });
+  const futTrigRes = await psqlAsync(`UPDATE public.bookings SET status = 'completed' WHERE id = '${futVisit.booking_id}';`);
+  record(
+    'DR03-16',
+    'Premature completion of future appointment rejected by RPC & trigger',
+    Boolean(futRpcErr?.message.includes('PREMATURE_COMPLETION')) && !futTrigRes.ok && futTrigRes.stderr.includes('PREMATURE_COMPLETION'),
+    `rpcBlocked=${Boolean(futRpcErr)} trigBlocked=${!futTrigRes.ok}`
+  );
+
+  // DR03-17: Durable idempotency retains request_id beyond expires_at (no auto-purge)
+  psql(`UPDATE public.visit_requests SET expires_at = now() - interval '2 days' WHERE request_id = 'dr03-fut-comp-001';`);
+  const { data: delayedReplay, error: delayedErr } = await admin1.rpc('admin_register_visit_atomic', {
+    p_request_id: 'dr03-fut-comp-001', p_source: 'whatsapp', p_timing: 'scheduled',
+    p_customer_phone: '9000010001', p_customer_name: 'Curated Original Name',
+    p_service_ids: ['dr03-thread'], p_chair: 'salon', p_date: futCompDate, p_time: 10,
+  });
+  record(
+    'DR03-17',
+    'Idempotency record retained beyond 24h prevents duplicate booking on retry',
+    !delayedErr && delayedReplay.visit_id === futVisit.visit_id,
+    `sameId=${delayedReplay?.visit_id === futVisit.visit_id}`
   );
 
   writeReport('PASS');

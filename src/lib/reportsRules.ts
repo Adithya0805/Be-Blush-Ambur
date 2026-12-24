@@ -84,6 +84,8 @@ export function computeStudioReport(
   const sources: Record<BookingSource, number> = {
     online: 0,
     walkin: 0,
+    phone: 0,
+    whatsapp: 0,
     waitlist: 0,
   };
 
@@ -93,7 +95,12 @@ export function computeStudioReport(
 
   for (const b of scoped) {
     const src: BookingSource =
-      b.source === 'walkin' || b.source === 'waitlist' ? b.source : 'online';
+      b.source === 'walkin' ||
+      b.source === 'phone' ||
+      b.source === 'whatsapp' ||
+      b.source === 'waitlist'
+        ? b.source
+        : 'online';
     sources[src] += 1;
 
     const amount = parsePriceAmountInr(b.priceLabel);

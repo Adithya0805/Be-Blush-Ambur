@@ -19,6 +19,7 @@ export const STUDIO_NAV_ITEMS: StudioNavItem[] = [
   { id: 'overview', group: 'operations', en: 'Overview', ta: 'மேலோட்டம்', status: 'live', mobilePrimary: true },
   { id: 'appointments', group: 'operations', en: 'Appointments', ta: 'முன்பதிவுகள்', status: 'live', mobilePrimary: true },
   { id: 'calendar', group: 'operations', en: 'Calendar', ta: 'நாட்காட்டி', status: 'live', mobilePrimary: true },
+  { id: 'visits', group: 'operations', en: 'Visits', ta: 'வருகைகள்', status: 'live' },
   { id: 'waitlist', group: 'operations', en: 'Waitlist', ta: 'காத்திருப்பு', status: 'planned' },
   { id: 'customers', group: 'growth', en: 'Customers', ta: 'வாடிக்கையாளர்கள்', status: 'live', mobilePrimary: true },
   { id: 'services', group: 'growth', en: 'Services', ta: 'சேவைகள்', status: 'live' },

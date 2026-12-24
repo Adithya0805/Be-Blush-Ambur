@@ -31,6 +31,11 @@ const NewVisitDrawer = lazy(() =>
     default: m.NewVisitDrawer,
   }))
 );
+const VisitsModule = lazy(() =>
+  import('./modules/visits/VisitsModule').then((m) => ({
+    default: m.VisitsModule,
+  }))
+);
 const AdminReportsTab = lazy(() =>
   import('../../components/admin/AdminReportsTab').then((m) => ({
     default: m.AdminReportsTab,
@@ -420,6 +425,18 @@ export const StudioOsApp: React.FC<StudioOsAppProps> = ({
             lang={lang}
             reloadSignal={realtime.refreshNonce}
             onToast={actions.showToast}
+          />
+        </Suspense>
+      )}
+
+      {activeModule === 'visits' && (
+        <Suspense fallback={<AdminCard className="p-6 text-sm text-[#64748B]">Loading...</AdminCard>}>
+          <VisitsModule
+            lang={lang}
+            reloadSignal={realtime.refreshNonce}
+            onMutated={realtime.manualRefresh}
+            onToast={actions.showToast}
+            onOpenPreviewDrawer={() => setNewVisitOpen(true)}
           />
         </Suspense>
       )}

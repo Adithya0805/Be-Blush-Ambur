@@ -501,7 +501,15 @@ export const AdminTodayTab: React.FC<AdminTodayTabProps> = ({
                       </span>
                       {booking.source !== 'online' && (
                         <span className="uppercase tracking-wider text-[10px] font-semibold text-on-surface-variant bg-surface-container-low px-2 py-0.5 rounded">
-                          {booking.source === 'walkin' ? t.walkInTag : t.waitlistTag}
+                          {booking.source === 'walkin'
+                            ? t.walkInTag
+                            : booking.source === 'phone'
+                              ? lang === 'ta'
+                                ? 'தொலைபேசி'
+                                : 'Phone'
+                              : booking.source === 'whatsapp'
+                                ? 'WhatsApp'
+                                : t.waitlistTag}
                         </span>
                       )}
                     </div>

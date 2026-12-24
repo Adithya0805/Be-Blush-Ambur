@@ -2,6 +2,7 @@ export type StudioModuleId =
   | 'overview'
   | 'appointments'
   | 'calendar'
+  | 'visits'
   | 'waitlist'
   | 'customers'
   | 'services'
