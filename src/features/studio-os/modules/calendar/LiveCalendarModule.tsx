@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   BookingRecord,
   ChairId,
@@ -9,6 +9,8 @@ import type { PortalLanguage } from '../../../../onboarding/types';
 import { AdminCard, AdminErrorState, AdminSkeleton } from '../../components/ui';
 import type { DataFreshnessState } from '../../types';
 import { AppointmentDetailDrawer } from '../appointments/AppointmentDetailDrawer';
+import { AppointmentRescheduleDialog } from '../appointments/AppointmentRescheduleDialog';
+import { getAppointmentsCopy } from '../appointments/appointmentsI18n';
 import { CalendarAgendaView } from './CalendarAgendaView';
 import { CalendarBlockDialog } from './CalendarBlockDialog';
 import { CalendarDayView } from './CalendarDayView';
@@ -55,6 +57,8 @@ interface LiveCalendarModuleProps {
     name?: string,
     phone?: string
   ) => void;
+  onMutated?: () => void;
+  onToast?: (msg: string) => void;
 }
 
 export const LiveCalendarModule: React.FC<LiveCalendarModuleProps> = ({
@@ -76,8 +80,12 @@ export const LiveCalendarModule: React.FC<LiveCalendarModuleProps> = ({
   onToggleChairHour,
   onRequestBatchChairBlock,
   onOpenWalkInOnDate,
+  onMutated,
+  onToast,
 }) => {
   const copy = getCalendarCopy(lang);
+  const apptCopy = getAppointmentsCopy(lang);
+  const [rescheduleTarget, setRescheduleTarget] = useState<BookingRecord | null>(null);
   const cal = useStudioCalendar({
     todayStr,
     refreshNonce,
@@ -254,10 +262,25 @@ export const LiveCalendarModule: React.FC<LiveCalendarModuleProps> = ({
         onReject={onRequestRejectBooking}
         onComplete={onCompleteBooking}
         onCancel={onRequestCancelBooking}
-        onReschedule={() => {}}
+        onReschedule={(b) => setRescheduleTarget(b)}
         onRebook={(b) =>
           onOpenWalkInOnDate(cal.selectedDate, b.chairId, null, b.customerName, b.customerPhone)
         }
+      />
+
+      <AppointmentRescheduleDialog
+        open={Boolean(rescheduleTarget)}
+        lang={lang}
+        booking={rescheduleTarget}
+        todayStr={todayStr}
+        nowMs={nowMs}
+        settings={settings}
+        onClose={() => setRescheduleTarget(null)}
+        onRescheduled={() => {
+          onToast?.(apptCopy.reschedule.success);
+          cal.refresh();
+          onMutated?.();
+        }}
       />
     </div>
   );

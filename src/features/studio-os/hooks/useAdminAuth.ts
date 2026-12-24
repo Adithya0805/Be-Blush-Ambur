@@ -16,12 +16,14 @@ import {
 import { getSupabaseClient } from '../../../lib/supabaseClient';
 import { createAuthVerificationTracker } from './adminSessionState';
 import { clearCatalogueDraftSession } from '../../../lib/catalogueDraftSession';
+import { clearAllPendingAdminReschedules } from '../../../lib/bookingService';
 
 export { createAuthVerificationTracker };
 
 export function clearAllAdminCaches(): void {
   beginAdminCacheSession();
   clearCatalogueDraftSession();
+  clearAllPendingAdminReschedules();
   invalidateAdminBookingCache();
   invalidateAdminSlotLocksCache();
   invalidateAdminCustomersCache();

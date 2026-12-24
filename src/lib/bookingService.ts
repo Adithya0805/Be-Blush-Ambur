@@ -1622,6 +1622,79 @@ export function isLiveAdminRescheduleEnabled(): boolean {
   return env?.VITE_ENABLE_ATOMIC_ADMIN_RESCHEDULE === 'true';
 }
 
+export interface AtomicRescheduleResult {
+  id: string;
+  date: string;
+  time: number;
+  chair: ChairId;
+  slot_count?: number;
+  slot_keys?: string[];
+  estimated_minutes?: number;
+  price_inr?: number;
+  service_name?: string;
+  status?: string;
+}
+
+export type RescheduleErrorKind =
+  | 'disabled'
+  | 'unauthorized'
+  | 'occupied'
+  | 'blocked'
+  | 'holiday'
+  | 'out_of_hours'
+  | 'past'
+  | 'ineligible_status'
+  | 'resource_mismatch'
+  | 'not_found'
+  | 'unknown';
+
+export interface RescheduleErrorClassification {
+  kind: RescheduleErrorKind;
+  uncertain: boolean;
+}
+
+export function classifyRescheduleError(error: unknown): RescheduleErrorClassification {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '').toUpperCase()
+      : '';
+  const msg = (
+    error instanceof Error
+      ? error.message
+      : typeof error === 'object' && error !== null && 'message' in error
+        ? String((error as { message?: unknown }).message ?? '')
+        : String(error ?? '')
+  ).toLowerCase();
+
+  if (msg.includes('disabled until migration 015')) return { kind: 'disabled', uncertain: false };
+  if (code === '42501' || msg.includes('administrator access') || msg.includes('authentication required')) {
+    return { kind: 'unauthorized', uncertain: false };
+  }
+  if (code === 'P0002' || msg.includes('booking not found')) {
+    return { kind: 'not_found', uncertain: false };
+  }
+  if (msg.includes('already reserved') || msg.includes('just reserved')) {
+    return { kind: 'occupied', uncertain: false };
+  }
+  if (msg.includes('blocked by the studio') || msg.includes('hour is blocked')) {
+    return { kind: 'blocked', uncertain: false };
+  }
+  if (msg.includes('holiday')) return { kind: 'holiday', uncertain: false };
+  if (msg.includes('outside studio operating hours')) return { kind: 'out_of_hours', uncertain: false };
+  if (msg.includes('past time slot')) return { kind: 'past', uncertain: false };
+  if (msg.includes('only held or confirmed') || msg.includes('expired hold')) {
+    return { kind: 'ineligible_status', uncertain: false };
+  }
+  if (msg.includes('bridal suite') || msg.includes('salon chair') || msg.includes('invalid target chair')) {
+    return { kind: 'resource_mismatch', uncertain: false };
+  }
+  return { kind: 'unknown', uncertain: true };
+}
+
+export function isUncertainRescheduleError(error: unknown): boolean {
+  return classifyRescheduleError(error).uncertain;
+}
+
 /**
  * Invokes the atomic PostgreSQL `admin_reschedule_booking` RPC behind the
  * disabled-by-default release gate. Never falls back to unsafe client-side
@@ -1632,23 +1705,205 @@ export async function rescheduleAdminBookingAtomic(
   newDate: string,
   newHour: number,
   newChair?: ChairId
-): Promise<void> {
+): Promise<AtomicRescheduleResult> {
   if (!isLiveAdminRescheduleEnabled()) {
     throw new Error('Atomic administrator rescheduling is disabled until migration 015 is deployed and verified.');
   }
+  const targetChair = newChair ?? booking.chairId;
   const supabase = requireSupabase();
-  const { error } = await supabase.rpc(ATOMIC_ADMIN_RESCHEDULE_RPC, {
+  const { data, error } = await supabase.rpc(ATOMIC_ADMIN_RESCHEDULE_RPC, {
     p_booking_id: booking.id,
     p_new_date: newDate,
     p_new_time: newHour,
-    p_new_chair: newChair ?? booking.chairId,
+    p_new_chair: targetChair,
   });
-  if (error) throw new Error(error.message);
+  if (error) {
+    const wrapped = new Error(error.message) as Error & { code?: string };
+    if (error.code) wrapped.code = error.code;
+    throw wrapped;
+  }
+
+  const row = (data ?? null) as AtomicRescheduleResult | null;
+  if (
+    !row ||
+    row.id !== booking.id ||
+    row.date !== newDate ||
+    Number(row.time) !== newHour ||
+    row.chair !== targetChair
+  ) {
+    throw new Error('Reschedule response could not be verified against the requested slot.');
+  }
 
   invalidateAdminBookingCache(booking.date);
   invalidateAdminBookingCache(newDate);
   invalidateAdminSlotLocksCache(booking.date);
   invalidateAdminSlotLocksCache(newDate);
+  return row;
+}
+
+export type RescheduleReconciliationOutcome =
+  | { status: 'committed'; booking: BookingRecord }
+  | { status: 'unchanged'; booking: BookingRecord }
+  | { status: 'mismatch'; booking: BookingRecord | null }
+  | { status: 'read-failed' };
+
+export interface PendingAdminReschedule {
+  epoch: number;
+  booking: BookingRecord;
+  targetDate: string;
+  targetHour: number;
+  targetChair: ChairId;
+}
+
+const pendingAdminReschedules = new Map<string, PendingAdminReschedule>();
+
+export function savePendingAdminReschedule(
+  pending: PendingAdminReschedule,
+  activeEpoch: number
+): boolean {
+  if (pending.epoch !== activeEpoch) return false;
+  pendingAdminReschedules.set(pending.booking.id, {
+    ...pending,
+    booking: { ...pending.booking, slotKeys: [...(pending.booking.slotKeys ?? [])] },
+  });
+  return true;
+}
+
+export function readPendingAdminReschedule(
+  bookingId: string,
+  activeEpoch: number
+): PendingAdminReschedule | null {
+  const entry = pendingAdminReschedules.get(bookingId);
+  if (!entry) return null;
+  if (entry.epoch !== activeEpoch) {
+    pendingAdminReschedules.delete(bookingId);
+    return null;
+  }
+  return entry;
+}
+
+export function clearPendingAdminReschedule(bookingId: string, activeEpoch: number): void {
+  const entry = pendingAdminReschedules.get(bookingId);
+  if (entry && entry.epoch === activeEpoch) {
+    pendingAdminReschedules.delete(bookingId);
+  }
+}
+
+export function clearAllPendingAdminReschedules(): void {
+  pendingAdminReschedules.clear();
+}
+
+/**
+ * Pure reconciliation evaluator verifying both booking coordinates and ALL
+ * consecutive original/target slot locks.
+ * - `committed`: booking is at target AND owns all consecutive target slots
+ *   with zero stale non-overlapping original slots.
+ * - `unchanged`: booking is at original AND owns all consecutive original slots
+ *   with zero unexpected non-overlapping target slots.
+ * - `mismatch`: any partial, missing, or unexpected slot/booking state.
+ */
+export function evaluateRescheduleReconciliation(
+  originalBooking: BookingRecord,
+  targetDate: string,
+  targetHour: number,
+  targetChair: ChairId,
+  freshBooking: BookingRecord | null,
+  locksByDate: Record<string, DualChairDateLocksMap>
+): RescheduleReconciliationOutcome {
+  if (!freshBooking) return { status: 'mismatch', booking: null };
+
+  const slotCount = getBookingSlotCount(originalBooking);
+  const targetHours = getConsecutiveHours(targetHour, slotCount);
+  const origHours = getConsecutiveHours(originalBooking.hour, slotCount);
+  const targetLocks = locksByDate[targetDate]?.[targetChair] ?? {};
+  const origLocks = locksByDate[originalBooking.date]?.[originalBooking.chairId] ?? {};
+
+  const allTargetOwned = targetHours.every(
+    (hr) => targetLocks[hr]?.bookingId === originalBooking.id
+  );
+  const allOrigOwned = origHours.every(
+    (hr) => origLocks[hr]?.bookingId === originalBooking.id
+  );
+
+  const staleOrigExists = origHours.some((hr) => {
+    const isAlsoTarget =
+      originalBooking.date === targetDate &&
+      originalBooking.chairId === targetChair &&
+      targetHours.includes(hr);
+    return !isAlsoTarget && origLocks[hr]?.bookingId === originalBooking.id;
+  });
+
+  const unexpectedTargetExists = targetHours.some((hr) => {
+    const isAlsoOrig =
+      originalBooking.date === targetDate &&
+      originalBooking.chairId === targetChair &&
+      origHours.includes(hr);
+    return !isAlsoOrig && targetLocks[hr]?.bookingId === originalBooking.id;
+  });
+
+  const movedToTarget =
+    freshBooking.date === targetDate &&
+    freshBooking.hour === targetHour &&
+    freshBooking.chairId === targetChair;
+
+  if (movedToTarget) {
+    if (allTargetOwned && !staleOrigExists) {
+      return { status: 'committed', booking: freshBooking };
+    }
+    return { status: 'mismatch', booking: freshBooking };
+  }
+
+  const stillAtOriginal =
+    freshBooking.date === originalBooking.date &&
+    freshBooking.hour === originalBooking.hour &&
+    freshBooking.chairId === originalBooking.chairId;
+
+  if (stillAtOriginal && allOrigOwned && !unexpectedTargetExists) {
+    return { status: 'unchanged', booking: freshBooking };
+  }
+
+  return { status: 'mismatch', booking: freshBooking };
+}
+
+/**
+ * Reconciles an uncertain reschedule outcome by reading the authoritative
+ * booking record and target/original slot locks directly from the database.
+ */
+export async function reconcileAdminReschedule(
+  originalBooking: BookingRecord,
+  targetDate: string,
+  targetHour: number,
+  targetChair: ChairId = originalBooking.chairId
+): Promise<RescheduleReconciliationOutcome> {
+  try {
+    const startDate = originalBooking.date < targetDate ? originalBooking.date : targetDate;
+    const endDate = originalBooking.date > targetDate ? originalBooking.date : targetDate;
+
+    const [freshBooking, locksRes] = await Promise.all([
+      fetchAdminBookingById(originalBooking.id),
+      fetchAdminSlotLocksByDateRange(startDate, endDate, { forceRefresh: true }),
+    ]);
+
+    const outcome = evaluateRescheduleReconciliation(
+      originalBooking,
+      targetDate,
+      targetHour,
+      targetChair,
+      freshBooking,
+      locksRes.locksByDate
+    );
+
+    if (outcome.status === 'committed') {
+      invalidateAdminBookingCache(originalBooking.date);
+      invalidateAdminBookingCache(targetDate);
+      invalidateAdminSlotLocksCache(originalBooking.date);
+      invalidateAdminSlotLocksCache(targetDate);
+    }
+
+    return outcome;
+  } catch {
+    return { status: 'read-failed' };
+  }
 }
 
 export async function rescheduleAdminBooking(

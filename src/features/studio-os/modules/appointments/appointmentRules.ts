@@ -115,6 +115,18 @@ export function getBookingScheduledEndEpochMs(booking: BookingRecord): number {
   return startMs + slotCount * 3_600_000;
 }
 
+export function canRescheduleBooking(
+  booking: BookingRecord,
+  nowMs: number = Date.now()
+): boolean {
+  if (booking.status === 'confirmed') return true;
+  if (booking.status === 'held') {
+    if (typeof booking.expiresAtMs === 'number' && booking.expiresAtMs <= nowMs) return false;
+    return true;
+  }
+  return false;
+}
+
 export function canCompleteBooking(
   booking: BookingRecord,
   todayStr: string,

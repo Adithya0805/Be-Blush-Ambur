@@ -65,10 +65,7 @@ export const AppointmentsModule: React.FC<AppointmentsModuleProps> = ({
     onSeedConsumed,
   });
 
-  const [rescheduleTargetId, setRescheduleTargetId] = useState<string | null>(null);
-  const rescheduleTarget = rescheduleTargetId
-    ? state.rows.find((r) => r.id === rescheduleTargetId) ?? null
-    : null;
+  const [rescheduleTarget, setRescheduleTarget] = useState<BookingRecord | null>(null);
 
   const scopeLabel = `${copy.datePresets[state.preset]} (${state.dateBounds.startDate} – ${state.dateBounds.endDate})`;
 
@@ -150,7 +147,7 @@ export const AppointmentsModule: React.FC<AppointmentsModuleProps> = ({
           onReject={onRequestRejectBooking}
           onComplete={onCompleteBooking}
           onCancel={onRequestCancelBooking}
-          onReschedule={(b) => setRescheduleTargetId(b.id)}
+          onReschedule={(b) => setRescheduleTarget(b)}
           onRebook={(b) => onOpenWalkIn(b.customerName, b.customerPhone, b.chairId)}
           onViewDetails={(b) => state.setSelectedBookingId(b.id)}
         />
@@ -172,7 +169,7 @@ export const AppointmentsModule: React.FC<AppointmentsModuleProps> = ({
             onReject={onRequestRejectBooking}
             onComplete={onCompleteBooking}
             onCancel={onRequestCancelBooking}
-            onReschedule={(b) => setRescheduleTargetId(b.id)}
+            onReschedule={(b) => setRescheduleTarget(b)}
             onRebook={(b) => onOpenWalkIn(b.customerName, b.customerPhone, b.chairId)}
             onViewDetails={(b) => state.setSelectedBookingId(b.id)}
           />
@@ -189,7 +186,7 @@ export const AppointmentsModule: React.FC<AppointmentsModuleProps> = ({
               onReject={onRequestRejectBooking}
               onComplete={onCompleteBooking}
               onCancel={onRequestCancelBooking}
-              onReschedule={(bk) => setRescheduleTargetId(bk.id)}
+              onReschedule={(bk) => setRescheduleTarget(bk)}
               onRebook={(bk) => onOpenWalkIn(bk.customerName, bk.customerPhone, bk.chairId)}
               onViewDetails={(bk) => state.setSelectedBookingId(bk.id)}
             />
@@ -219,7 +216,7 @@ export const AppointmentsModule: React.FC<AppointmentsModuleProps> = ({
         onReject={onRequestRejectBooking}
         onComplete={onCompleteBooking}
         onCancel={onRequestCancelBooking}
-        onReschedule={(b) => setRescheduleTargetId(b.id)}
+        onReschedule={(b) => setRescheduleTarget(b)}
         onRebook={(b) => onOpenWalkIn(b.customerName, b.customerPhone, b.chairId)}
         onViewInCalendar={onViewInCalendar}
       />
@@ -231,7 +228,7 @@ export const AppointmentsModule: React.FC<AppointmentsModuleProps> = ({
         todayStr={todayStr}
         nowMs={nowMs}
         settings={settings}
-        onClose={() => setRescheduleTargetId(null)}
+        onClose={() => setRescheduleTarget(null)}
         onRescheduled={() => {
           onToast(copy.reschedule.success);
           onMutated();

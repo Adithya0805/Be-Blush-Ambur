@@ -1,10 +1,10 @@
 import React from 'react';
 import { CalendarClock, Check, CheckCircle2, Eye, RotateCcw, X } from 'lucide-react';
-import type { BookingRecord } from '../../../../lib/bookingService';
+import { isLiveAdminRescheduleEnabled, type BookingRecord } from '../../../../lib/bookingService';
 import type { PortalLanguage } from '../../../../onboarding/types';
 import { AdminButton } from '../../components/ui';
 import { isBookingHoldActive } from '../overview/overviewMetrics';
-import { canCompleteBooking } from './appointmentRules';
+import { canCompleteBooking, canRescheduleBooking } from './appointmentRules';
 import { getAppointmentsCopy } from './appointmentsI18n';
 
 interface AppointmentActionMenuProps {
@@ -42,6 +42,8 @@ export const AppointmentActionMenu: React.FC<AppointmentActionMenuProps> = ({
   const isBusy = busyBookingId === booking.id;
   const activeHold = isBookingHoldActive(booking, nowMs);
   const completable = canCompleteBooking(booking, todayStr, nowMs);
+  const rescheduleEnabled = isLiveAdminRescheduleEnabled();
+  const reschedulable = canRescheduleBooking(booking, nowMs);
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -57,15 +59,27 @@ export const AppointmentActionMenu: React.FC<AppointmentActionMenuProps> = ({
             {copy.actions.confirm}
           </AdminButton>
           {!compact && (
-            <AdminButton
-              variant="danger"
-              size="sm"
-              disabled={isBusy}
-              icon={<X className="w-3.5 h-3.5" />}
-              onClick={() => onReject(booking)}
-            >
-              {copy.actions.reject}
-            </AdminButton>
+            <>
+              <AdminButton
+                variant="outline"
+                size="sm"
+                disabled={!rescheduleEnabled || !reschedulable || isBusy}
+                title={!rescheduleEnabled ? copy.actions.rescheduleDisabled : undefined}
+                icon={<CalendarClock className="w-3.5 h-3.5" />}
+                onClick={() => onReschedule(booking)}
+              >
+                {copy.actions.reschedule}
+              </AdminButton>
+              <AdminButton
+                variant="danger"
+                size="sm"
+                disabled={isBusy}
+                icon={<X className="w-3.5 h-3.5" />}
+                onClick={() => onReject(booking)}
+              >
+                {copy.actions.reject}
+              </AdminButton>
+            </>
           )}
         </>
       )}
@@ -88,8 +102,8 @@ export const AppointmentActionMenu: React.FC<AppointmentActionMenuProps> = ({
               <AdminButton
                 variant="outline"
                 size="sm"
-                disabled
-                title={copy.actions.rescheduleDisabled}
+                disabled={!rescheduleEnabled || !reschedulable || isBusy}
+                title={!rescheduleEnabled ? copy.actions.rescheduleDisabled : undefined}
                 icon={<CalendarClock className="w-3.5 h-3.5" />}
                 onClick={() => onReschedule(booking)}
               >
