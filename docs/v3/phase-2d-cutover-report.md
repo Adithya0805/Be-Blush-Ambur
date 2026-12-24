@@ -1,11 +1,11 @@
 # Phase 2D — Final Cutover Safety & Release Preparation Report
 
 **Date:** 2026-12-24  
-**Branch:** `feat/beblush-v3-studio-os`  
+**Branch:** `feat/beblush-v3-studio-os` (**FROZEN for release review**)  
 **Baseline commit:** `f9ba0e64aee4b6f611904e0feb934c0e3d671831`  
-**Tested code commit:** `44ed15c`  
-**GitHub Actions Run ID:** [`51524563980`](https://github.com/Adithya0805/Be-Blush-Ambur/actions/runs/51524563980)  
-**Outcome:** **PASS (`16/16` real Supabase PostgreSQL 17.12 integration tests, `0 failed`, `2m26s`)**  
+**Tested code commit:** `38286f1` (`8570e5f` + `CI-17` phone normalization query)  
+**GitHub Actions Run ID:** [`51525991547`](https://github.com/Adithya0805/Be-Blush-Ambur/actions/runs/51525991547)  
+**Outcome:** **PASS (`17/17` real Supabase PostgreSQL 17.12 integration tests, `0 failed`, `2m50s`)**  
 **Sanitized Artifact:** `supabase-ci-integration-report` → [`ci-evidence/supabase-ci-report.json`](ci-evidence/supabase-ci-report.json)
 
 ---
@@ -23,6 +23,7 @@ Previously, `api/book-slot.ts` hashed different payloads for V1 (`basePayload`) 
    - Replaced 14-arg overload with canonical 15-arg `create_booking_request_v2(..., p_base_request_hash TEXT DEFAULT NULL)` (`service_role` only).
    - Inside `pg_advisory_xact_lock`, compares `v_idem.request_hash` against `p_base_request_hash` when `contract_version = 'v1'`, and against `p_request_hash` when `contract_version = 'v2'`.
 2. **`api/book-slot.ts`:**
+   - Always stores `baseRequestHash` for new **V1** bookings even when the updated frontend supplies valid V2 snapshot fields while `ENABLE_BOOKING_RPC_V2` is disabled.
    - Always enforces fail-closed IP and phone rate limits **before** checking idempotency.
    - Looks up active `public.booking_idempotency` rows via trusted `service_role`.
    - Recovers `v1` rows strictly via `create_booking_request` after matching `baseRequestHash`.
@@ -32,7 +33,7 @@ Previously, `api/book-slot.ts` hashed different payloads for V1 (`basePayload`) 
 3. **`.github/workflows/supabase-integration.yml`:**
    - Expanded `paths:` trigger to include `api/book-slot.ts` and `docs/v3/sql/staging-candidates/014_create_booking_request_v2.sql`.
 
-## 2. Real Supabase PostgreSQL 17.12 CI Results (`51524563980`)
+## 2. Real Supabase PostgreSQL 17.12 CI Results (`51525991547`)
 
 | ID | Check | Status | Evidence |
 | --- | --- | --- | --- |
@@ -52,14 +53,15 @@ Previously, `api/book-slot.ts` hashed different payloads for V1 (`basePayload`) 
 | `CI-14` | Cross-version recovery: `V1` booking recovered after `V2` activation (with & without snapshot) | **PASS** | `withSnapHttp=200`, `noSnapHttp=200`, `sameId=true`, `price=₹1,500` |
 | `CI-15` | Cross-version recovery: `V2` booking recovered after `V2` deactivation (with & without snapshot) | **PASS** | `withSnapHttp=200`, `noSnapHttp=200`, `sameId=true`, `price=₹1,500` |
 | `CI-16` | Conflicting payload rejected across `V1`/`V2` transitions & new `V2` requires snapshot | **PASS** | `v1ToV2Conflict=409`, `v2ToV1BaseConflict=409`, `v2ToV1SnapConflict=409`, `newV2NoSnap=400` |
+| `CI-17` | New `V1` booking with snapshots stores `baseRequestHash` & recovers under `V1` and `V2` | **PASS** | `statuses=200/200/200/200`, `bookingCount=1`, `contract=v1`, `price=₹2,100` |
 
-## 3. Local Application Regression Results (`44ed15c`)
+## 3. Local Application Regression Results
 
-- `node --check scripts/verify-supabase-ci.mjs`: **PASS**
-- `npm.cmd run lint` (`tsc --noEmit`): **PASS** (exit `0`)
-- `npm.cmd test`: **PASS** (`101 total / 95 pass / 0 fail / 6 skipped`, `6.5s`)
-- `npm.cmd run build`: **PASS** (`2.69s`)
-- Full mocked Playwright regression suite (`express-booking` + `studio-os-phase1a` through `2b`): **PASS** (`23 passed / 15 viewport-scoped skipped / 0 failed`, `1.9m`)
+- `node --check scripts/verify-supabase-ci.mjs`: **PASS** (`38286f1`)
+- `npm.cmd run lint` (`tsc --noEmit`): **PASS** (exit `0`, `8570e5f`)
+- `npm.cmd test`: **PASS** (`101 total / 95 pass / 0 fail / 6 skipped`, `5.8s`, `8570e5f`)
+- `npm.cmd run build`: **PASS** (`2.22s`, `8570e5f`)
+- Full mocked Playwright regression suite (`express-booking` + `studio-os-phase1a` through `2b`): **PASS** (`23 passed / 15 viewport-scoped skipped / 0 failed`, `1.9m`, `44ed15c`)
 - Prior local PostgreSQL `19.0` concurrency/security suite (`docs/v3/local-pg-concurrency-report.json`): **19/19 PASS** (unchanged)
 
 ## 4. Cutover & Recovery Documentation Prepared

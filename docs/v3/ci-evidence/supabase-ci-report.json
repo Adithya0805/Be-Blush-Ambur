@@ -1,6 +1,6 @@
 {
-  "runId": "51524563980",
-  "timestamp": "2026-12-24T06:14:45.599Z",
+  "runId": "51525991547",
+  "timestamp": "2026-12-24T06:24:27.661Z",
   "postgresVersion": "17.12",
   "tests": [
     {
@@ -88,6 +88,12 @@
       "detail": "v1ToV2Conflict=409, v2ToV1BaseConflict=409, v2ToV1SnapConflict=409, newV2NoSnap=400"
     },
     {
+      "id": "CI-17",
+      "name": "New V1 booking with snapshots stores baseRequestHash & recovers under V1 and V2",
+      "status": "PASS",
+      "detail": "statuses=200/200/200/200, bookingCount=1, contract=v1, price=₹2,100"
+    },
+    {
       "id": "CI-12",
       "name": "Atomic admin reschedule + failed move preservation via PostgREST",
       "status": "PASS",
@@ -101,6 +107,6 @@
     }
   ],
   "status": "PASS",
-  "passed": 16,
+  "passed": 17,
   "failed": 0
 }
