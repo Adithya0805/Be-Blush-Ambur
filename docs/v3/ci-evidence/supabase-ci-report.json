@@ -1,6 +1,6 @@
 {
-  "runId": "51523101967",
-  "timestamp": "2026-12-24T06:04:54.815Z",
+  "runId": "51524563980",
+  "timestamp": "2026-12-24T06:14:45.599Z",
   "postgresVersion": "17.12",
   "tests": [
     {
@@ -65,9 +65,27 @@
     },
     {
       "id": "CI-11",
-      "name": "Legacy booking idempotency survives V2 flag rollback",
+      "name": "Legacy booking idempotency survives V2 flag rollback (V1 -> V1)",
       "status": "PASS",
       "detail": "http=200, sameId=true"
+    },
+    {
+      "id": "CI-14",
+      "name": "Cross-version recovery: V1 booking recovered after V2 activation (with & without snapshot)",
+      "status": "PASS",
+      "detail": "withSnapHttp=200, noSnapHttp=200, sameId=true, price=₹1,500"
+    },
+    {
+      "id": "CI-15",
+      "name": "Cross-version recovery: V2 booking recovered after V2 deactivation (with & without snapshot)",
+      "status": "PASS",
+      "detail": "withSnapHttp=200, noSnapHttp=200, sameId=true, price=₹1,500"
+    },
+    {
+      "id": "CI-16",
+      "name": "Conflicting payload rejected across V1/V2 transitions & new V2 still requires snapshot",
+      "status": "PASS",
+      "detail": "v1ToV2Conflict=409, v2ToV1BaseConflict=409, v2ToV1SnapConflict=409, newV2NoSnap=400"
     },
     {
       "id": "CI-12",
@@ -83,6 +101,6 @@
     }
   ],
   "status": "PASS",
-  "passed": 13,
+  "passed": 16,
   "failed": 0
 }
