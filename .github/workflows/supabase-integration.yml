@@ -43,9 +43,33 @@ jobs:
       - name: Initialize isolated PostgreSQL 17 Supabase config
         run: |
           supabase --version
-          rm -f supabase/config.toml
-          supabase init --force
-          sed -i 's/major_version = [0-9]\+/major_version = 17/' supabase/config.toml
+          mkdir -p supabase
+          cat <<'EOF' > supabase/config.toml
+          project_id = "beblush-ci-isolated"
+
+          [api]
+          enabled = true
+          port = 54321
+          schemas = ["public", "graphql_public"]
+          extra_search_path = ["public", "extensions"]
+          max_rows = 1000
+
+          [db]
+          port = 54322
+          shadow_port = 54320
+          major_version = 17
+
+          [auth]
+          enabled = true
+          site_url = "http://127.0.0.1:3000"
+          enable_signup = true
+
+          [realtime]
+          enabled = true
+
+          [storage]
+          enabled = true
+          EOF
           grep -E 'major_version|project_id' supabase/config.toml
 
       - name: Start isolated local Supabase stack (excluding Studio/Inbucket/Vector)
