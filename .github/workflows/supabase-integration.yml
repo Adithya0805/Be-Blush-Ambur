@@ -113,6 +113,16 @@ jobs:
           export SUPABASE_LOCAL_DB_URL="$DB_URL"
           npx tsx scripts/verify-supabase-ci.mjs
 
+      - name: Collect Realtime and publication diagnostics on failure
+        if: failure()
+        run: |
+          if [ -f /tmp/supabase-local.env ]; then
+            set -a && source /tmp/supabase-local.env && set +a
+            psql "$DB_URL" -c "SHOW wal_level;" || true
+            psql "$DB_URL" -c "SELECT pubname, schemaname, tablename FROM pg_publication_tables WHERE pubname = 'supabase_realtime' ORDER BY tablename;" || true
+          fi
+          docker logs --tail 80 supabase_realtime_beblush-ci-isolated 2>&1 || true
+
       - name: Upload sanitized CI integration report artifact
         if: always()
         uses: actions/upload-artifact@v4

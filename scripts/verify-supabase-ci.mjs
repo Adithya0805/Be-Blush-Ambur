@@ -145,19 +145,53 @@ try {
 
   record('CI-01', 'GoTrue Auth signup, login & admin mapping', true, 'admin + non-admin JWT sessions issued');
 
-  // 2. Real Realtime WebSocket subscription check (wait deterministically for SUBSCRIBED)
+  // 2. Real Realtime WebSocket subscription check (verify publication + wait for Postgres subscription ready)
+  const pubCheck = execFileSync(
+    'psql',
+    [
+      dbUrl,
+      '-t',
+      '-A',
+      '-c',
+      "SELECT count(*) FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'services';",
+    ],
+    { encoding: 'utf8' }
+  ).trim();
+  const walLevel = execFileSync('psql', [dbUrl, '-t', '-A', '-c', 'SHOW wal_level;'], {
+    encoding: 'utf8',
+  }).trim();
+  console.log(`Realtime DB check: wal_level=${walLevel}, services_in_publication=${pubCheck}`);
+
   let realtimeReceived = false;
   let realtimeSubStatus = 'pending';
+  const realtimeSubHistory = [];
+  const realtimeSystemMessages = [];
   let resolveRt;
   let resolveSub;
+  let resolvePgReady;
   const rtPromise = new Promise((resolve) => {
     resolveRt = resolve;
   });
   const subPromise = new Promise((resolve) => {
     resolveSub = resolve;
   });
+  const pgReadyPromise = new Promise((resolve) => {
+    resolvePgReady = resolve;
+  });
   const rtChannel = anonClient
     .channel('ci-services-watch')
+    .on('system', {}, (payload) => {
+      const msg = `${payload?.status ?? 'unknown'}:${payload?.message ?? ''}`;
+      realtimeSystemMessages.push(msg);
+      console.log(`Realtime system event: ${JSON.stringify(payload)}`);
+      if (
+        payload?.status === 'ok' &&
+        typeof payload?.message === 'string' &&
+        payload.message.toLowerCase().includes('subscribed')
+      ) {
+        resolvePgReady(true);
+      }
+    })
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'services' },
@@ -168,15 +202,21 @@ try {
         }
       }
     )
-    .subscribe((status) => {
+    .subscribe((status, err) => {
       realtimeSubStatus = status;
+      realtimeSubHistory.push(err ? `${status}(${err.message})` : status);
       if (status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         resolveSub(status);
       }
     });
 
   await Promise.race([subPromise, new Promise((r) => setTimeout(r, 15000))]);
-  console.log(`Realtime channel status before INSERT: ${realtimeSubStatus}`);
+  if (realtimeSubStatus === 'SUBSCRIBED') {
+    await Promise.race([pgReadyPromise, new Promise((r) => setTimeout(r, 5000))]);
+  }
+  console.log(
+    `Realtime channel before INSERT: status=${realtimeSubStatus}, history=${realtimeSubHistory.join('->')}, system=${realtimeSystemMessages.join('|') || 'none'}`
+  );
 
   // 3. Anonymous & non-admin RPC rejections via actual PostgREST
   const { error: anonPubErr } = await anonClient.rpc('admin_publish_catalogue_changes', {
@@ -259,12 +299,15 @@ try {
   );
 
   await Promise.race([rtPromise, new Promise((r) => setTimeout(r, 10000))]);
+  const statusBeforeRemove = realtimeSubStatus;
+  const historyBeforeRemove = realtimeSubHistory.join('->');
+  const systemBeforeRemove = realtimeSystemMessages.join('|') || 'none';
   await anonClient.removeChannel(rtChannel);
   record(
     'CI-06',
     'Realtime postgres_changes propagation on services INSERT',
     realtimeReceived,
-    `subStatus=${realtimeSubStatus}, eventReceived=${realtimeReceived}`
+    `status=${statusBeforeRemove}, history=${historyBeforeRemove}, pubCount=${pubCheck}, wal=${walLevel}, system=${systemBeforeRemove}, eventReceived=${realtimeReceived}`
   );
 
   // 5. Real /api/book-slot V1 legacy compatibility & V2 snapshot enforcement + recovery
