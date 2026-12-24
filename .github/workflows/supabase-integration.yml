@@ -1,0 +1,109 @@
+name: Supabase Integration Verification (Isolated CI)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-supabase-pg17:
+    name: Real Supabase Stack (PostgreSQL 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+
+      - name: Initialize isolated PostgreSQL 17 Supabase config
+        run: |
+          supabase --version
+          rm -f supabase/config.toml
+          supabase init --force
+          sed -i 's/major_version = [0-9]\+/major_version = 17/' supabase/config.toml
+          grep -E 'major_version|project_id' supabase/config.toml
+
+      - name: Start isolated local Supabase stack (excluding Studio/Inbucket/Vector)
+        run: |
+          supabase start -x studio,inbucket,logflare,vector,edge-runtime,imgproxy
+          supabase status -o env > /tmp/supabase-local.env
+          echo "Isolated Supabase stack started."
+
+      - name: Verify running PostgreSQL major version is 17
+        run: |
+          set -a && source /tmp/supabase-local.env && set +a
+          echo "DB_URL host check (must be localhost/127.0.0.1):"
+          echo "$DB_URL" | grep -E '127\.0\.0\.1|localhost' > /dev/null
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "SELECT current_database(), version(), current_setting('server_encoding');"
+          PG_MAJOR=$(psql "$DB_URL" -t -A -c "SHOW server_version_num;" | cut -c1-2)
+          echo "PG_MAJOR=$PG_MAJOR"
+          test "$PG_MAJOR" = "17"
+
+      - name: Apply migrations 001-012 and staging candidates 013-015 (no shim)
+        run: |
+          set -a && source /tmp/supabase-local.env && set +a
+          for f in \
+            supabase/migrations/001_phase1_requirements.sql \
+            supabase/migrations/002_salon_booking_schema.sql \
+            supabase/migrations/003_seed_salon_data.sql \
+            supabase/migrations/004_fix_multi_service_booking.sql \
+            supabase/migrations/005_customers_and_rls_fixes.sql \
+            supabase/migrations/006_fix_v_svc_rowtype.sql \
+            supabase/migrations/007_harden_booking_and_admin_rpcs.sql \
+            supabase/migrations/008_revoke_direct_booking_rpc.sql \
+            supabase/migrations/009_phase1_booking_engine_hardening.sql \
+            supabase/migrations/010_phase2_1_review_fixes.sql \
+            supabase/migrations/011_phase3_tx_cleanup_and_compat.sql \
+            supabase/migrations/012_phase3_4_idempotency_lock_order.sql \
+            docs/v3/sql/staging-candidates/013_catalogue_publish_rpc.sql \
+            docs/v3/sql/staging-candidates/014_create_booking_request_v2.sql \
+            docs/v3/sql/staging-candidates/015_admin_reschedule_booking.sql
+          do
+            echo "Applying $f ..."
+            psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+      - name: Run real Supabase integration tests (Auth, PostgREST, API V1/V2, Realtime, 016)
+        env:
+          CI_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -a && source /tmp/supabase-local.env && set +a
+          export SUPABASE_LOCAL_URL="$API_URL"
+          export SUPABASE_LOCAL_ANON_KEY="$ANON_KEY"
+          export SUPABASE_LOCAL_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          export SUPABASE_LOCAL_DB_URL="$DB_URL"
+          npx tsx scripts/verify-supabase-ci.mjs
+
+      - name: Upload sanitized CI integration report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: supabase-ci-integration-report
+          path: supabase-ci-report.json
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Tear down isolated Supabase stack
+        if: always()
+        run: |
+          rm -f /tmp/supabase-local.env
+          supabase stop --no-backup || true
