@@ -1,21 +1,21 @@
 ﻿[
     {
         "id":  "TEST-06",
-        "name":  "Concurrent service editing",
+        "name":  "Concurrent service editing (pg_blocking_pids overlap proof)",
         "status":  "PASS",
-        "detail":  "wins=1 conflicts=1"
+        "detail":  "wins=1 conflicts=1 pidA=7416 pidB=6936 lockAAcquired=True blockingObserved=True"
     },
     {
         "id":  "TEST-07",
         "name":  "Concurrent duplicate ID creation",
         "status":  "PASS",
-        "detail":  "wins=1 dbCount=1"
+        "detail":  "wins=1 conflicts=1 dbCount=1"
     },
     {
         "id":  "TEST-08",
         "name":  "Concurrent 350-record capacity enforcement",
         "status":  "PASS",
-        "detail":  "wins=1 total=350"
+        "detail":  "wins=1 rejects=1 total=350"
     },
     {
         "id":  "TEST-09",
@@ -27,7 +27,7 @@
         "id":  "TEST-15",
         "name":  "Concurrent slot conflict protection",
         "status":  "PASS",
-        "detail":  "wins=1 slotRows=1"
+        "detail":  "wins=1 rejects=1 slotRows=1"
     },
     {
         "id":  "TEST-16",
@@ -43,14 +43,14 @@
     },
     {
         "id":  "TEST-17B",
-        "name":  "Durable same-key same-payload booking recovery",
+        "name":  "Durable same-key booking recovery (exact identity match)",
         "status":  "PASS",
-        "detail":  "winnerPhone=9111111111 count=1 price=1200"
+        "detail":  "winnerPhone=9111111111 count=1 price=1200 identityMatch=True"
     },
     {
         "id":  "TEST-18",
-        "name":  "Durable cross-transaction publish idempotency recovery",
+        "name":  "Durable publish idempotency (structural JSON equality)",
         "status":  "PASS",
-        "detail":  "retryExit=0 idemRows=1"
+        "detail":  "retryExit=0 idemRows=1 exactEqual=True noExtraMutation=True"
     }
 ]
