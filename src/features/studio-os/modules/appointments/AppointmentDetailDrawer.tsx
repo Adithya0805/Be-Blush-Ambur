@@ -15,11 +15,12 @@ import {
   formatSlotRange,
   getBookingSlotCount,
   getChairLabel,
+  isLiveAdminRescheduleEnabled,
 } from '../../../../lib/bookingService';
 import type { PortalLanguage } from '../../../../onboarding/types';
 import { AdminButton, AdminDrawer } from '../../components/ui';
 import { isBookingHoldActive } from '../overview/overviewMetrics';
-import { canCompleteBooking } from './appointmentRules';
+import { canCompleteBooking, canRescheduleBooking } from './appointmentRules';
 import { AppointmentStatusBadge } from './AppointmentStatusBadge';
 import { getAppointmentsCopy } from './appointmentsI18n';
 
@@ -75,6 +76,8 @@ export const AppointmentDetailDrawer: React.FC<AppointmentDetailDrawerProps> = (
   const isBusy = busyBookingId === booking.id;
   const activeHold = isBookingHoldActive(booking, nowMs);
   const completable = canCompleteBooking(booking, todayStr, nowMs);
+  const rescheduleEnabled = isLiveAdminRescheduleEnabled();
+  const reschedulable = canRescheduleBooking(booking, nowMs);
   const phoneDigits = booking.customerPhone.replace(/\D/g, '').slice(-10);
   const sourceLabel =
     copy.sources[booking.source as keyof typeof copy.sources] ?? booking.source;
@@ -109,6 +112,19 @@ export const AppointmentDetailDrawer: React.FC<AppointmentDetailDrawerProps> = (
                   {copy.actions.confirm}
                 </AdminButton>
                 <AdminButton
+                  variant="outline"
+                  size="sm"
+                  disabled={!rescheduleEnabled || !reschedulable || isBusy}
+                  title={!rescheduleEnabled ? copy.actions.rescheduleDisabled : undefined}
+                  icon={<CalendarClock className="w-3.5 h-3.5" />}
+                  onClick={() => {
+                    onClose();
+                    onReschedule(booking);
+                  }}
+                >
+                  {copy.actions.reschedule}
+                </AdminButton>
+                <AdminButton
                   variant="danger"
                   size="sm"
                   disabled={isBusy}
@@ -139,8 +155,8 @@ export const AppointmentDetailDrawer: React.FC<AppointmentDetailDrawerProps> = (
                 <AdminButton
                   variant="outline"
                   size="sm"
-                  disabled
-                  title={copy.actions.rescheduleDisabled}
+                  disabled={!rescheduleEnabled || !reschedulable || isBusy}
+                  title={!rescheduleEnabled ? copy.actions.rescheduleDisabled : undefined}
                   icon={<CalendarClock className="w-3.5 h-3.5" />}
                   onClick={() => {
                     onClose();

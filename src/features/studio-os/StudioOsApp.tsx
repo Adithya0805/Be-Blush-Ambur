@@ -377,6 +377,8 @@ export const StudioOsApp: React.FC<StudioOsAppProps> = ({
             onOpenWalkInOnDate={(date, chairId = 'salon', hour = null, name = '', phone = '') =>
               openWalkIn(date, chairId, hour, name, phone)
             }
+            onMutated={realtime.manualRefresh}
+            onToast={actions.showToast}
           />
         </Suspense>
       )}
