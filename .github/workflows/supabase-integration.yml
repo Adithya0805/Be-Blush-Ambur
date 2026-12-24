@@ -88,22 +88,12 @@ jobs:
           echo "PG_MAJOR=$PG_MAJOR"
           test "$PG_MAJOR" = "17"
 
-      - name: Apply migrations 001-012 and staging candidates 013-015 (no shim)
+      - name: Verify migrations 001-012 applied by Supabase and apply staging candidates 013-015 (no shim)
         run: |
           set -a && source /tmp/supabase-local.env && set +a
+          echo "Checking migrations auto-applied by supabase start:"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "SELECT version FROM supabase_migrations.schema_migrations ORDER BY version;"
           for f in \
-            supabase/migrations/001_phase1_requirements.sql \
-            supabase/migrations/002_salon_booking_schema.sql \
-            supabase/migrations/003_seed_salon_data.sql \
-            supabase/migrations/004_fix_multi_service_booking.sql \
-            supabase/migrations/005_customers_and_rls_fixes.sql \
-            supabase/migrations/006_fix_v_svc_rowtype.sql \
-            supabase/migrations/007_harden_booking_and_admin_rpcs.sql \
-            supabase/migrations/008_revoke_direct_booking_rpc.sql \
-            supabase/migrations/009_phase1_booking_engine_hardening.sql \
-            supabase/migrations/010_phase2_1_review_fixes.sql \
-            supabase/migrations/011_phase3_tx_cleanup_and_compat.sql \
-            supabase/migrations/012_phase3_4_idempotency_lock_order.sql \
             docs/v3/sql/staging-candidates/013_catalogue_publish_rpc.sql \
             docs/v3/sql/staging-candidates/014_create_booking_request_v2.sql \
             docs/v3/sql/staging-candidates/015_admin_reschedule_booking.sql
