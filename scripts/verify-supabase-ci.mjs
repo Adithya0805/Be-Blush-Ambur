@@ -145,11 +145,16 @@ try {
 
   record('CI-01', 'GoTrue Auth signup, login & admin mapping', true, 'admin + non-admin JWT sessions issued');
 
-  // 2. Real Realtime WebSocket subscription check
+  // 2. Real Realtime WebSocket subscription check (wait deterministically for SUBSCRIBED)
   let realtimeReceived = false;
+  let realtimeSubStatus = 'pending';
   let resolveRt;
+  let resolveSub;
   const rtPromise = new Promise((resolve) => {
     resolveRt = resolve;
+  });
+  const subPromise = new Promise((resolve) => {
+    resolveSub = resolve;
   });
   const rtChannel = anonClient
     .channel('ci-services-watch')
@@ -163,9 +168,15 @@ try {
         }
       }
     )
-    .subscribe();
+    .subscribe((status) => {
+      realtimeSubStatus = status;
+      if (status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        resolveSub(status);
+      }
+    });
 
-  await new Promise((r) => setTimeout(r, 1500));
+  await Promise.race([subPromise, new Promise((r) => setTimeout(r, 15000))]);
+  console.log(`Realtime channel status before INSERT: ${realtimeSubStatus}`);
 
   // 3. Anonymous & non-admin RPC rejections via actual PostgREST
   const { error: anonPubErr } = await anonClient.rpc('admin_publish_catalogue_changes', {
@@ -247,13 +258,13 @@ try {
     `affected=${pub1.affected_count}, exactEqual=${deepEqual(pub1, pub2)}`
   );
 
-  await Promise.race([rtPromise, new Promise((r) => setTimeout(r, 4000))]);
+  await Promise.race([rtPromise, new Promise((r) => setTimeout(r, 10000))]);
   await anonClient.removeChannel(rtChannel);
   record(
     'CI-06',
     'Realtime postgres_changes propagation on services INSERT',
     realtimeReceived,
-    `eventReceived=${realtimeReceived}`
+    `subStatus=${realtimeSubStatus}, eventReceived=${realtimeReceived}`
   );
 
   // 5. Real /api/book-slot V1 legacy compatibility & V2 snapshot enforcement + recovery
