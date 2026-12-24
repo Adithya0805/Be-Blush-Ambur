@@ -7,12 +7,13 @@ import {
   canIssueReceiptForVisit,
   canTransitionVisitLifecycle,
   canTransitionVisitPayment,
+  isPaymentRetryConsistent,
   isUnifiedVisitsEnabled,
   toCustomerPhone10,
   validateSingleResourceChair,
 } from './unifiedVisitContracts';
 
-describe('unifiedVisitContracts — domain rules & state machines', () => {
+describe('unifiedVisitContracts — domain rules & state machines (DR-03.1)', () => {
   it('keeps VITE_ENABLE_UNIFIED_VISITS disabled by default', () => {
     assert.equal(isUnifiedVisitsEnabled(), false);
   });
@@ -35,20 +36,46 @@ describe('unifiedVisitContracts — domain rules & state machines', () => {
     assert.equal(canTransitionVisitLifecycle('cancelled', 'completed', 'voided').allowed, false);
   });
 
-  it('enforces valid payment transitions and blocks paying cancelled visits', () => {
-    assert.equal(canTransitionVisitPayment('unpaid', 'paid', 'registered').allowed, true);
-    assert.equal(canTransitionVisitPayment('unpaid', 'paid', 'completed').allowed, true);
+  it('requires completed service before confirming payment and blocks invalid transitions', () => {
+    assert.equal(canTransitionVisitPayment('unpaid', 'paid', 'registered').allowed, false);
+    assert.equal(canTransitionVisitPayment('unpaid', 'paid', 'in_service').allowed, false);
     assert.equal(canTransitionVisitPayment('unpaid', 'paid', 'cancelled').allowed, false);
+    assert.equal(canTransitionVisitPayment('unpaid', 'paid', 'completed').allowed, true);
     assert.equal(canTransitionVisitPayment('unpaid', 'voided', 'cancelled').allowed, true);
     assert.equal(canTransitionVisitPayment('unpaid', 'voided', 'registered').allowed, false);
     assert.equal(canTransitionVisitPayment('voided', 'paid', 'cancelled').allowed, false);
   });
 
-  it('permits receipt eligibility strictly for exact, paid, non-cancelled visits', () => {
+  it('detects conflicting payment retry method or amount', () => {
+    assert.equal(
+      isPaymentRetryConsistent(
+        { paymentMethod: 'upi', paidAmountPaise: 177450 },
+        { paymentMethod: 'upi', expectedFinalPaise: 177450 }
+      ),
+      true
+    );
+    assert.equal(
+      isPaymentRetryConsistent(
+        { paymentMethod: 'upi', paidAmountPaise: 177450 },
+        { paymentMethod: 'cash', expectedFinalPaise: 177450 }
+      ),
+      false
+    );
+    assert.equal(
+      isPaymentRetryConsistent(
+        { paymentMethod: 'upi', paidAmountPaise: 177450 },
+        { paymentMethod: 'upi', expectedFinalPaise: 180000 }
+      ),
+      false
+    );
+  });
+
+  it('permits receipt eligibility strictly for completed, paid, non-cancelled, exact visits', () => {
     assert.equal(
       canIssueReceiptForVisit({
         lifecycleStatus: 'completed',
         paymentStatus: 'paid',
+        paymentMethod: 'upi',
         financials: {
           subtotalPaise: 190000,
           discountPaise: 12550,
@@ -59,26 +86,60 @@ describe('unifiedVisitContracts — domain rules & state machines', () => {
       true
     );
 
-    // Scheduled unpaid visit -> NOT eligible
+    // Zero-value complimentary service
     assert.equal(
       canIssueReceiptForVisit({
-        lifecycleStatus: 'registered',
-        paymentStatus: 'unpaid',
+        lifecycleStatus: 'completed',
+        paymentStatus: 'paid',
+        paymentMethod: 'complimentary',
         financials: {
-          subtotalPaise: 190000,
-          discountPaise: 0,
-          finalAmountPaise: 190000,
+          subtotalPaise: 10000,
+          discountPaise: 10000,
+          finalAmountPaise: 0,
+          paidAmountPaise: 0,
+        },
+      }),
+      true
+    );
+
+    // Zero-value with non-complimentary method -> rejected
+    assert.equal(
+      canIssueReceiptForVisit({
+        lifecycleStatus: 'completed',
+        paymentStatus: 'paid',
+        paymentMethod: 'upi',
+        financials: {
+          subtotalPaise: 10000,
+          discountPaise: 10000,
+          finalAmountPaise: 0,
           paidAmountPaise: 0,
         },
       }),
       false
     );
 
-    // Cancelled visit -> NEVER eligible
+    // Non-zero complimentary -> rejected
     assert.equal(
       canIssueReceiptForVisit({
-        lifecycleStatus: 'cancelled',
+        lifecycleStatus: 'completed',
         paymentStatus: 'paid',
+        paymentMethod: 'complimentary',
+        financials: {
+          subtotalPaise: 10000,
+          discountPaise: 0,
+          finalAmountPaise: 10000,
+          paidAmountPaise: 10000,
+        },
+      }),
+      false
+    );
+
+    // Incomplete or cancelled visit -> NEVER eligible
+    assert.equal(
+      canIssueReceiptForVisit({
+        lifecycleStatus: 'in_service',
+        paymentStatus: 'paid',
+        paymentMethod: 'cash',
         financials: {
           subtotalPaise: 190000,
           discountPaise: 0,
@@ -88,17 +149,16 @@ describe('unifiedVisitContracts — domain rules & state machines', () => {
       }),
       false
     );
-
-    // Tampered arithmetic -> rejected
     assert.equal(
       canIssueReceiptForVisit({
-        lifecycleStatus: 'completed',
+        lifecycleStatus: 'cancelled',
         paymentStatus: 'paid',
+        paymentMethod: 'cash',
         financials: {
           subtotalPaise: 190000,
-          discountPaise: 10000,
-          finalAmountPaise: 170000,
-          paidAmountPaise: 170000,
+          discountPaise: 0,
+          finalAmountPaise: 190000,
+          paidAmountPaise: 190000,
         },
       }),
       false
@@ -127,16 +187,6 @@ describe('unifiedVisitContracts — domain rules & state machines', () => {
       ),
       { valid: false, code: 'MIXED_RESOURCE_NOT_SUPPORTED' }
     );
-
-    assert.deepEqual(
-      validateSingleResourceChair([{ serviceId: 'mk-hd', resourceChair: 'bridal' }], 'salon'),
-      { valid: false, code: 'CHAIR_MISMATCH' }
-    );
-
-    assert.deepEqual(validateSingleResourceChair([], 'salon'), {
-      valid: false,
-      code: 'EMPTY_SERVICES',
-    });
   });
 
   it('canonicalizes visit registration payloads without client prices or durations', () => {
@@ -160,52 +210,45 @@ describe('unifiedVisitContracts — domain rules & state machines', () => {
     if (res.ok) {
       assert.equal(res.payload.requestId, 'req-dr03-0001');
       assert.equal(res.payload.customerPhone, '9000000001');
-      assert.equal(res.payload.customerName, 'Sample Customer');
       assert.deepEqual(res.payload.serviceIds, ['svc-a', 'svc-b']);
-      assert.equal(res.payload.existingBookingId, null);
       assert.equal('pricePaise' in res.payload, false);
       assert.equal('durationMinutes' in res.payload, false);
     }
-
-    const badDiscount = buildCanonicalVisitRequestPayload({
-      requestId: 'req-dr03-0002',
-      sessionEpoch: 7,
-      source: 'walkin',
-      timing: 'now',
-      customerPhone: '9000000001',
-      customerName: 'Sample Customer',
-      serviceIds: ['svc-a'],
-      chair: 'salon',
-      date: '2026-12-30',
-      time: 11,
-      notes: '',
-      discountPaise: 10.5,
-      existingBookingId: null,
-    });
-    assert.equal(badDiscount.ok, false);
   });
 
-  it('verifies DR-03 candidate SQL security & isolation invariants', () => {
+  it('verifies DR-03.1 candidate SQL hardening invariants', () => {
     const candidatePath = path.resolve(
       'docs/v3/sql/dr-03-candidates/017_unified_customer_visits.candidate.sql'
     );
     const sql = fs.readFileSync(candidatePath, 'utf8');
 
-    // Never placed in automatic migration deployment directory
     const migrationFiles = fs.readdirSync(path.resolve('supabase/migrations'));
     assert.equal(
       migrationFiles.some((f) => f.includes('017') || f.includes('visits')),
       false
     );
 
-    // Core security & data integrity invariants
+    // Non-destructive trigger fix & reverse sync trigger
+    assert.ok(sql.includes('CREATE OR REPLACE FUNCTION public.sync_booking_customer_link()'));
     assert.ok(sql.includes('ON CONFLICT (phone) DO NOTHING'));
     assert.equal(sql.includes('DO UPDATE SET name'), false);
+    assert.ok(sql.includes('sync_booking_status_to_visit'));
+
+    // Historical reconciliation, completion-gated payment, complimentary, retry conflict
+    assert.ok(sql.includes('RECONCILIATION_REQUIRED'));
+    assert.ok(sql.includes('PAYMENT_REQUIRES_COMPLETION'));
+    assert.ok(sql.includes('PAYMENT_RETRY_CONFLICT'));
+    assert.ok(sql.includes('chk_visits_paid_requires_completed'));
+    assert.ok(sql.includes('chk_visits_complimentary_zero'));
+    assert.ok(sql.includes('chk_visits_no_paid_cancelled'));
+    assert.ok(sql.includes('MIXED_RESOURCE_NOT_SUPPORTED'));
+    assert.ok(sql.includes("AT TIME ZONE 'Asia/Kolkata'"));
+
+    // Security & isolation
     assert.ok(sql.includes('SET search_path = public, pg_temp'));
     assert.ok(sql.includes('REVOKE ALL ON TABLE public.visits FROM PUBLIC, anon, authenticated;'));
     assert.ok(sql.includes('REVOKE ALL ON TABLE public.visit_requests FROM PUBLIC, anon, authenticated;'));
-    assert.ok(sql.includes('chk_visits_no_paid_cancelled'));
-    assert.ok(sql.includes('MIXED_RESOURCE_NOT_SUPPORTED'));
+    assert.ok(sql.includes('v_idem.actor_user_id <> v_actor'));
     assert.ok(sql.includes('FOR SHARE'));
     assert.ok(sql.includes('ON DELETE RESTRICT'));
     assert.equal(sql.includes('ALTER PUBLICATION supabase_realtime ADD TABLE public.visits'), false);

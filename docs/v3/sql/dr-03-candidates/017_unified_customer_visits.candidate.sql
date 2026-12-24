@@ -1,20 +1,41 @@
 -- ============================================================================
 -- DEVELOPMENT CANDIDATE ONLY — DO NOT PLACE IN supabase/migrations/ UNTIL APPROVED
--- DR-03 Candidate: 017_unified_customer_visits.candidate.sql
+-- DR-03.1 Hardened Candidate: 017_unified_customer_visits.candidate.sql
 -- Target: PostgreSQL 17 (Supabase hosted)
 --
 -- Additive architecture unifying:
---   - public.customers (reused, zero duplicate customer table)
+--   - public.customers (reused, non-destructive trigger fix — zero duplicates)
 --   - public.bookings / public.booking_slots (sole scheduling source of truth)
 --   - public.visits (lifecycle, source, integer-paise totals, payment state)
 --   - public.visit_items (immutable service price/name/duration snapshots)
---   - public.visit_requests (durable idempotency)
+--   - public.visit_requests (durable idempotency, full canonical hash, actor check)
 --
 -- Prerequisites: Migrations 001–012 (and recommended Candidates 013–015).
--- Note: Does NOT modify public.services write policies (Candidate 016 safe).
+-- Compatibility: Zero direct DML on public.services (Candidate 016 safe).
 -- ============================================================================
 
--- 1. Backward-compatible expansion of bookings.source to support phone & whatsapp
+-- 1. Fix Migration 005 silent customer-name overwrite trigger (non-destructive)
+CREATE OR REPLACE FUNCTION public.sync_booking_customer_link()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_phone TEXT;
+BEGIN
+  v_phone := public.normalize_indian_phone(NEW.customer_phone);
+  IF v_phone IS NOT NULL THEN
+    INSERT INTO public.customers (phone, name, preferred_chair)
+    VALUES (v_phone, left(btrim(coalesce(NEW.customer_name, 'Guest')), 80), NEW.chair)
+    ON CONFLICT (phone) DO NOTHING;
+    NEW.customer_id := v_phone;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+-- 2. Backward-compatible expansion of bookings.source to support phone & whatsapp
 DO $$
 DECLARE
   c_name TEXT;
@@ -38,7 +59,7 @@ BEGIN
     CHECK (source IN ('online', 'walkin', 'phone', 'whatsapp', 'waitlist'));
 END $$;
 
--- 2. public.visits — separates visit execution & integer-paise financials from scheduling
+-- 3. public.visits — separates visit execution & integer-paise financials from scheduling
 CREATE TABLE IF NOT EXISTS public.visits (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   customer_phone TEXT NOT NULL REFERENCES public.customers(phone) ON UPDATE CASCADE ON DELETE RESTRICT,
@@ -50,7 +71,7 @@ CREATE TABLE IF NOT EXISTS public.visits (
   payment_status TEXT NOT NULL DEFAULT 'unpaid'
     CHECK (payment_status IN ('unpaid', 'paid', 'voided')),
   payment_method TEXT
-    CHECK (payment_method IS NULL OR payment_method IN ('cash', 'upi', 'card')),
+    CHECK (payment_method IS NULL OR payment_method IN ('cash', 'upi', 'card', 'complimentary')),
   subtotal_paise BIGINT NOT NULL CHECK (subtotal_paise >= 0),
   discount_paise BIGINT NOT NULL DEFAULT 0 CHECK (discount_paise >= 0),
   final_amount_paise BIGINT NOT NULL CHECK (final_amount_paise >= 0),
@@ -70,6 +91,11 @@ CREATE TABLE IF NOT EXISTS public.visits (
   CONSTRAINT chk_visits_discount_le_subtotal CHECK (discount_paise <= subtotal_paise),
   CONSTRAINT chk_visits_final_exact CHECK (final_amount_paise = subtotal_paise - discount_paise),
   CONSTRAINT chk_visits_no_paid_cancelled CHECK (NOT (lifecycle_status = 'cancelled' AND payment_status = 'paid')),
+  CONSTRAINT chk_visits_paid_requires_completed CHECK (payment_status <> 'paid' OR lifecycle_status = 'completed'),
+  CONSTRAINT chk_visits_complimentary_zero CHECK (
+    (payment_method = 'complimentary' AND final_amount_paise = 0)
+    OR (payment_method IS DISTINCT FROM 'complimentary' AND (payment_status <> 'paid' OR final_amount_paise > 0))
+  ),
   CONSTRAINT chk_visits_payment_consistency CHECK (
     (payment_status = 'unpaid'
       AND paid_amount_paise = 0
@@ -97,7 +123,7 @@ CREATE TRIGGER trg_visits_updated_at
   BEFORE UPDATE ON public.visits
   FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
--- 3. public.visit_items — immutable historical service snapshots
+-- 4. public.visit_items — immutable historical service snapshots
 CREATE TABLE IF NOT EXISTS public.visit_items (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   visit_id UUID NOT NULL REFERENCES public.visits(id) ON DELETE RESTRICT,
@@ -116,7 +142,7 @@ CREATE TABLE IF NOT EXISTS public.visit_items (
 CREATE INDEX IF NOT EXISTS idx_visit_items_visit_sort
   ON public.visit_items (visit_id, sort_order ASC);
 
--- 4. public.visit_requests — durable idempotency table (zero client policies)
+-- 5. public.visit_requests — durable idempotency table (zero client policies)
 CREATE TABLE IF NOT EXISTS public.visit_requests (
   request_id TEXT PRIMARY KEY CHECK (char_length(request_id) BETWEEN 8 AND 128),
   request_hash TEXT NOT NULL,
@@ -130,7 +156,61 @@ CREATE TABLE IF NOT EXISTS public.visit_requests (
 CREATE INDEX IF NOT EXISTS idx_visit_requests_expires
   ON public.visit_requests (expires_at);
 
--- 5. RLS & Least-Privilege Grants (strictly admin-only SELECT; RPC-only writes)
+-- 6. Reverse synchronization trigger: bookings.status -> visits.lifecycle_status
+-- Keeps existing booking cancellation/completion RPCs consistent with linked visits.
+CREATE OR REPLACE FUNCTION public.sync_booking_status_to_visit()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_visit public.visits%ROWTYPE;
+BEGIN
+  IF NEW.status IS NOT DISTINCT FROM OLD.status THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT * INTO v_visit
+  FROM public.visits AS v
+  WHERE v.booking_id = NEW.id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.status IN ('cancelled', 'rejected') THEN
+    IF v_visit.payment_status = 'paid' THEN
+      RAISE EXCEPTION 'Cannot cancel booking % because its linked visit % is already paid.', NEW.id, v_visit.id
+        USING ERRCODE = 'P0001';
+    END IF;
+    IF v_visit.lifecycle_status IN ('registered', 'in_service') THEN
+      UPDATE public.visits
+      SET lifecycle_status = 'cancelled',
+          payment_status = 'voided',
+          cancelled_at = coalesce(cancelled_at, now())
+      WHERE id = v_visit.id;
+    END IF;
+  ELSIF NEW.status = 'completed' THEN
+    IF v_visit.lifecycle_status IN ('registered', 'in_service') THEN
+      UPDATE public.visits
+      SET lifecycle_status = 'completed',
+          completed_at = coalesce(completed_at, now())
+      WHERE id = v_visit.id;
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_bookings_sync_visit_status ON public.bookings;
+CREATE TRIGGER trg_bookings_sync_visit_status
+  AFTER UPDATE OF status ON public.bookings
+  FOR EACH ROW EXECUTE FUNCTION public.sync_booking_status_to_visit();
+
+-- 7. RLS & Least-Privilege Grants (strictly admin-only SELECT; RPC-only writes)
 ALTER TABLE public.visits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.visit_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.visit_requests ENABLE ROW LEVEL SECURITY;
@@ -155,7 +235,7 @@ CREATE POLICY visit_items_admin_select ON public.visit_items
 -- Note: Explicitly DO NOT add visits, visit_items, visit_requests, or customers
 -- to supabase_realtime publication (PII protection).
 
--- 6. RPC: Non-destructive customer lookup / registration
+-- 8. RPC: Non-destructive customer lookup / registration
 CREATE OR REPLACE FUNCTION public.admin_lookup_or_register_customer(
   p_phone TEXT,
   p_name TEXT DEFAULT NULL,
@@ -244,7 +324,7 @@ BEGIN
 END;
 $$;
 
--- 7. RPC: Atomic visit registration (link online booking OR allocate multi-service slots)
+-- 9. RPC: Atomic visit registration (historical booking link OR multi-service slot allocation)
 CREATE OR REPLACE FUNCTION public.admin_register_visit_atomic(
   p_request_id TEXT,
   p_source TEXT,
@@ -257,7 +337,8 @@ CREATE OR REPLACE FUNCTION public.admin_register_visit_atomic(
   p_time SMALLINT,
   p_notes TEXT DEFAULT '',
   p_discount_paise BIGINT DEFAULT 0,
-  p_existing_booking_id TEXT DEFAULT NULL
+  p_existing_booking_id TEXT DEFAULT NULL,
+  p_reconciled_items JSONB DEFAULT NULL
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -270,9 +351,11 @@ DECLARE
   v_idem public.visit_requests%ROWTYPE;
   v_phone TEXT;
   v_name TEXT;
+  v_notes TEXT := left(btrim(coalesce(p_notes, '')), 500);
   v_unique_ids TEXT[];
   v_existing_booking public.bookings%ROWTYPE;
   v_existing_visit public.visits%ROWTYPE;
+  v_existing_booking_id TEXT := nullif(btrim(coalesce(p_existing_booking_id, '')), '');
   v_svc public.services%ROWTYPE;
   v_svc_chair TEXT;
   v_has_salon BOOLEAN := FALSE;
@@ -285,6 +368,9 @@ DECLARE
   v_settings public.site_settings%ROWTYPE;
   v_open_hour SMALLINT;
   v_close_hour SMALLINT;
+  v_ist_now TIMESTAMP;
+  v_ist_today DATE;
+  v_ist_hour INTEGER;
   v_hr INTEGER;
   v_slot_key TEXT;
   v_slot_keys TEXT[] := '{}';
@@ -298,6 +384,14 @@ DECLARE
   v_combined_name TEXT := '';
   v_response JSONB;
   v_items_json JSONB := '[]'::JSONB;
+  v_rec_item JSONB;
+  v_rec_sid TEXT;
+  v_rec_price BIGINT;
+  v_rec_min INTEGER;
+  v_rec_name TEXT;
+  v_rec_seen TEXT[] := '{}';
+  v_rec_sum_paise BIGINT := 0;
+  v_rec_sum_min INTEGER := 0;
   v_actor UUID := auth.uid();
 BEGIN
   IF v_actor IS NULL THEN
@@ -337,29 +431,33 @@ BEGIN
   FROM unnest(coalesce(p_service_ids, '{}'::TEXT[])) AS s
   WHERE btrim(coalesce(s, '')) <> '';
 
-  IF v_unique_ids IS NULL OR cardinality(v_unique_ids) = 0 THEN
+  IF v_existing_booking_id IS NULL AND (v_unique_ids IS NULL OR cardinality(v_unique_ids) = 0) THEN
     RAISE EXCEPTION 'At least one service must be selected.' USING ERRCODE = '22023';
   END IF;
 
-  -- Canonical idempotency digest
+  -- Canonical idempotency digest covering ALL mutation-relevant fields
   v_req_hash := encode(
     extensions.digest(
       jsonb_build_object(
         'source', p_source,
         'timing', p_timing,
         'phone', v_phone,
-        'service_ids', v_unique_ids,
+        'customer_name', v_name,
+        'service_ids', coalesce(v_unique_ids, '{}'::TEXT[]),
         'chair', p_chair,
         'date', p_date,
         'time', p_time,
+        'notes', v_notes,
         'discount_paise', v_discount_paise,
-        'existing_booking_id', nullif(btrim(coalesce(p_existing_booking_id, '')), '')
+        'existing_booking_id', v_existing_booking_id,
+        'reconciled_items', p_reconciled_items
       )::TEXT,
       'sha256'
     ),
     'hex'
   );
 
+  -- Canonical lock order step 0: idempotency serialization
   PERFORM pg_advisory_xact_lock(hashtext('visit_req:' || v_req_id));
   DELETE FROM public.visit_requests WHERE expires_at <= now();
 
@@ -368,6 +466,10 @@ BEGIN
   WHERE vr.request_id = v_req_id;
 
   IF FOUND THEN
+    IF v_idem.actor_user_id <> v_actor THEN
+      RAISE EXCEPTION 'Idempotency key belongs to another administrator.'
+        USING ERRCODE = '42501';
+    END IF;
     IF v_idem.request_hash <> v_req_hash THEN
       RAISE EXCEPTION 'Idempotency key conflict: request payload does not match original visit.'
         USING ERRCODE = '22023';
@@ -402,89 +504,14 @@ BEGIN
   VALUES (v_phone, v_name, CASE WHEN p_chair = 'bridal' THEN 'bridal' ELSE 'salon' END)
   ON CONFLICT (phone) DO NOTHING;
 
-  -- Canonical lock order step 2: lock services FOR SHARE in ascending ID order
-  FOR v_svc IN
-    SELECT *
-    FROM public.services AS s
-    WHERE s.id = ANY(v_unique_ids)
-      AND s.published = TRUE
-    ORDER BY s.id ASC
-    FOR SHARE
-  LOOP
-    v_svc_count := v_svc_count + 1;
-    IF v_first_service_id IS NULL THEN
-      v_first_service_id := v_svc.id;
-      v_combined_name := v_svc.name;
-    ELSE
-      v_combined_name := v_combined_name || ' + ' || v_svc.name;
-    END IF;
-
-    IF (
-      v_svc.id LIKE 'mk-%'
-      OR v_svc.id IN ('hd-bridal', 'muhurtham-bridal', 'reception-glam', 'party-event-look')
-      OR (lower(v_svc.name) ~ '(bridal|muhurtham|reception|engagement|airbrush|party makeover)'
-          AND lower(v_svc.name) NOT LIKE '%pre-bridal%'
-          AND lower(v_svc.name) NOT LIKE '%pre bridal%')
-    ) THEN
-      v_svc_chair := 'bridal';
-      v_has_bridal := TRUE;
-    ELSE
-      v_svc_chair := 'salon';
-      v_has_salon := TRUE;
-    END IF;
-
-    v_subtotal_paise := v_subtotal_paise + (v_svc.price::BIGINT * 100);
-    v_total_minutes := v_total_minutes + v_svc.estimated_minutes;
-
-    v_items_json := v_items_json || jsonb_build_array(
-      jsonb_build_object(
-        'service_id', v_svc.id,
-        'service_name_en', v_svc.name,
-        'service_name_ta', v_svc.name_ta,
-        'unit_price_paise', v_svc.price::BIGINT * 100,
-        'is_starting_price', v_svc.is_onwards,
-        'duration_minutes', v_svc.estimated_minutes,
-        'resource_chair', v_svc_chair,
-        'sort_order', v_svc.sort_order
-      )
-    );
-  END LOOP;
-
-  IF v_svc_count <> cardinality(v_unique_ids) THEN
-    RAISE EXCEPTION 'One or more selected services are unknown or unpublished.'
-      USING ERRCODE = '22023';
-  END IF;
-
-  IF v_has_salon AND v_has_bridal THEN
-    RAISE EXCEPTION 'MIXED_RESOURCE_NOT_SUPPORTED: split salon and bridal services into linked appointments.'
-      USING ERRCODE = '22023';
-  END IF;
-
-  IF p_chair NOT IN ('salon', 'bridal') THEN
-    RAISE EXCEPTION 'Invalid chair selection.' USING ERRCODE = '22023';
-  END IF;
-
-  IF (v_has_bridal AND p_chair <> 'bridal') OR (v_has_salon AND p_chair <> 'salon') THEN
-    RAISE EXCEPTION 'Selected services do not match the requested chair resource.'
-      USING ERRCODE = '22023';
-  END IF;
-
-  IF v_discount_paise > v_subtotal_paise THEN
-    RAISE EXCEPTION 'Discount exceeds authoritative subtotal.' USING ERRCODE = '22023';
-  END IF;
-
-  IF v_total_minutes > 360 THEN
-    RAISE EXCEPTION 'Total duration exceeds 360-minute single-appointment limit.'
-      USING ERRCODE = '22023';
-  END IF;
-
-  v_slot_count := GREATEST(1, ceil(v_total_minutes / 60.0)::SMALLINT);
-
-  -- Branch A: Link an existing booking (never recreate or duplicate slots)
-  IF nullif(btrim(coalesce(p_existing_booking_id, '')), '') IS NOT NULL THEN
+  -- ==========================================================================
+  -- BRANCH A: Link an existing booking using AUTHORITATIVE HISTORICAL values
+  -- (NEVER reconstructs historical charges from today's public.services price!)
+  -- ==========================================================================
+  IF v_existing_booking_id IS NOT NULL THEN
     SELECT * INTO v_existing_booking
     FROM public.bookings AS b
-    WHERE b.id = btrim(p_existing_booking_id)
+    WHERE b.id = v_existing_booking_id
     FOR UPDATE;
 
     IF NOT FOUND THEN
@@ -494,6 +521,12 @@ BEGIN
     IF v_existing_booking.status NOT IN ('held', 'confirmed') THEN
       RAISE EXCEPTION 'Only held or confirmed bookings can be linked to a visit.'
         USING ERRCODE = 'P0001';
+    END IF;
+
+    IF v_existing_booking.status = 'held'
+       AND v_existing_booking.expires_at IS NOT NULL
+       AND v_existing_booking.expires_at <= now() THEN
+      RAISE EXCEPTION 'Cannot link an expired hold.' USING ERRCODE = 'P0001';
     END IF;
 
     IF v_existing_booking.customer_phone IS DISTINCT FROM v_phone THEN
@@ -527,11 +560,204 @@ BEGIN
     END IF;
 
     v_booking_id := v_existing_booking.id;
+    v_subtotal_paise := v_existing_booking.price_inr::BIGINT * 100;
+    v_total_minutes := GREATEST(1, v_existing_booking.estimated_minutes);
+    v_slot_count := GREATEST(
+      1,
+      coalesce(v_existing_booking.slot_count, ceil(v_total_minutes / 60.0)::SMALLINT)
+    );
+
+    IF v_discount_paise > v_subtotal_paise THEN
+      RAISE EXCEPTION 'Discount exceeds authoritative historical booking total.'
+        USING ERRCODE = '22023';
+    END IF;
+
+    -- Check if caller supplied explicit admin reconciliation items
+    IF p_reconciled_items IS NOT NULL THEN
+      IF jsonb_typeof(p_reconciled_items) <> 'array' OR jsonb_array_length(p_reconciled_items) = 0 THEN
+        RAISE EXCEPTION 'RECONCILIATION_REQUIRED: reconciled_items must be a non-empty JSON array.'
+          USING ERRCODE = '22023';
+      END IF;
+
+      FOR v_rec_item IN SELECT value FROM jsonb_array_elements(p_reconciled_items) LOOP
+        v_rec_sid := btrim(coalesce(v_rec_item->>'service_id', ''));
+        v_rec_name := btrim(coalesce(v_rec_item->>'service_name_en', ''));
+        IF v_rec_sid = '' OR v_rec_name = '' THEN
+          RAISE EXCEPTION 'RECONCILIATION_REQUIRED: each reconciled item requires service_id and service_name_en.'
+            USING ERRCODE = '22023';
+        END IF;
+        IF v_rec_sid = ANY(v_rec_seen) THEN
+          RAISE EXCEPTION 'RECONCILIATION_REQUIRED: duplicate service_id % in reconciled_items.', v_rec_sid
+            USING ERRCODE = '22023';
+        END IF;
+        v_rec_seen := array_append(v_rec_seen, v_rec_sid);
+
+        v_rec_price := (v_rec_item->>'unit_price_paise')::BIGINT;
+        v_rec_min := (v_rec_item->>'duration_minutes')::INTEGER;
+        IF v_rec_price IS NULL OR v_rec_price < 0 OR v_rec_min IS NULL OR v_rec_min < 5 OR v_rec_min > 480 THEN
+          RAISE EXCEPTION 'RECONCILIATION_REQUIRED: invalid price or duration in reconciled_items.'
+            USING ERRCODE = '22023';
+        END IF;
+
+        IF NOT EXISTS (SELECT 1 FROM public.services AS s WHERE s.id = v_rec_sid) THEN
+          RAISE EXCEPTION 'RECONCILIATION_REQUIRED: unknown service_id %.', v_rec_sid
+            USING ERRCODE = '22023';
+        END IF;
+
+        v_rec_sum_paise := v_rec_sum_paise + v_rec_price;
+        v_rec_sum_min := v_rec_sum_min + v_rec_min;
+
+        v_items_json := v_items_json || jsonb_build_array(
+          jsonb_build_object(
+            'service_id', v_rec_sid,
+            'service_name_en', v_rec_name,
+            'service_name_ta', nullif(btrim(coalesce(v_rec_item->>'service_name_ta', '')), ''),
+            'unit_price_paise', v_rec_price,
+            'is_starting_price', coalesce((v_rec_item->>'is_starting_price')::BOOLEAN, FALSE),
+            'duration_minutes', v_rec_min,
+            'resource_chair', v_existing_booking.chair,
+            'sort_order', array_length(v_rec_seen, 1) * 10
+          )
+        );
+      END LOOP;
+
+      IF v_rec_sum_paise <> v_subtotal_paise OR v_rec_sum_min <> v_total_minutes THEN
+        RAISE EXCEPTION 'RECONCILIATION_REQUIRED: reconciled item totals (paise=%, min=%) must exactly match historical booking (paise=%, min=%).',
+          v_rec_sum_paise, v_rec_sum_min, v_subtotal_paise, v_total_minutes
+          USING ERRCODE = 'P0001';
+      END IF;
+    ELSE
+      -- Single-service legacy booking can be snapshotted directly from bookings row.
+      -- Multi-service legacy bookings (combined ' + ' name) MUST be reconciled explicitly.
+      IF position(' + ' IN v_existing_booking.service_name) > 0
+         OR (v_unique_ids IS NOT NULL AND cardinality(v_unique_ids) > 1) THEN
+        RAISE EXCEPTION 'RECONCILIATION_REQUIRED: multi-service historical booking lacks per-service price snapshots; supply reconciled_items matching total % paise and % min.',
+          v_subtotal_paise, v_total_minutes
+          USING ERRCODE = 'P0001';
+      END IF;
+
+      v_items_json := jsonb_build_array(
+        jsonb_build_object(
+          'service_id', v_existing_booking.service_id,
+          'service_name_en', v_existing_booking.service_name,
+          'service_name_ta', NULL,
+          'unit_price_paise', v_subtotal_paise,
+          'is_starting_price', FALSE,
+          'duration_minutes', v_total_minutes,
+          'resource_chair', v_existing_booking.chair,
+          'sort_order', 10
+        )
+      );
+    END IF;
+
   ELSE
-    -- Branch B: Allocate new atomic booking + consecutive slot locks
+    -- ========================================================================
+    -- BRANCH B: New visit + atomic multi-service booking & slot allocation
+    -- ========================================================================
     IF p_date IS NULL OR p_time IS NULL THEN
       RAISE EXCEPTION 'Appointment date and time are required.' USING ERRCODE = '22023';
     END IF;
+
+    IF p_chair NOT IN ('salon', 'bridal') THEN
+      RAISE EXCEPTION 'Invalid chair selection.' USING ERRCODE = '22023';
+    END IF;
+
+    -- Asia/Kolkata time validation for immediate walk-ins & future scheduled visits
+    v_ist_now := now() AT TIME ZONE 'Asia/Kolkata';
+    v_ist_today := v_ist_now::DATE;
+    v_ist_hour := extract(hour FROM v_ist_now)::INTEGER;
+
+    IF p_timing = 'scheduled' THEN
+      IF p_date < v_ist_today THEN
+        RAISE EXCEPTION 'Scheduled appointment date cannot be in the past (Asia/Kolkata).'
+          USING ERRCODE = 'P0001';
+      END IF;
+      IF p_date = v_ist_today AND p_time <= v_ist_hour THEN
+        RAISE EXCEPTION 'Scheduled appointment time must be in a future hour (Asia/Kolkata).'
+          USING ERRCODE = 'P0001';
+      END IF;
+    ELSE
+      -- Explicit immediate walk-in rule: must target current IST date & current IST hour block
+      IF p_date <> v_ist_today OR p_time <> v_ist_hour THEN
+        RAISE EXCEPTION 'Immediate walk-in must target the current Asia/Kolkata date (%) and hour (%).',
+          v_ist_today, v_ist_hour
+          USING ERRCODE = 'P0001';
+      END IF;
+    END IF;
+
+    -- Canonical lock order step 2: lock services FOR SHARE in ascending ID order
+    FOR v_svc IN
+      SELECT *
+      FROM public.services AS s
+      WHERE s.id = ANY(v_unique_ids)
+        AND s.published = TRUE
+      ORDER BY s.id ASC
+      FOR SHARE
+    LOOP
+      v_svc_count := v_svc_count + 1;
+      IF v_first_service_id IS NULL THEN
+        v_first_service_id := v_svc.id;
+        v_combined_name := v_svc.name;
+      ELSE
+        v_combined_name := v_combined_name || ' + ' || v_svc.name;
+      END IF;
+
+      IF (
+        v_svc.id LIKE 'mk-%'
+        OR v_svc.id IN ('hd-bridal', 'muhurtham-bridal', 'reception-glam', 'party-event-look')
+        OR (lower(v_svc.name) ~ '(bridal|muhurtham|reception|engagement|airbrush|party makeover)'
+            AND lower(v_svc.name) NOT LIKE '%pre-bridal%'
+            AND lower(v_svc.name) NOT LIKE '%pre bridal%')
+      ) THEN
+        v_svc_chair := 'bridal';
+        v_has_bridal := TRUE;
+      ELSE
+        v_svc_chair := 'salon';
+        v_has_salon := TRUE;
+      END IF;
+
+      v_subtotal_paise := v_subtotal_paise + (v_svc.price::BIGINT * 100);
+      v_total_minutes := v_total_minutes + v_svc.estimated_minutes;
+
+      v_items_json := v_items_json || jsonb_build_array(
+        jsonb_build_object(
+          'service_id', v_svc.id,
+          'service_name_en', v_svc.name,
+          'service_name_ta', v_svc.name_ta,
+          'unit_price_paise', v_svc.price::BIGINT * 100,
+          'is_starting_price', v_svc.is_onwards,
+          'duration_minutes', v_svc.estimated_minutes,
+          'resource_chair', v_svc_chair,
+          'sort_order', v_svc.sort_order
+        )
+      );
+    END LOOP;
+
+    IF v_svc_count <> cardinality(v_unique_ids) THEN
+      RAISE EXCEPTION 'One or more selected services are unknown or unpublished.'
+        USING ERRCODE = '22023';
+    END IF;
+
+    IF v_has_salon AND v_has_bridal THEN
+      RAISE EXCEPTION 'MIXED_RESOURCE_NOT_SUPPORTED: split salon and bridal services into linked appointments.'
+        USING ERRCODE = '22023';
+    END IF;
+
+    IF (v_has_bridal AND p_chair <> 'bridal') OR (v_has_salon AND p_chair <> 'salon') THEN
+      RAISE EXCEPTION 'Selected services do not match the requested chair resource.'
+        USING ERRCODE = '22023';
+    END IF;
+
+    IF v_discount_paise > v_subtotal_paise THEN
+      RAISE EXCEPTION 'Discount exceeds authoritative subtotal.' USING ERRCODE = '22023';
+    END IF;
+
+    IF v_total_minutes > 360 THEN
+      RAISE EXCEPTION 'Total duration exceeds 360-minute single-appointment limit.'
+        USING ERRCODE = '22023';
+    END IF;
+
+    v_slot_count := GREATEST(1, ceil(v_total_minutes / 60.0)::SMALLINT);
 
     SELECT * INTO v_settings FROM public.site_settings LIMIT 1;
     v_open_hour := CASE WHEN p_chair = 'bridal' THEN coalesce(v_settings.bridal_open_hour, 4) ELSE coalesce(v_settings.salon_open_hour, 9) END;
@@ -576,7 +802,7 @@ BEGIN
       v_booking_id, v_ref_code, v_pass_key, p_chair, p_date, p_time, v_slot_count, v_slot_key, v_slot_keys,
       v_total_minutes, v_start_epoch_ms, v_first_service_id, left(v_combined_name, 200),
       (v_subtotal_paise / 100)::INTEGER, '₹' || to_char((v_subtotal_paise / 100)::INTEGER, 'FM999,999,990'),
-      v_name, v_phone, v_phone, left(btrim(coalesce(p_notes, '')), 500),
+      v_name, v_phone, v_phone, v_notes,
       'confirmed', p_source, 'pay_at_studio', NULL
     );
 
@@ -599,7 +825,7 @@ BEGIN
   ) VALUES (
     v_phone, v_booking_id, p_source, p_timing, 'registered', 'unpaid',
     v_subtotal_paise, v_discount_paise, v_subtotal_paise - v_discount_paise, 0,
-    v_total_minutes, p_chair, left(btrim(coalesce(p_notes, '')), 500), v_actor
+    v_total_minutes, p_chair, v_notes, v_actor
   )
   RETURNING id INTO v_visit_id;
 
@@ -643,7 +869,107 @@ BEGIN
 END;
 $$;
 
--- 8. RPC: Explicit payment confirmation (separated from registration; no receipt issued in DR-03)
+-- 10. RPC: Transition visit lifecycle atomically (synced with linked booking)
+CREATE OR REPLACE FUNCTION public.admin_transition_visit_lifecycle(
+  p_visit_id UUID,
+  p_target_status TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_visit public.visits%ROWTYPE;
+  v_actor UUID := auth.uid();
+BEGIN
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION 'Authentication required.' USING ERRCODE = '42501';
+  END IF;
+  IF NOT public.is_studio_admin() THEN
+    RAISE EXCEPTION 'Administrator access required.' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_target_status NOT IN ('in_service', 'completed', 'cancelled') THEN
+    RAISE EXCEPTION 'Invalid target lifecycle status.' USING ERRCODE = '22023';
+  END IF;
+
+  -- Lock linked booking first if present (consistent bookings -> visits order)
+  SELECT * INTO v_visit FROM public.visits AS v WHERE v.id = p_visit_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Visit not found.' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_visit.booking_id IS NOT NULL THEN
+    PERFORM 1 FROM public.bookings AS b WHERE b.id = v_visit.booking_id FOR UPDATE;
+  END IF;
+
+  SELECT * INTO v_visit FROM public.visits AS v WHERE v.id = p_visit_id FOR UPDATE;
+
+  IF v_visit.lifecycle_status = p_target_status THEN
+    RETURN jsonb_build_object(
+      'visit_id', v_visit.id,
+      'lifecycle_status', v_visit.lifecycle_status,
+      'payment_status', v_visit.payment_status,
+      'changed', false
+    );
+  END IF;
+
+  IF v_visit.lifecycle_status NOT IN ('registered', 'in_service') THEN
+    RAISE EXCEPTION 'Cannot transition visit from terminal state %.', v_visit.lifecycle_status
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  IF v_visit.lifecycle_status = 'in_service' AND p_target_status NOT IN ('completed', 'cancelled') THEN
+    RAISE EXCEPTION 'Invalid transition from in_service to %.', p_target_status
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  IF p_target_status = 'cancelled' THEN
+    IF v_visit.payment_status = 'paid' THEN
+      RAISE EXCEPTION 'Paid visits cannot be cancelled before refund/void.'
+        USING ERRCODE = 'P0001';
+    END IF;
+    UPDATE public.visits
+    SET lifecycle_status = 'cancelled',
+        payment_status = 'voided',
+        cancelled_at = now(),
+        cancelled_by = v_actor
+    WHERE id = v_visit.id
+    RETURNING * INTO v_visit;
+
+    IF v_visit.booking_id IS NOT NULL THEN
+      DELETE FROM public.booking_slots WHERE booking_id = v_visit.booking_id;
+      UPDATE public.bookings SET status = 'cancelled', expires_at = NULL WHERE id = v_visit.booking_id;
+    END IF;
+  ELSIF p_target_status = 'in_service' THEN
+    UPDATE public.visits
+    SET lifecycle_status = 'in_service',
+        service_started_at = coalesce(service_started_at, now())
+    WHERE id = v_visit.id
+    RETURNING * INTO v_visit;
+  ELSIF p_target_status = 'completed' THEN
+    UPDATE public.visits
+    SET lifecycle_status = 'completed',
+        completed_at = now()
+    WHERE id = v_visit.id
+    RETURNING * INTO v_visit;
+
+    IF v_visit.booking_id IS NOT NULL THEN
+      UPDATE public.bookings SET status = 'completed', expires_at = NULL WHERE id = v_visit.booking_id;
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'visit_id', v_visit.id,
+    'lifecycle_status', v_visit.lifecycle_status,
+    'payment_status', v_visit.payment_status,
+    'changed', true
+  );
+END;
+$$;
+
+-- 11. RPC: Payment confirmation (requires completed service; rejects conflicting retries; handles ₹0 complimentary)
 CREATE OR REPLACE FUNCTION public.admin_confirm_visit_payment(
   p_visit_id UUID,
   p_payment_method TEXT,
@@ -665,7 +991,7 @@ BEGIN
     RAISE EXCEPTION 'Administrator access required.' USING ERRCODE = '42501';
   END IF;
 
-  IF p_payment_method NOT IN ('cash', 'upi', 'card') THEN
+  IF p_payment_method NOT IN ('cash', 'upi', 'card', 'complimentary') THEN
     RAISE EXCEPTION 'Invalid payment method.' USING ERRCODE = '22023';
   END IF;
 
@@ -682,7 +1008,18 @@ BEGIN
     RAISE EXCEPTION 'Cancelled visits cannot be marked paid.' USING ERRCODE = 'P0001';
   END IF;
 
+  IF v_visit.lifecycle_status <> 'completed' THEN
+    RAISE EXCEPTION 'PAYMENT_REQUIRES_COMPLETION: service must be completed before confirming payment.'
+      USING ERRCODE = 'P0001';
+  END IF;
+
   IF v_visit.payment_status = 'paid' THEN
+    IF v_visit.payment_method IS DISTINCT FROM p_payment_method
+       OR v_visit.paid_amount_paise IS DISTINCT FROM p_expected_final_paise THEN
+      RAISE EXCEPTION 'PAYMENT_RETRY_CONFLICT: visit already paid with method % and amount % paise.',
+        v_visit.payment_method, v_visit.paid_amount_paise
+        USING ERRCODE = '22023';
+    END IF;
     RETURN jsonb_build_object(
       'visit_id', v_visit.id,
       'payment_status', 'paid',
@@ -701,6 +1038,16 @@ BEGIN
   IF p_expected_final_paise IS DISTINCT FROM v_visit.final_amount_paise THEN
     RAISE EXCEPTION 'Expected amount does not match authoritative visit total.'
       USING ERRCODE = 'P0001';
+  END IF;
+
+  IF v_visit.final_amount_paise = 0 AND p_payment_method <> 'complimentary' THEN
+    RAISE EXCEPTION 'Zero-value visits must be confirmed using payment method complimentary.'
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF v_visit.final_amount_paise > 0 AND p_payment_method = 'complimentary' THEN
+    RAISE EXCEPTION 'Complimentary payment method is permitted only when final amount is 0 paise.'
+      USING ERRCODE = '22023';
   END IF;
 
   UPDATE public.visits
@@ -723,20 +1070,26 @@ BEGIN
 END;
 $$;
 
--- 9. Explicit RPC execution grants
+-- 12. Explicit RPC execution grants
 REVOKE ALL ON FUNCTION public.admin_lookup_or_register_customer(TEXT, TEXT, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_lookup_or_register_customer(TEXT, TEXT, TEXT) TO authenticated, service_role;
 
-REVOKE ALL ON FUNCTION public.admin_register_visit_atomic(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT[], TEXT, DATE, SMALLINT, TEXT, BIGINT, TEXT) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.admin_register_visit_atomic(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT[], TEXT, DATE, SMALLINT, TEXT, BIGINT, TEXT) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.admin_register_visit_atomic(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT[], TEXT, DATE, SMALLINT, TEXT, BIGINT, TEXT, JSONB) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_register_visit_atomic(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT[], TEXT, DATE, SMALLINT, TEXT, BIGINT, TEXT, JSONB) TO authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.admin_transition_visit_lifecycle(UUID, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_transition_visit_lifecycle(UUID, TEXT) TO authenticated, service_role;
 
 REVOKE ALL ON FUNCTION public.admin_confirm_visit_payment(UUID, TEXT, BIGINT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_confirm_visit_payment(UUID, TEXT, BIGINT) TO authenticated, service_role;
 
 -- ============================================================================
 -- ROLLBACK STRATEGY (Manual — only if approved candidate must be reverted)
+--   DROP TRIGGER IF EXISTS trg_bookings_sync_visit_status ON public.bookings;
+--   DROP FUNCTION IF EXISTS public.sync_booking_status_to_visit();
 --   DROP FUNCTION IF EXISTS public.admin_confirm_visit_payment(UUID, TEXT, BIGINT);
---   DROP FUNCTION IF EXISTS public.admin_register_visit_atomic(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT[], TEXT, DATE, SMALLINT, TEXT, BIGINT, TEXT);
+--   DROP FUNCTION IF EXISTS public.admin_transition_visit_lifecycle(UUID, TEXT);
+--   DROP FUNCTION IF EXISTS public.admin_register_visit_atomic(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT[], TEXT, DATE, SMALLINT, TEXT, BIGINT, TEXT, JSONB);
 --   DROP FUNCTION IF EXISTS public.admin_lookup_or_register_customer(TEXT, TEXT, TEXT);
 --   DROP TABLE IF EXISTS public.visit_requests;
 --   DROP TABLE IF EXISTS public.visit_items;

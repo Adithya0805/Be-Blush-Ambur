@@ -1,0 +1,126 @@
+name: DR-03.1 Supabase Integration Verification (Isolated CI)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/studio-os-digital-receipts
+    paths:
+      - '.github/workflows/dr03-supabase-integration.yml'
+      - 'scripts/verify-dr03-ci.mjs'
+      - 'docs/v3/sql/dr-03-candidates/**'
+      - 'docs/v3/sql/staging-candidates/013_catalogue_publish_rpc.sql'
+      - 'docs/v3/sql/staging-candidates/014_create_booking_request_v2.sql'
+      - 'docs/v3/sql/staging-candidates/015_admin_reschedule_booking.sql'
+      - 'docs/v3/sql/staging-candidates/016_revoke_direct_services_writes.sql'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dr03-supabase-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-dr03-pg17:
+    name: DR-03.1 Real Supabase Stack (PostgreSQL 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+
+      - name: Initialize isolated PostgreSQL 17 Supabase config
+        run: |
+          supabase --version
+          mkdir -p supabase
+          cat <<'EOF' > supabase/config.toml
+          project_id = "beblush-dr03-ci"
+
+          [api]
+          enabled = true
+          port = 54321
+          schemas = ["public", "graphql_public"]
+          extra_search_path = ["public", "extensions"]
+          max_rows = 1000
+
+          [db]
+          port = 54322
+          shadow_port = 54320
+          major_version = 17
+
+          [auth]
+          enabled = true
+          site_url = "http://127.0.0.1:3000"
+          enable_signup = true
+
+          [realtime]
+          enabled = true
+
+          [storage]
+          enabled = true
+          EOF
+
+      - name: Start isolated local Supabase stack
+        run: |
+          supabase start -x studio,inbucket,logflare,vector,edge-runtime,imgproxy
+          supabase status -o env > /tmp/supabase-local.env
+
+      - name: Verify running PostgreSQL major version is 17
+        run: |
+          set -a && source /tmp/supabase-local.env && set +a
+          echo "$DB_URL" | grep -E '127\.0\.0\.1|localhost' > /dev/null
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "SELECT current_database(), version(), current_setting('server_encoding');"
+          PG_MAJOR=$(psql "$DB_URL" -t -A -c "SHOW server_version_num;" | cut -c1-2)
+          test "$PG_MAJOR" = "17"
+
+      - name: Apply staging candidates 013-015 and DR-03.1 candidate 017
+        run: |
+          set -a && source /tmp/supabase-local.env && set +a
+          for f in \
+            docs/v3/sql/staging-candidates/013_catalogue_publish_rpc.sql \
+            docs/v3/sql/staging-candidates/014_create_booking_request_v2.sql \
+            docs/v3/sql/staging-candidates/015_admin_reschedule_booking.sql \
+            docs/v3/sql/dr-03-candidates/017_unified_customer_visits.candidate.sql
+          do
+            echo "Applying $f ..."
+            psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+      - name: Run DR-03.1 real PostgreSQL 17 integration & concurrency tests
+        env:
+          CI_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -a && source /tmp/supabase-local.env && set +a
+          export SUPABASE_LOCAL_URL="$API_URL"
+          export SUPABASE_LOCAL_ANON_KEY="$ANON_KEY"
+          export SUPABASE_LOCAL_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          export SUPABASE_LOCAL_DB_URL="$DB_URL"
+          node scripts/verify-dr03-ci.mjs
+
+      - name: Upload sanitized DR-03.1 CI report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dr03-pg17-integration-report
+          path: docs/v3/ci-reports/dr03-pg17-integration-report.json
+          if-no-files-found: warn
+
+      - name: Stop isolated Supabase stack
+        if: always()
+        run: supabase stop --no-backup || true

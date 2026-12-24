@@ -15,7 +15,7 @@ export type VisitSource = 'walkin' | 'phone' | 'whatsapp' | 'online';
 export type VisitTiming = 'now' | 'scheduled';
 export type VisitLifecycleStatus = 'registered' | 'in_service' | 'completed' | 'cancelled';
 export type VisitPaymentStatus = 'unpaid' | 'paid' | 'voided';
-export type VisitPaymentMethod = 'cash' | 'upi' | 'card';
+export type VisitPaymentMethod = 'cash' | 'upi' | 'card' | 'complimentary';
 
 /**
  * Standardized 10-digit Indian mobile identity matching public.customers.phone
@@ -132,8 +132,11 @@ export function canTransitionVisitPayment(
   if (!ALLOWED_PAYMENT_TRANSITIONS[from].includes(to)) {
     return { allowed: false, reason: `Cannot transition payment from ${from} to ${to}.` };
   }
-  if (to === 'paid' && lifecycleStatus === 'cancelled') {
-    return { allowed: false, reason: 'Cancelled visits cannot be marked paid.' };
+  if (to === 'paid' && lifecycleStatus !== 'completed') {
+    return {
+      allowed: false,
+      reason: 'Service must be completed before confirming payment.',
+    };
   }
   if (to === 'voided' && lifecycleStatus !== 'cancelled') {
     return { allowed: false, reason: 'Payment can only be voided for a cancelled visit.' };
@@ -142,15 +145,30 @@ export function canTransitionVisitPayment(
 }
 
 /**
+ * Checks whether a payment confirmation retry matches the committed payment.
+ * Conflicting amount or payment method must be rejected cleanly.
+ */
+export function isPaymentRetryConsistent(
+  existing: { paymentMethod: VisitPaymentMethod | null; paidAmountPaise: number },
+  retry: { paymentMethod: VisitPaymentMethod; expectedFinalPaise: number }
+): boolean {
+  return (
+    existing.paymentMethod === retry.paymentMethod &&
+    existing.paidAmountPaise === retry.expectedFinalPaise
+  );
+}
+
+/**
  * Receipt eligibility predicate reserved for future DR-04+ official receipt issuance.
- * Guarantees cancelled or unpaid visits can never generate paid receipts.
+ * Guarantees cancelled, future, or incomplete visits can never generate paid receipts.
  */
 export function canIssueReceiptForVisit(
-  visit: Pick<UnifiedVisitRecord, 'lifecycleStatus' | 'paymentStatus' | 'financials'>
+  visit: Pick<UnifiedVisitRecord, 'lifecycleStatus' | 'paymentStatus' | 'paymentMethod' | 'financials'>
 ): boolean {
   const { subtotalPaise, discountPaise, finalAmountPaise, paidAmountPaise } = visit.financials;
-  if (visit.lifecycleStatus === 'cancelled') return false;
+  if (visit.lifecycleStatus !== 'completed') return false;
   if (visit.paymentStatus !== 'paid') return false;
+  if (!visit.paymentMethod) return false;
   if (
     !Number.isSafeInteger(subtotalPaise) ||
     !Number.isSafeInteger(discountPaise) ||
@@ -162,6 +180,8 @@ export function canIssueReceiptForVisit(
   if (subtotalPaise < 0 || discountPaise < 0 || discountPaise > subtotalPaise) return false;
   if (finalAmountPaise !== subtotalPaise - discountPaise) return false;
   if (paidAmountPaise !== finalAmountPaise) return false;
+  if (finalAmountPaise === 0 && visit.paymentMethod !== 'complimentary') return false;
+  if (finalAmountPaise > 0 && visit.paymentMethod === 'complimentary') return false;
   return true;
 }
 
@@ -183,8 +203,18 @@ export function validateSingleResourceChair(
   return { valid: true, chair: onlyChair };
 }
 
+export interface ReconciledVisitItemInput {
+  serviceId: string;
+  serviceNameEn: string;
+  serviceNameTa?: string | null;
+  unitPricePaise: number;
+  durationMinutes: number;
+  isStartingPrice?: boolean;
+}
+
 /**
- * Builds canonical registration payload (explicitly excludes client prices/durations).
+ * Builds canonical registration payload (explicitly excludes client prices/durations
+ * for new visits; reconciledItems is used strictly for legacy multi-service links).
  * Carries sessionEpoch so callers can guard async state updates against logout/switch.
  */
 export interface RegisterVisitRequestPayload {
@@ -201,6 +231,7 @@ export interface RegisterVisitRequestPayload {
   notes: string;
   discountPaise: number;
   existingBookingId: string | null;
+  reconciledItems?: ReconciledVisitItemInput[] | null;
 }
 
 export function buildCanonicalVisitRequestPayload(
