@@ -102,7 +102,7 @@ export type CataloguePublishOutcome =
     }
   | {
       status: 'unauthorized';
-      stage: 'rejected';
+      stage: 'pre-submission' | 'rejected';
       requestId: string;
       message: string;
     }
@@ -124,17 +124,20 @@ export type CataloguePublishOutcome =
       status: 'network-error';
       stage: 'pre-submission' | 'unknown';
       requestId: string;
+      submittedEntries?: AtomicCatalogueChangeEntry[];
       message: string;
     }
   | {
       status: 'unknown-outcome';
       requestId: string;
+      submittedEntries?: AtomicCatalogueChangeEntry[];
       message: string;
     }
   | {
       status: 'refresh-failed';
       requestId: string;
       affectedIds: string[];
+      submittedEntries?: AtomicCatalogueChangeEntry[];
       message: string;
     }
   | {
@@ -142,6 +145,7 @@ export type CataloguePublishOutcome =
       requestId: string;
       affectedIds: string[];
       mismatchedIds: string[];
+      submittedEntries?: AtomicCatalogueChangeEntry[];
       message: string;
     };
 
@@ -150,6 +154,26 @@ export interface ExecuteAtomicPublishOptions {
   draft: readonly CatalogServiceRecord[];
   requestId?: string;
   allowLiveRpc?: boolean;
+  /**
+   * Called immediately before invoking the publish RPC (e.g. session epoch check).
+   * Returning `false` aborts submission before any network call is sent.
+   */
+  beforeRpcSubmit?: () => boolean;
+  fetchFreshCatalogue: () => Promise<CatalogServiceRecord[]>;
+  invokePublishRpc?: (
+    requestId: string,
+    changes: AtomicCatalogueChangeEntry[]
+  ) => Promise<{ data: AtomicRpcResult | null; error: { code?: string; message?: string } | null }>;
+  onAfterVerifiedPublish?: (authoritativeRows: CatalogServiceRecord[]) => void | Promise<void>;
+}
+
+export interface ReplayExactPublishOptions {
+  requestId: string;
+  entries: readonly AtomicCatalogueChangeEntry[];
+  baseForConflictCheck?: readonly CatalogServiceRecord[];
+  draftForConflictCheck?: readonly CatalogServiceRecord[];
+  allowLiveRpc?: boolean;
+  beforeRpcSubmit?: () => boolean;
   fetchFreshCatalogue: () => Promise<CatalogServiceRecord[]>;
   invokePublishRpc?: (
     requestId: string,
@@ -159,6 +183,17 @@ export interface ExecuteAtomicPublishOptions {
 }
 
 const SERVICE_ID_RE = /^[a-zA-Z0-9_-]{2,64}$/;
+
+function cloneEntries(
+  entries: readonly AtomicCatalogueChangeEntry[]
+): AtomicCatalogueChangeEntry[] {
+  return entries.map((entry) => ({
+    kind: entry.kind,
+    id: entry.id,
+    expected: entry.expected ? { ...entry.expected } : null,
+    after: { ...entry.after },
+  }));
+}
 
 export function isUncertainPublishOutcome(outcome: CataloguePublishOutcome): boolean {
   if (outcome.status === 'unknown-outcome') return true;
@@ -461,7 +496,8 @@ function defaultInvokePublishRpc(
 function classifyRpcError(
   error: { code?: string; message?: string },
   requestId: string,
-  freshRows: CatalogServiceRecord[]
+  freshRows: CatalogServiceRecord[],
+  submittedEntries: AtomicCatalogueChangeEntry[]
 ): CataloguePublishOutcome {
   const code = (error.code ?? '').toUpperCase();
   const msg = (error.message ?? '').toLowerCase();
@@ -517,6 +553,7 @@ function classifyRpcError(
     return {
       status: 'unknown-outcome',
       requestId,
+      submittedEntries: cloneEntries(submittedEntries),
       message: 'The publish request timed out. Refresh and reconcile the catalogue before retrying.',
     };
   }
@@ -524,6 +561,7 @@ function classifyRpcError(
     status: 'network-error',
     stage: 'unknown',
     requestId,
+    submittedEntries: cloneEntries(submittedEntries),
     message: 'Unable to confirm publication due to a connection error. Draft changes are preserved.',
   };
 }
@@ -555,12 +593,263 @@ function recordsMatchApprovedPayload(
 }
 
 /**
+ * Checks whether every entry in the exact submitted RPC payload (create, update,
+ * unpublish, or mixed batch) already matches the authoritative server snapshot.
+ * Unlike three-way planning, this correctly recognizes newly created services
+ * that already committed before a lost response.
+ */
+export function findMismatchedSubmittedEntries(
+  persistedRows: readonly CatalogServiceRecord[],
+  submittedEntries: readonly AtomicCatalogueChangeEntry[]
+): string[] {
+  const persistedById = new Map(persistedRows.map((row) => [row.id, row]));
+  const mismatchedIds: string[] = [];
+  for (const entry of submittedEntries) {
+    const persisted = persistedById.get(entry.id);
+    if (!persisted || !recordsMatchApprovedPayload(persisted, entry.after)) {
+      mismatchedIds.push(entry.id);
+    }
+  }
+  return mismatchedIds;
+}
+
+async function submitAndVerifyExactPayload(params: {
+  requestId: string;
+  entries: AtomicCatalogueChangeEntry[];
+  enquiryOnlyIds: string[];
+  freshRowsBeforeSubmit: CatalogServiceRecord[];
+  baseForConflictCheck?: readonly CatalogServiceRecord[];
+  draftForConflictCheck?: readonly CatalogServiceRecord[];
+  beforeRpcSubmit?: () => boolean;
+  fetchFreshCatalogue: () => Promise<CatalogServiceRecord[]>;
+  invokePublishRpc: (
+    requestId: string,
+    changes: AtomicCatalogueChangeEntry[]
+  ) => Promise<{ data: AtomicRpcResult | null; error: { code?: string; message?: string } | null }>;
+  onAfterVerifiedPublish?: (authoritativeRows: CatalogServiceRecord[]) => void | Promise<void>;
+}): Promise<CataloguePublishOutcome> {
+  const frozenEntries = cloneEntries(params.entries);
+  const expectedIds = frozenEntries.map((e) => e.id).sort();
+
+  // Final session epoch / pre-submission gate immediately BEFORE invoking the RPC.
+  if (params.beforeRpcSubmit && !params.beforeRpcSubmit()) {
+    return {
+      status: 'unauthorized',
+      stage: 'pre-submission',
+      requestId: params.requestId,
+      message: 'Administrator session changed before publishing. No changes were submitted.',
+    };
+  }
+
+  // Invoke atomic RPC (no legacy fallback!)
+  let rpcResponse: { data: AtomicRpcResult | null; error: { code?: string; message?: string } | null };
+  try {
+    rpcResponse = await params.invokePublishRpc(params.requestId, frozenEntries);
+  } catch (err) {
+    const raw = err instanceof Error ? err.message.toLowerCase() : '';
+    if (raw.includes('timeout') || raw.includes('timed out') || raw.includes('abort')) {
+      return {
+        status: 'unknown-outcome',
+        requestId: params.requestId,
+        submittedEntries: frozenEntries,
+        message: 'The publish request timed out. Refresh and reconcile the catalogue before retrying.',
+      };
+    }
+    return {
+      status: 'network-error',
+      stage: 'unknown',
+      requestId: params.requestId,
+      submittedEntries: frozenEntries,
+      message: 'Unable to reach the publishing service. Draft changes are preserved.',
+    };
+  }
+
+  if (rpcResponse.error) {
+    const classified = classifyRpcError(
+      rpcResponse.error,
+      params.requestId,
+      params.freshRowsBeforeSubmit,
+      frozenEntries
+    );
+    if (classified.status === 'conflict') {
+      try {
+        const latestRows = await params.fetchFreshCatalogue();
+        const latestPlan =
+          params.baseForConflictCheck && params.draftForConflictCheck
+            ? planCatalogueChanges(params.baseForConflictCheck, params.draftForConflictCheck, latestRows)
+            : null;
+        return {
+          ...classified,
+          freshRows: latestRows,
+          issues: latestPlan?.issues ?? [],
+        };
+      } catch {
+        return classified;
+      }
+    }
+    return classified;
+  }
+
+  // Verify exact request_id, affected_count, and affected service IDs
+  const returnedRequestId = rpcResponse.data?.request_id ?? '';
+  const returnedCount = rpcResponse.data?.affected_count;
+  const returnedIds = Array.isArray(rpcResponse.data?.affected_ids)
+    ? [...rpcResponse.data.affected_ids].sort()
+    : [];
+  const exactMatch =
+    returnedRequestId === params.requestId &&
+    returnedCount === expectedIds.length &&
+    returnedIds.length === expectedIds.length &&
+    returnedIds.every((id, idx) => id === expectedIds[idx]);
+
+  if (!exactMatch) {
+    return {
+      status: 'unknown-outcome',
+      requestId: params.requestId,
+      submittedEntries: frozenEntries,
+      message: 'The publishing response did not match the expected request ID, count, or service IDs. Reconcile before retrying.',
+    };
+  }
+
+  // Re-fetch authoritative records and verify every persisted field
+  let authoritativeRows: CatalogServiceRecord[];
+  try {
+    authoritativeRows = await params.fetchFreshCatalogue();
+  } catch {
+    return {
+      status: 'refresh-failed',
+      requestId: params.requestId,
+      affectedIds: returnedIds,
+      submittedEntries: frozenEntries,
+      message: 'Changes were saved, but the updated catalogue could not be refreshed. Reload before editing further.',
+    };
+  }
+
+  const mismatchedIds = findMismatchedSubmittedEntries(authoritativeRows, frozenEntries);
+  if (mismatchedIds.length > 0) {
+    return {
+      status: 'reconciliation-required',
+      requestId: params.requestId,
+      affectedIds: returnedIds,
+      mismatchedIds,
+      submittedEntries: frozenEntries,
+      message: 'Authoritative catalogue records differ from the approved change payload. Review and reconcile before clearing drafts.',
+    };
+  }
+
+  if (params.onAfterVerifiedPublish) {
+    try {
+      await params.onAfterVerifiedPublish(authoritativeRows);
+    } catch {
+      return {
+        status: 'refresh-failed',
+        requestId: params.requestId,
+        affectedIds: returnedIds,
+        submittedEntries: frozenEntries,
+        message: 'Changes were verified, but post-publication synchronization failed. Refresh the public catalogue.',
+      };
+    }
+  }
+
+  return {
+    status: 'success',
+    requestId: params.requestId,
+    affectedIds: returnedIds,
+    authoritativeRows,
+    enquiryOnlyIds: params.enquiryOnlyIds,
+  };
+}
+
+/**
+ * Replays an already-approved exact RPC payload and requestId during uncertain-
+ * outcome reconciliation. Never reconstructs a potentially different payload.
+ */
+export async function replayExactCataloguePublish(
+  options: ReplayExactPublishOptions
+): Promise<CataloguePublishOutcome> {
+  const allowLiveRpc = options.allowLiveRpc ?? isLiveCataloguePublishingEnabled();
+  const frozenEntries = cloneEntries(options.entries);
+
+  if (!allowLiveRpc && !options.invokePublishRpc) {
+    return {
+      status: 'rpc-unavailable',
+      stage: 'pre-submission',
+      requestId: options.requestId,
+      message: 'Live atomic catalogue publishing is disabled until the database contract is approved and deployed.',
+    };
+  }
+
+  if (frozenEntries.length === 0) {
+    return {
+      status: 'validation-error',
+      stage: 'pre-submission',
+      requestId: options.requestId,
+      errors: [],
+      message: 'No pending submitted entries exist to replay.',
+    };
+  }
+
+  // First check whether the original request already committed all entries (handles
+  // single create, update, unpublish, and mixed create/update/unpublish batches).
+  let freshRows: CatalogServiceRecord[];
+  try {
+    freshRows = await options.fetchFreshCatalogue();
+  } catch {
+    return {
+      status: 'refresh-failed',
+      requestId: options.requestId,
+      affectedIds: frozenEntries.map((e) => e.id).sort(),
+      submittedEntries: frozenEntries,
+      message: 'Unable to fetch the authoritative catalogue to reconcile the pending publish attempt.',
+    };
+  }
+
+  const mismatchedBeforeReplay = findMismatchedSubmittedEntries(freshRows, frozenEntries);
+  if (mismatchedBeforeReplay.length === 0) {
+    if (options.onAfterVerifiedPublish) {
+      try {
+        await options.onAfterVerifiedPublish(freshRows);
+      } catch {
+        return {
+          status: 'refresh-failed',
+          requestId: options.requestId,
+          affectedIds: frozenEntries.map((e) => e.id).sort(),
+          submittedEntries: frozenEntries,
+          message: 'Changes were verified, but post-publication synchronization failed. Refresh the public catalogue.',
+        };
+      }
+    }
+    return {
+      status: 'success',
+      requestId: options.requestId,
+      affectedIds: frozenEntries.map((e) => e.id).sort(),
+      authoritativeRows: freshRows,
+      enquiryOnlyIds: [],
+    };
+  }
+
+  // Not yet committed cleanly on server — replay the EXACT saved payload & requestId.
+  return submitAndVerifyExactPayload({
+    requestId: options.requestId,
+    entries: frozenEntries,
+    enquiryOnlyIds: [],
+    freshRowsBeforeSubmit: freshRows,
+    baseForConflictCheck: options.baseForConflictCheck,
+    draftForConflictCheck: options.draftForConflictCheck,
+    beforeRpcSubmit: options.beforeRpcSubmit,
+    fetchFreshCatalogue: options.fetchFreshCatalogue,
+    invokePublishRpc: options.invokePublishRpc ?? defaultInvokePublishRpc,
+    onAfterVerifiedPublish: options.onAfterVerifiedPublish,
+  });
+}
+
+/**
  * Executes the atomic changed-record publishing workflow.
  * - Never falls back to legacy `publishAdminServicesCatalog`.
  * - Never deletes omitted service records.
- * - Verifies returned request_id, affected_count, exact affected IDs, AND
- *   every persisted field on re-fetched authoritative records before returning
- *   `status: 'success'`.
+ * - Checks `beforeRpcSubmit` (session epoch) immediately before RPC invocation.
+ * - Retains exact `submittedEntries` on every uncertain outcome so retries never
+ *   reconstruct a potentially different payload.
  */
 export async function executeAtomicCataloguePublish(
   options: ExecuteAtomicPublishOptions
@@ -625,118 +914,17 @@ export async function executeAtomicCataloguePublish(
     };
   }
 
-  const expectedIds = entries.map((e) => e.id).sort();
-
-  // 4. Invoke atomic RPC (no legacy fallback!)
-  const invoke = options.invokePublishRpc ?? defaultInvokePublishRpc;
-  let rpcResponse: { data: AtomicRpcResult | null; error: { code?: string; message?: string } | null };
-  try {
-    rpcResponse = await invoke(requestId, entries);
-  } catch (err) {
-    const raw = err instanceof Error ? err.message.toLowerCase() : '';
-    if (raw.includes('timeout') || raw.includes('timed out') || raw.includes('abort')) {
-      return {
-        status: 'unknown-outcome',
-        requestId,
-        message: 'The publish request timed out. Refresh and reconcile the catalogue before retrying.',
-      };
-    }
-    return {
-      status: 'network-error',
-      stage: 'unknown',
-      requestId,
-      message: 'Unable to reach the publishing service. Draft changes are preserved.',
-    };
-  }
-
-  if (rpcResponse.error) {
-    const classified = classifyRpcError(rpcResponse.error, requestId, freshRows);
-    if (classified.status === 'conflict') {
-      try {
-        const latestRows = await options.fetchFreshCatalogue();
-        const latestPlan = planCatalogueChanges(options.base, options.draft, latestRows);
-        return {
-          ...classified,
-          freshRows: latestRows,
-          issues: latestPlan.issues,
-        };
-      } catch {
-        return classified;
-      }
-    }
-    return classified;
-  }
-
-  // 5. Verify exact request_id, affected_count, and affected service IDs
-  const returnedRequestId = rpcResponse.data?.request_id ?? '';
-  const returnedCount = rpcResponse.data?.affected_count;
-  const returnedIds = Array.isArray(rpcResponse.data?.affected_ids)
-    ? [...rpcResponse.data.affected_ids].sort()
-    : [];
-  const exactMatch =
-    returnedRequestId === requestId &&
-    returnedCount === expectedIds.length &&
-    returnedIds.length === expectedIds.length &&
-    returnedIds.every((id, idx) => id === expectedIds[idx]);
-
-  if (!exactMatch) {
-    return {
-      status: 'unknown-outcome',
-      requestId,
-      message: 'The publishing response did not match the expected request ID, count, or service IDs. Reconcile before retrying.',
-    };
-  }
-
-  // 6. Re-fetch authoritative records and verify every persisted field
-  let authoritativeRows: CatalogServiceRecord[];
-  try {
-    authoritativeRows = await options.fetchFreshCatalogue();
-  } catch {
-    return {
-      status: 'refresh-failed',
-      requestId,
-      affectedIds: returnedIds,
-      message: 'Changes were saved, but the updated catalogue could not be refreshed. Reload before editing further.',
-    };
-  }
-
-  const persistedById = new Map(authoritativeRows.map((row) => [row.id, row]));
-  const mismatchedIds: string[] = [];
-  for (const entry of entries) {
-    const persisted = persistedById.get(entry.id);
-    if (!persisted || !recordsMatchApprovedPayload(persisted, entry.after)) {
-      mismatchedIds.push(entry.id);
-    }
-  }
-
-  if (mismatchedIds.length > 0) {
-    return {
-      status: 'reconciliation-required',
-      requestId,
-      affectedIds: returnedIds,
-      mismatchedIds,
-      message: 'Authoritative catalogue records differ from the approved change payload. Review and reconcile before clearing drafts.',
-    };
-  }
-
-  if (options.onAfterVerifiedPublish) {
-    try {
-      await options.onAfterVerifiedPublish(authoritativeRows);
-    } catch {
-      return {
-        status: 'refresh-failed',
-        requestId,
-        affectedIds: returnedIds,
-        message: 'Changes were verified, but post-publication synchronization failed. Refresh the public catalogue.',
-      };
-    }
-  }
-
-  return {
-    status: 'success',
+  // 4. Submit exact payload with immediate pre-RPC session check & full verification
+  return submitAndVerifyExactPayload({
     requestId,
-    affectedIds: returnedIds,
-    authoritativeRows,
+    entries,
     enquiryOnlyIds,
-  };
+    freshRowsBeforeSubmit: freshRows,
+    baseForConflictCheck: options.base,
+    draftForConflictCheck: options.draft,
+    beforeRpcSubmit: options.beforeRpcSubmit,
+    fetchFreshCatalogue: options.fetchFreshCatalogue,
+    invokePublishRpc: options.invokePublishRpc ?? defaultInvokePublishRpc,
+    onAfterVerifiedPublish: options.onAfterVerifiedPublish,
+  });
 }

@@ -6,66 +6,64 @@ import {
 } from '../../../lib/servicesCatalog';
 import type { CatalogServiceRecord } from '../../../lib/serviceCatalogRules';
 import {
+  acquireCataloguePublishLock,
+  clearPendingCataloguePublish,
   createCatalogueDraftSession,
   discardCatalogueDraft,
   discardCatalogueDraftItem,
+  isCataloguePublishInFlight,
   readCatalogueDraftSession,
+  readPendingCataloguePublish,
   rebaseCatalogueDraftItemToCurrent,
   refreshCatalogueDraft,
+  releaseCataloguePublishLock,
   saveCatalogueDraftSession,
+  savePendingCataloguePublish,
   stageCatalogueDraft,
+  type PendingCataloguePublish,
 } from '../../../lib/catalogueDraftSession';
-import {
-  planCatalogueChanges,
-} from '../../../lib/catalogueChangePlan';
 import {
   createPublishRequestId,
   executeAtomicCataloguePublish,
   isLiveCataloguePublishingEnabled,
   isUncertainPublishOutcome,
+  replayExactCataloguePublish,
   type CataloguePublishOutcome,
 } from '../../../lib/cataloguePublishingService';
 
-export { isUncertainPublishOutcome };
-
-export interface PendingCataloguePublish {
-  epoch: number;
-  requestId: string;
-  approvedBase: CatalogServiceRecord[];
-  approvedDraft: CatalogServiceRecord[];
-  status: 'unknown-outcome' | 'network-error' | 'refresh-failed' | 'reconciliation-required';
-  affectedIds?: string[];
-  mismatchedIds?: string[];
-  message: string;
-}
+export { isUncertainPublishOutcome, type PendingCataloguePublish };
 
 const cloneRows = (rows: readonly CatalogServiceRecord[]): CatalogServiceRecord[] =>
   rows.map((row) => ({ ...row }));
 
 export function useCatalogueDraftWorkspace(reloadSignal: number) {
-  const [workspace, setWorkspace] = useState(() =>
-    readCatalogueDraftSession(getAdminCacheSessionEpoch())
-  );
+  const initialEpoch = getAdminCacheSessionEpoch();
+  const initialPending = readPendingCataloguePublish(initialEpoch);
+
+  const [workspace, setWorkspace] = useState(() => readCatalogueDraftSession(initialEpoch));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [publishing, setPublishing] = useState(false);
-  const [publishOutcome, setPublishOutcome] = useState<CataloguePublishOutcome | null>(null);
-  const [pendingPublish, setPendingPublish] = useState<PendingCataloguePublish | null>(null);
+  const [publishing, setPublishing] = useState(() => isCataloguePublishInFlight(initialEpoch));
+  const [publishOutcome, setPublishOutcome] = useState<CataloguePublishOutcome | null>(
+    () => initialPending?.lastOutcome ?? null
+  );
+  const [pendingPublish, setPendingPublish] = useState<PendingCataloguePublish | null>(
+    () => initialPending
+  );
 
   const request = useRef(0);
   const publishingRef = useRef(false);
-  const pendingPublishRef = useRef<PendingCataloguePublish | null>(null);
-  const activeEpochRef = useRef(getAdminCacheSessionEpoch());
+  const activeEpochRef = useRef(initialEpoch);
 
   const syncEpochState = useCallback(() => {
     const currentEpoch = getAdminCacheSessionEpoch();
     if (activeEpochRef.current !== currentEpoch) {
       activeEpochRef.current = currentEpoch;
       request.current += 1;
-      pendingPublishRef.current = null;
-      setPendingPublish(null);
-      setPublishOutcome(null);
-      setPublishing(false);
+      const nextPending = readPendingCataloguePublish(currentEpoch);
+      setPendingPublish(nextPending);
+      setPublishOutcome(nextPending?.lastOutcome ?? null);
+      setPublishing(isCataloguePublishInFlight(currentEpoch));
       setError('');
       setWorkspace(readCatalogueDraftSession(currentEpoch));
     }
@@ -73,8 +71,8 @@ export function useCatalogueDraftWorkspace(reloadSignal: number) {
   }, []);
 
   const refresh = useCallback(async () => {
-    if (publishingRef.current) return;
     const epoch = syncEpochState();
+    if (publishingRef.current || isCataloguePublishInFlight(epoch)) return;
     const ticket = ++request.current;
     const isCurrent = () => ticket === request.current && epoch === getAdminCacheSessionEpoch();
     setLoading(true);
@@ -106,10 +104,10 @@ export function useCatalogueDraftWorkspace(reloadSignal: number) {
   }, [refresh, reloadSignal]);
 
   const assertEditable = (epoch: number) => {
-    if (publishingRef.current) {
+    if (publishingRef.current || isCataloguePublishInFlight(epoch)) {
       throw new Error('Catalogue publication is in progress. Please wait.');
     }
-    if (pendingPublishRef.current && pendingPublishRef.current.epoch === epoch) {
+    if (readPendingCataloguePublish(epoch)) {
       throw new Error('Reconcile the pending publish attempt before making further edits.');
     }
   };
@@ -171,19 +169,90 @@ export function useCatalogueDraftWorkspace(reloadSignal: number) {
     }
   };
 
-  const runPublish = useCallback(
-    async (
+  const applyPublishOutcome = useCallback(
+    (
       epoch: number,
-      requestId: string,
+      outcome: CataloguePublishOutcome,
       approvedBase: CatalogServiceRecord[],
-      approvedDraft: CatalogServiceRecord[]
-    ): Promise<CataloguePublishOutcome | null> => {
-      if (publishingRef.current) return null;
-      if (!isLiveCataloguePublishingEnabled()) {
+      approvedDraft: CatalogServiceRecord[],
+      fallbackEntries: PendingCataloguePublish['submittedEntries'] = []
+    ): CataloguePublishOutcome | null => {
+      // Never mutate state, pending records, or clear drafts if session changed.
+      if (epoch !== getAdminCacheSessionEpoch()) return null;
+
+      if (outcome.status === 'success') {
+        const cleanSession = createCatalogueDraftSession(epoch, outcome.authoritativeRows);
+        if (saveCatalogueDraftSession(cleanSession, getAdminCacheSessionEpoch())) {
+          setWorkspace(cleanSession);
+        }
+        clearPendingCataloguePublish();
+        setPendingPublish(null);
+        setPublishOutcome(outcome);
+        return outcome;
+      }
+
+      // Preserve drafts on EVERY non-success outcome.
+      if (outcome.status === 'conflict') {
+        const previous = readCatalogueDraftSession(epoch);
+        if (
+          previous &&
+          (outcome.freshRows.length > 0 ||
+            outcome.issues.some((i) => i.kind === 'removed-on-server'))
+        ) {
+          const updated = refreshCatalogueDraft(previous, outcome.freshRows);
+          if (saveCatalogueDraftSession(updated, getAdminCacheSessionEpoch())) {
+            setWorkspace(updated);
+          }
+        }
+        clearPendingCataloguePublish();
+        setPendingPublish(null);
+        setPublishOutcome(outcome);
+        return outcome;
+      }
+
+      if (isUncertainPublishOutcome(outcome)) {
+        const retainedEntries =
+          'submittedEntries' in outcome && outcome.submittedEntries?.length
+            ? outcome.submittedEntries
+            : fallbackEntries;
+        const retained: PendingCataloguePublish = {
+          epoch,
+          requestId: outcome.requestId,
+          approvedBase: cloneRows(approvedBase),
+          approvedDraft: cloneRows(approvedDraft),
+          submittedEntries: retainedEntries,
+          status: outcome.status as PendingCataloguePublish['status'],
+          affectedIds: 'affectedIds' in outcome ? outcome.affectedIds : undefined,
+          mismatchedIds: 'mismatchedIds' in outcome ? outcome.mismatchedIds : undefined,
+          message: outcome.message,
+          lastOutcome: outcome,
+        };
+        if (savePendingCataloguePublish(retained, getAdminCacheSessionEpoch())) {
+          setPendingPublish(retained);
+        }
+        setPublishOutcome(outcome);
+        return outcome;
+      }
+
+      // Confirmed pre-submission / confirmed rejection (validation, unauthorized, rpc-unavailable, pre-submission network)
+      clearPendingCataloguePublish();
+      setPendingPublish(null);
+      setPublishOutcome(outcome);
+      return outcome;
+    },
+    []
+  );
+
+  const publish = useCallback(async (): Promise<CataloguePublishOutcome | null> => {
+    const epoch = syncEpochState();
+    if (publishingRef.current || !acquireCataloguePublishLock(epoch)) return null;
+
+    if (!isLiveCataloguePublishingEnabled()) {
+      try {
         const disabledOutcome: CataloguePublishOutcome = {
           status: 'rpc-unavailable',
           stage: 'pre-submission',
-          requestId,
+          requestId: createPublishRequestId(),
           message:
             'Live atomic catalogue publishing is disabled until the database contract is approved and deployed.',
         };
@@ -191,189 +260,112 @@ export function useCatalogueDraftWorkspace(reloadSignal: number) {
           setPublishOutcome(disabledOutcome);
         }
         return disabledOutcome;
-      }
-
-      publishingRef.current = true;
-      const ticket = ++request.current;
-      const isSameSession = () => epoch === getAdminCacheSessionEpoch();
-      const isCurrentTicket = () => ticket === request.current && isSameSession();
-
-      if (isSameSession()) {
-        setPublishing(true);
-        setPublishOutcome(null);
-      }
-
-      try {
-        const outcome = await executeAtomicCataloguePublish({
-          base: approvedBase,
-          draft: approvedDraft,
-          requestId,
-          allowLiveRpc: true,
-          fetchFreshCatalogue: fetchVerifiedAdminCatalogue,
-          onAfterVerifiedPublish: async () => {
-            await refreshPublicServicesFromAuthoritativeServer();
-          },
-        });
-
-        // Never mutate state or clear drafts if the administrator session changed in flight.
-        if (!isSameSession()) return null;
-
-        if (outcome.status === 'success') {
-          const cleanSession = createCatalogueDraftSession(epoch, outcome.authoritativeRows);
-          if (saveCatalogueDraftSession(cleanSession, getAdminCacheSessionEpoch())) {
-            setWorkspace(cleanSession);
-          }
-          pendingPublishRef.current = null;
-          setPendingPublish(null);
-          setPublishOutcome(outcome);
-          return outcome;
-        }
-
-        // Preserve drafts on EVERY non-success outcome.
-        if (outcome.status === 'conflict' && outcome.freshRows.length >= 0) {
-          const previous = readCatalogueDraftSession(epoch);
-          if (previous && outcome.freshRows.length > 0) {
-            const updated = refreshCatalogueDraft(previous, outcome.freshRows);
-            if (saveCatalogueDraftSession(updated, getAdminCacheSessionEpoch())) {
-              setWorkspace(updated);
-            }
-          } else if (previous && outcome.issues.some((i) => i.kind === 'removed-on-server')) {
-            const updated = refreshCatalogueDraft(previous, outcome.freshRows);
-            if (saveCatalogueDraftSession(updated, getAdminCacheSessionEpoch())) {
-              setWorkspace(updated);
-            }
-          }
-          pendingPublishRef.current = null;
-          setPendingPublish(null);
-          setPublishOutcome(outcome);
-          return outcome;
-        }
-
-        if (isUncertainPublishOutcome(outcome)) {
-          const retained: PendingCataloguePublish = {
-            epoch,
-            requestId: outcome.requestId,
-            approvedBase: cloneRows(approvedBase),
-            approvedDraft: cloneRows(approvedDraft),
-            status: outcome.status as PendingCataloguePublish['status'],
-            affectedIds: 'affectedIds' in outcome ? outcome.affectedIds : undefined,
-            mismatchedIds: 'mismatchedIds' in outcome ? outcome.mismatchedIds : undefined,
-            message: outcome.message,
-          };
-          pendingPublishRef.current = retained;
-          setPendingPublish(retained);
-          setPublishOutcome(outcome);
-          return outcome;
-        }
-
-        // Confirmed pre-submission / confirmed rejection (validation, unauthorized, rpc-unavailable, pre-submission network)
-        pendingPublishRef.current = null;
-        setPendingPublish(null);
-        setPublishOutcome(outcome);
-        return outcome;
       } finally {
-        publishingRef.current = false;
-        if (isCurrentTicket() || isSameSession()) {
-          setPublishing(false);
-        }
+        releaseCataloguePublishLock(epoch);
       }
-    },
-    []
-  );
-
-  const publish = useCallback(async (): Promise<CataloguePublishOutcome | null> => {
-    const epoch = syncEpochState();
-    if (publishingRef.current) return null;
-    if (pendingPublishRef.current && pendingPublishRef.current.epoch === epoch) {
-      return runPublish(
-        epoch,
-        pendingPublishRef.current.requestId,
-        pendingPublishRef.current.approvedBase,
-        pendingPublishRef.current.approvedDraft
-      );
     }
+
+    const existingPending = readPendingCataloguePublish(epoch);
+    if (existingPending) {
+      releaseCataloguePublishLock(epoch);
+      return null;
+    }
+
     const previous = readCatalogueDraftSession(epoch);
-    if (!previous || loading || error) return null;
+    if (!previous || loading || error) {
+      releaseCataloguePublishLock(epoch);
+      return null;
+    }
+
+    const approvedBase = cloneRows(previous.base);
+    const approvedDraft = cloneRows(previous.draft);
     const requestId = createPublishRequestId();
-    return runPublish(epoch, requestId, cloneRows(previous.base), cloneRows(previous.draft));
-  }, [error, loading, runPublish, syncEpochState]);
-
-  const reconcilePublish = useCallback(async (): Promise<CataloguePublishOutcome | null> => {
-    const epoch = syncEpochState();
-    const pending = pendingPublishRef.current;
-    if (!pending || pending.epoch !== epoch || publishingRef.current) return null;
-
     publishingRef.current = true;
-    const ticket = ++request.current;
-    const isSameSession = () => epoch === getAdminCacheSessionEpoch();
-    if (isSameSession()) {
+    request.current += 1;
+
+    if (epoch === getAdminCacheSessionEpoch()) {
       setPublishing(true);
       setPublishOutcome(null);
     }
 
-    let alreadyCommittedRows: CatalogServiceRecord[] | null = null;
     try {
-      const freshRows = await fetchVerifiedAdminCatalogue();
-      if (!isSameSession()) return null;
-      const reconPlan = planCatalogueChanges(pending.approvedBase, pending.approvedDraft, freshRows);
-      if (reconPlan.changes.length === 0 && reconPlan.issues.length === 0) {
-        await refreshPublicServicesFromAuthoritativeServer();
-        if (!isSameSession()) return null;
-        alreadyCommittedRows = freshRows;
-      }
-    } catch {
-      if (!isSameSession()) return null;
-      // Fall through to retry same requestId safely below, or keep pending if refresh failed.
-      const netOutcome: CataloguePublishOutcome = {
-        status: 'refresh-failed',
-        requestId: pending.requestId,
-        affectedIds: pending.affectedIds ?? [],
-        message: 'Unable to verify the catalogue right now. Try reconciling again.',
-      };
-      setPublishOutcome(netOutcome);
+      const outcome = await executeAtomicCataloguePublish({
+        base: approvedBase,
+        draft: approvedDraft,
+        requestId,
+        allowLiveRpc: true,
+        beforeRpcSubmit: () => epoch === getAdminCacheSessionEpoch(),
+        fetchFreshCatalogue: fetchVerifiedAdminCatalogue,
+        onAfterVerifiedPublish: async () => {
+          await refreshPublicServicesFromAuthoritativeServer();
+        },
+      });
+      return applyPublishOutcome(epoch, outcome, approvedBase, approvedDraft);
+    } finally {
       publishingRef.current = false;
-      setPublishing(false);
-      return netOutcome;
-    }
-
-    if (alreadyCommittedRows) {
-      const cleanSession = createCatalogueDraftSession(epoch, alreadyCommittedRows);
-      if (saveCatalogueDraftSession(cleanSession, getAdminCacheSessionEpoch())) {
-        setWorkspace(cleanSession);
-      }
-      const successOutcome: CataloguePublishOutcome = {
-        status: 'success',
-        requestId: pending.requestId,
-        affectedIds: pending.affectedIds ?? [],
-        authoritativeRows: alreadyCommittedRows,
-        enquiryOnlyIds: [],
-      };
-      pendingPublishRef.current = null;
-      setPendingPublish(null);
-      setPublishOutcome(successOutcome);
-      publishingRef.current = false;
-      if (ticket === request.current || isSameSession()) {
+      releaseCataloguePublishLock(epoch);
+      if (epoch === getAdminCacheSessionEpoch()) {
         setPublishing(false);
       }
-      return successOutcome;
+    }
+  }, [applyPublishOutcome, error, loading, syncEpochState]);
+
+  const reconcilePublish = useCallback(async (): Promise<CataloguePublishOutcome | null> => {
+    const epoch = syncEpochState();
+    const pending = readPendingCataloguePublish(epoch);
+    if (!pending) return null;
+    if (publishingRef.current || !acquireCataloguePublishLock(epoch)) return null;
+
+    publishingRef.current = true;
+    request.current += 1;
+
+    if (epoch === getAdminCacheSessionEpoch()) {
+      setPublishing(true);
+      setPublishOutcome(null);
     }
 
-    // Not yet committed on server — release lock and replay exact same requestId + payload.
-    publishingRef.current = false;
-    return runPublish(epoch, pending.requestId, pending.approvedBase, pending.approvedDraft);
-  }, [runPublish, syncEpochState]);
+    try {
+      const outcome = await replayExactCataloguePublish({
+        requestId: pending.requestId,
+        entries: pending.submittedEntries,
+        baseForConflictCheck: pending.approvedBase,
+        draftForConflictCheck: pending.approvedDraft,
+        allowLiveRpc: true,
+        beforeRpcSubmit: () => epoch === getAdminCacheSessionEpoch(),
+        fetchFreshCatalogue: fetchVerifiedAdminCatalogue,
+        onAfterVerifiedPublish: async () => {
+          await refreshPublicServicesFromAuthoritativeServer();
+        },
+      });
+      return applyPublishOutcome(
+        epoch,
+        outcome,
+        pending.approvedBase,
+        pending.approvedDraft,
+        pending.submittedEntries
+      );
+    } finally {
+      publishingRef.current = false;
+      releaseCataloguePublishLock(epoch);
+      if (epoch === getAdminCacheSessionEpoch()) {
+        setPublishing(false);
+      }
+    }
+  }, [applyPublishOutcome, syncEpochState]);
 
   const currentEpoch = getAdminCacheSessionEpoch();
   const scoped = workspace?.epoch === currentEpoch ? workspace : null;
-  const scopedPending = pendingPublish?.epoch === currentEpoch ? pendingPublish : null;
+  const scopedPending = readPendingCataloguePublish(currentEpoch) ?? (pendingPublish?.epoch === currentEpoch ? pendingPublish : null);
   const scopedOutcome =
-    publishOutcome && activeEpochRef.current === currentEpoch ? publishOutcome : null;
+    publishOutcome && activeEpochRef.current === currentEpoch
+      ? publishOutcome
+      : scopedPending?.lastOutcome ?? null;
 
   return {
     workspace: scoped,
     loading,
     error,
-    publishing,
+    publishing: publishing || isCataloguePublishInFlight(currentEpoch),
     publishOutcome: scopedOutcome,
     pendingPublish: scopedPending,
     refresh,

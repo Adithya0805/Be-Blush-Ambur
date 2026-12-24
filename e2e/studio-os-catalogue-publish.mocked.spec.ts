@@ -308,19 +308,31 @@ test.describe('Studio OS Live Atomic Catalogue Publishing Integration', () => {
     // Rebase and resolve conflict explicitly
     await page.getByRole('dialog').getByRole('button', { name: /Keep my draft/i }).click();
 
-    // 8. Uncertain outcome (504 timeout) locks edits & preserves exact requestId for reconciliation
+    // 8. Uncertain outcome (504 timeout) locks edits & preserves exact requestId across module navigation
     api.setBehavior('timeout-once');
     const callsBeforeTimeout = api.rpcCalls.length;
     await page.getByRole('dialog').getByRole('checkbox').check();
     await page.getByRole('dialog').getByRole('button', { name: /^Publish changes$/ }).click();
     await expect(page.getByRole('dialog').getByText(/Reconciliation required before further edits/i)).toBeVisible();
     const firstReqId = api.rpcCalls[callsBeforeTimeout].p_request_id;
+    const firstPayload = api.rpcCalls[callsBeforeTimeout].p_changes;
     await expect(page.getByRole('dialog').getByText(new RegExp(firstReqId))).toBeVisible();
 
-    // Reconcile retries with exact same requestId and clears draft on verified success
+    // Navigate away to another Studio OS module and back within same session
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).first().click();
+    await page.getByRole('button', { name: /^Overview/i }).first().click();
+    await page.getByRole('button', { name: /^Services/i }).first().click();
+    await expect(page.getByRole('heading', { name: 'Services & catalogue' })).toBeVisible();
+    await expect(page.getByText(/previous publish attempt has an unconfirmed outcome/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Edit' }).first()).toBeDisabled();
+
+    // Reopen review drawer: exact same requestId preserved -> reconcile replays exact same payload & requestId
+    await page.getByRole('button', { name: /Review changes/i }).click();
+    await expect(page.getByRole('dialog').getByText(new RegExp(firstReqId))).toBeVisible();
     await page.getByRole('dialog').getByRole('button', { name: /Reconcile \/ retry same request/i }).click();
     await expect(page.getByRole('dialog').getByText(/published, verified against the database/i)).toBeVisible();
     expect(api.rpcCalls[callsBeforeTimeout + 1].p_request_id).toBe(firstReqId);
+    expect(api.rpcCalls[callsBeforeTimeout + 1].p_changes).toEqual(firstPayload);
     await expect(page.getByRole('dialog').getByText('No pending changes.')).toBeVisible();
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).first().click();
 
