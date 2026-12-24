@@ -2,6 +2,12 @@ name: Supabase Integration Verification (Isolated CI)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/beblush-v3-studio-os
+    paths:
+      - '.github/workflows/supabase-integration.yml'
+      - 'scripts/verify-supabase-ci.mjs'
 
 permissions:
   contents: read
