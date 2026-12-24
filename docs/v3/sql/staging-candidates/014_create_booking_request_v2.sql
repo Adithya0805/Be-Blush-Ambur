@@ -5,8 +5,22 @@
 --
 -- Versioned booking RPC preserving ALL migration 012 rules plus mandatory
 -- per-service customer-accepted snapshots and deterministic FOR SHARE locking.
--- Backward compatible: leaves legacy public.create_booking_request intact.
+-- Backward compatible: leaves legacy public.create_booking_request intact and
+-- extends public.booking_idempotency with contract_version + base_request_hash
+-- so unresolved V1/V2 booking attempts recover safely across flag transitions.
 -- ============================================================================
+
+ALTER TABLE public.booking_idempotency
+  ADD COLUMN IF NOT EXISTS contract_version TEXT NOT NULL DEFAULT 'v1'
+    CHECK (contract_version IN ('v1', 'v2'));
+
+ALTER TABLE public.booking_idempotency
+  ADD COLUMN IF NOT EXISTS base_request_hash TEXT;
+
+-- Replace any earlier 14-arg overload cleanly so only one signature exists.
+DROP FUNCTION IF EXISTS public.create_booking_request_v2(
+  DATE, SMALLINT, TEXT, SMALLINT, TEXT, TEXT, TEXT, TEXT, TEXT[], TEXT, TEXT, INTEGER, INTEGER, JSONB
+);
 
 CREATE OR REPLACE FUNCTION public.create_booking_request_v2(
   p_date DATE,
@@ -22,7 +36,8 @@ CREATE OR REPLACE FUNCTION public.create_booking_request_v2(
   p_request_hash TEXT DEFAULT NULL,
   p_expected_price_inr INTEGER DEFAULT NULL,
   p_expected_duration_minutes INTEGER DEFAULT NULL,
-  p_expected_services JSONB DEFAULT NULL
+  p_expected_services JSONB DEFAULT NULL,
+  p_base_request_hash TEXT DEFAULT NULL
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -32,7 +47,9 @@ AS $$
 DECLARE
   v_idem_key TEXT := nullif(left(btrim(coalesce(p_idempotency_key, '')), 128), '');
   v_req_hash TEXT := nullif(left(btrim(coalesce(p_request_hash, '')), 128), '');
+  v_base_req_hash TEXT := nullif(left(btrim(coalesce(p_base_request_hash, '')), 128), '');
   v_idem public.booking_idempotency%ROWTYPE;
+  v_orig_version TEXT;
   v_existing public.bookings%ROWTYPE;
   v_phone TEXT;
   v_name TEXT;
@@ -75,7 +92,13 @@ BEGIN
     WHERE idempotency_key = v_idem_key;
 
     IF FOUND THEN
-      IF coalesce(v_idem.request_hash, '') <> coalesce(v_req_hash, '') THEN
+      v_orig_version := coalesce(v_idem.contract_version, 'v1');
+      IF v_orig_version = 'v1' THEN
+        IF v_base_req_hash IS NULL OR coalesce(v_idem.request_hash, '') <> v_base_req_hash THEN
+          RAISE EXCEPTION 'Idempotency key conflict: request parameters do not match the original booking attempt.'
+            USING ERRCODE = 'P0001';
+        END IF;
+      ELSIF coalesce(v_idem.request_hash, '') <> coalesce(v_req_hash, '') THEN
         RAISE EXCEPTION 'Idempotency key conflict: request parameters do not match the original booking attempt.'
           USING ERRCODE = 'P0001';
       END IF;
@@ -354,8 +377,17 @@ BEGIN
   );
 
   IF v_idem_key IS NOT NULL THEN
-    INSERT INTO public.booking_idempotency (idempotency_key, request_hash, booking_id, response_json)
-    VALUES (v_idem_key, coalesce(v_req_hash, ''), v_booking_id, v_result);
+    INSERT INTO public.booking_idempotency (
+      idempotency_key, request_hash, base_request_hash, contract_version, booking_id, response_json
+    )
+    VALUES (
+      v_idem_key,
+      coalesce(v_req_hash, ''),
+      coalesce(v_base_req_hash, v_req_hash, ''),
+      'v2',
+      v_booking_id,
+      v_result
+    );
   END IF;
 
   RETURN v_result;
@@ -366,5 +398,5 @@ EXCEPTION
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.create_booking_request_v2(DATE, SMALLINT, TEXT, SMALLINT, TEXT, TEXT, TEXT, TEXT, TEXT[], TEXT, TEXT, INTEGER, INTEGER, JSONB) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.create_booking_request_v2(DATE, SMALLINT, TEXT, SMALLINT, TEXT, TEXT, TEXT, TEXT, TEXT[], TEXT, TEXT, INTEGER, INTEGER, JSONB) TO service_role;
+REVOKE ALL ON FUNCTION public.create_booking_request_v2(DATE, SMALLINT, TEXT, SMALLINT, TEXT, TEXT, TEXT, TEXT, TEXT[], TEXT, TEXT, INTEGER, INTEGER, JSONB, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_booking_request_v2(DATE, SMALLINT, TEXT, SMALLINT, TEXT, TEXT, TEXT, TEXT, TEXT[], TEXT, TEXT, INTEGER, INTEGER, JSONB, TEXT) TO service_role;

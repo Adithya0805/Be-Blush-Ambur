@@ -8,6 +8,8 @@ on:
     paths:
       - '.github/workflows/supabase-integration.yml'
       - 'scripts/verify-supabase-ci.mjs'
+      - 'api/book-slot.ts'
+      - 'docs/v3/sql/staging-candidates/014_create_booking_request_v2.sql'
 
 permissions:
   contents: read

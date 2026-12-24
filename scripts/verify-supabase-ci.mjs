@@ -436,9 +436,146 @@ try {
   );
   record(
     'CI-11',
-    'Legacy booking idempotency survives V2 flag rollback',
+    'Legacy booking idempotency survives V2 flag rollback (V1 -> V1)',
     v1RetryAfterFlip.status === 200 && v1RetryAfterFlip.body?.data?.id === v1Res.body?.data?.id,
     `http=${v1RetryAfterFlip.status}, sameId=${v1RetryAfterFlip.body?.data?.id === v1Res.body?.data?.id}`
+  );
+
+  // CI-14: Cross-version recovery — V1 booking created before activation, retried after V2 activation
+  // (after price was already raised from ₹1,500 to ₹2,100; must recover original ₹1,500 booking!)
+  const v1ToV2WithSnap = await invokeBookSlot(
+    {
+      p_date: bookDate,
+      p_time: 10,
+      p_chair: 'salon',
+      p_slot_count: 1,
+      p_service_id: 'ci-hydra-ta',
+      p_customer_name: 'CI Legacy Guest',
+      p_customer_phone: '9111100001',
+      p_notes: '',
+      p_idempotency_key: 'ci_legacy_idem_001',
+      p_expected_price_inr: 2100,
+      p_expected_duration_minutes: 60,
+      p_expected_services: [{ id: 'ci-hydra-ta', price: 2100, is_onwards: false, estimated_minutes: 60 }],
+    },
+    true
+  );
+  const v1ToV2NoSnap = await invokeBookSlot(
+    {
+      p_date: bookDate,
+      p_time: 10,
+      p_chair: 'salon',
+      p_slot_count: 1,
+      p_service_id: 'ci-hydra-ta',
+      p_customer_name: 'CI Legacy Guest',
+      p_customer_phone: '9111100001',
+      p_notes: '',
+      p_idempotency_key: 'ci_legacy_idem_001',
+    },
+    true
+  );
+  record(
+    'CI-14',
+    'Cross-version recovery: V1 booking recovered after V2 activation (with & without snapshot)',
+    v1ToV2WithSnap.status === 200 &&
+      v1ToV2WithSnap.body?.data?.id === v1Res.body?.data?.id &&
+      v1ToV2WithSnap.body?.data?.price_label === '₹1,500' &&
+      v1ToV2NoSnap.status === 200 &&
+      v1ToV2NoSnap.body?.data?.id === v1Res.body?.data?.id &&
+      v1ToV2NoSnap.body?.data?.price_label === '₹1,500',
+    `withSnapHttp=${v1ToV2WithSnap.status}, noSnapHttp=${v1ToV2NoSnap.status}, sameId=${v1ToV2WithSnap.body?.data?.id === v1Res.body?.data?.id && v1ToV2NoSnap.body?.data?.id === v1Res.body?.data?.id}, price=${v1ToV2WithSnap.body?.data?.price_label}`
+  );
+
+  // CI-15: Cross-version recovery — V2 booking created before rollback, retried after V2 deactivation
+  const v2ToV1WithSnap = await invokeBookSlot(v2Payload, false);
+  const v2ToV1NoSnap = await invokeBookSlot(
+    {
+      p_date: bookDate,
+      p_time: 12,
+      p_chair: 'salon',
+      p_slot_count: 1,
+      p_service_id: 'ci-hydra-ta',
+      p_customer_name: 'CI V2 Guest',
+      p_customer_phone: '9222200002',
+      p_notes: '',
+      p_idempotency_key: 'ci_v2_ok_001',
+    },
+    false
+  );
+  record(
+    'CI-15',
+    'Cross-version recovery: V2 booking recovered after V2 deactivation (with & without snapshot)',
+    v2ToV1WithSnap.status === 200 &&
+      v2ToV1WithSnap.body?.data?.id === v2Ok.body?.data?.id &&
+      v2ToV1WithSnap.body?.data?.price_label === '₹1,500' &&
+      v2ToV1NoSnap.status === 200 &&
+      v2ToV1NoSnap.body?.data?.id === v2Ok.body?.data?.id &&
+      v2ToV1NoSnap.body?.data?.price_label === '₹1,500',
+    `withSnapHttp=${v2ToV1WithSnap.status}, noSnapHttp=${v2ToV1NoSnap.status}, sameId=${v2ToV1WithSnap.body?.data?.id === v2Ok.body?.data?.id && v2ToV1NoSnap.body?.data?.id === v2Ok.body?.data?.id}, price=${v2ToV1NoSnap.body?.data?.price_label}`
+  );
+
+  // CI-16: Different payload reusing an existing idempotency key MUST be rejected (HTTP 409) across transitions
+  const conflictV1ToV2 = await invokeBookSlot(
+    {
+      p_date: bookDate,
+      p_time: 14,
+      p_chair: 'salon',
+      p_slot_count: 1,
+      p_service_id: 'ci-hydra-ta',
+      p_customer_name: 'CI Legacy Guest',
+      p_customer_phone: '9111100001',
+      p_notes: '',
+      p_idempotency_key: 'ci_legacy_idem_001',
+      p_expected_price_inr: 2100,
+      p_expected_duration_minutes: 60,
+      p_expected_services: [{ id: 'ci-hydra-ta', price: 2100, is_onwards: false, estimated_minutes: 60 }],
+    },
+    true
+  );
+  const conflictV2ToV1Base = await invokeBookSlot(
+    {
+      p_date: bookDate,
+      p_time: 15,
+      p_chair: 'salon',
+      p_slot_count: 1,
+      p_service_id: 'ci-hydra-ta',
+      p_customer_name: 'CI V2 Guest',
+      p_customer_phone: '9222200002',
+      p_notes: '',
+      p_idempotency_key: 'ci_v2_ok_001',
+    },
+    false
+  );
+  const conflictV2ToV1Snap = await invokeBookSlot(
+    {
+      ...v2Payload,
+      p_expected_price_inr: 2100,
+      p_expected_services: [{ id: 'ci-hydra-ta', price: 2100, is_onwards: false, estimated_minutes: 60 }],
+    },
+    false
+  );
+  const newNoSnapUnderV2 = await invokeBookSlot(
+    {
+      p_date: bookDate,
+      p_time: 17,
+      p_chair: 'salon',
+      p_slot_count: 1,
+      p_service_id: 'ci-hydra-ta',
+      p_customer_name: 'CI Brand New Guest',
+      p_customer_phone: '9333300003',
+      p_notes: '',
+      p_idempotency_key: 'ci_brand_new_no_snap_001',
+    },
+    true
+  );
+  record(
+    'CI-16',
+    'Conflicting payload rejected across V1/V2 transitions & new V2 still requires snapshot',
+    conflictV1ToV2.status === 409 &&
+      conflictV2ToV1Base.status === 409 &&
+      conflictV2ToV1Snap.status === 409 &&
+      newNoSnapUnderV2.status === 400,
+    `v1ToV2Conflict=${conflictV1ToV2.status}, v2ToV1BaseConflict=${conflictV2ToV1Base.status}, v2ToV1SnapConflict=${conflictV2ToV1Snap.status}, newV2NoSnap=${newNoSnapUnderV2.status}`
   );
 
   // 6. Atomic admin reschedule via PostgREST + failure preservation

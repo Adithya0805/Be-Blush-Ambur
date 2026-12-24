@@ -254,6 +254,8 @@ test('staging candidate 013 is self-contained and 013-016 contain zero shim depe
   assert.match(s013, /REVOKE ALL ON FUNCTION public\.admin_publish_catalogue_changes/);
   assert.doesNotMatch(s013, /Apply the exact CREATE OR REPLACE FUNCTION/);
   assert.match(s014, /CREATE OR REPLACE FUNCTION public\.create_booking_request_v2\(/);
+  assert.match(s014, /contract_version/);
+  assert.match(s014, /base_request_hash/);
   assert.match(s015, /CREATE OR REPLACE FUNCTION public\.admin_reschedule_booking\(/);
   assert.match(s016, /DROP POLICY IF EXISTS services_admin_write ON public\.services;/);
   for (const sql of [s013, s014, s015, s016]) {
