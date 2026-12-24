@@ -1,0 +1,166 @@
+import type { PortalLanguage } from '../../../../onboarding/types';
+import type {
+  VisitPaymentMethodId,
+  VisitSourceId,
+  VisitTimingId,
+  VisitValidationErrorKey,
+} from '../../../../lib/visitReceiptRules';
+
+export const VISIT_RECEIPT_COPY = {
+  en: {
+    quickAction: 'New Visit',
+    quickActionShort: 'Visit',
+    title: 'New Customer Visit',
+    subtitle: 'Register a visit and preview a digital receipt.',
+    close: 'Close visit flow',
+    notice:
+      'DESIGN PROTOTYPE · Sample data only. Do not enter real customer details. Nothing is saved or sent to production.',
+    previewBadge: 'PREVIEW ONLY',
+    notOfficialNotice:
+      'This is a preview receipt generated from synthetic data — it is NOT an officially issued tax or studio receipt.',
+    steps: ['Customer', 'Services', 'Payment', 'Receipt'] as const,
+    mobile: 'Mobile number',
+    mobilePlaceholder: '10-digit mobile number',
+    name: 'Customer name',
+    namePlaceholder: 'Enter customer name',
+    source: 'Visit source',
+    sources: {
+      walkin: 'Walk-in',
+      phone: 'Phone booking',
+      whatsapp: 'WhatsApp booking',
+      online: 'Online appointment',
+    } as Record<VisitSourceId, string>,
+    timing: 'Visit timing',
+    timings: {
+      now: 'Now',
+      scheduled: 'Scheduled',
+    } as Record<VisitTimingId, string>,
+    date: 'Preferred date',
+    lookup: 'Look up',
+    knownFound: (visits: number) =>
+      `Sample returning customer found (${visits} demo visits).`,
+    newCustomer: 'New demo customer — enter a name to continue.',
+    sampleHint: 'Sample numbers:',
+    serviceTitle: 'Choose services',
+    searchPlaceholder: 'Search English or Tamil service...',
+    selectedCount: (n: number, mins: number) =>
+      `${n} selected · ${mins} min total`,
+    noResults: 'No matching sample services.',
+    mins: 'min',
+    total: 'Total',
+    back: 'Back',
+    next: 'Continue',
+    paymentTitle: 'Review payment',
+    subtotal: 'Subtotal',
+    discount: 'Discount (₹)',
+    discountHint: 'Up to 2 decimal places, calculated in integer paise.',
+    method: 'Payment method',
+    methods: {
+      cash: 'Cash',
+      upi: 'UPI',
+      card: 'Card',
+    } as Record<VisitPaymentMethodId, string>,
+    confirmPayment:
+      'I confirm that the full payment has been received (demo only).',
+    previewCta: 'Preview receipt',
+    receiptBanner: 'DIGITAL RECEIPT · DEMO PREVIEW',
+    receiptSubBrand: 'BEAUTY SALON & ACADEMY',
+    receiptNoLabel: 'Preview ref',
+    customerLabel: 'Customer',
+    durationLabel: 'Estimated duration',
+    paidDemo: 'PAYMENT RECEIVED — DEMO PREVIEW',
+    thanks: 'Thank you for choosing BE BLUSH.',
+    deliveryNote:
+      'Official receipt numbering, PDF download, and WhatsApp sharing will be connected in a later approved phase.',
+    restart: 'Start another preview',
+    switchLang: 'தமிழ்',
+    errors: {
+      invalidPhone: 'Enter a valid 10-digit Indian mobile number.',
+      invalidName: 'Enter a customer name (at least 2 characters).',
+      invalidDate: 'Choose a preferred date for the scheduled visit.',
+      chooseService: 'Select at least one service to continue.',
+      invalidDiscount: 'Discount must be between ₹0 and the subtotal (max 2 decimals).',
+      confirmPayment: 'Confirm that full payment has been received before previewing.',
+    } as Record<VisitValidationErrorKey, string>,
+  },
+  ta: {
+    quickAction: 'புதிய வருகை',
+    quickActionShort: 'வருகை',
+    title: 'புதிய வாடிக்கையாளர் வருகை',
+    subtitle: 'வருகையைப் பதிவு செய்து டிஜிட்டல் ரசீது முன்னோட்டத்தைப் பாருங்கள்.',
+    close: 'வருகைப் பக்கத்தை மூடு',
+    notice:
+      'வடிவமைப்பு மாதிரி · மாதிரி தரவு மட்டும். உண்மையான வாடிக்கையாளர் தகவல்களை உள்ளிட வேண்டாம். எதுவும் சேமிக்கப்படாது.',
+    previewBadge: 'முன்னோட்டம் மட்டும்',
+    notOfficialNotice:
+      'இது மாதிரித் தரவுடன் உருவாக்கப்பட்ட முன்னோட்ட ரசீது — அதிகாரப்பூர்வமாக வழங்கப்பட்ட ரசீது அல்ல.',
+    steps: ['விவரம்', 'சேவைகள்', 'பணம்', 'ரசீது'] as const,
+    mobile: 'கைபேசி எண்',
+    mobilePlaceholder: '10 இலக்க கைபேசி எண்',
+    name: 'வாடிக்கையாளர் பெயர்',
+    namePlaceholder: 'வாடிக்கையாளர் பெயரை உள்ளிடவும்',
+    source: 'வருகை வகை',
+    sources: {
+      walkin: 'நேரடி வருகை',
+      phone: 'தொலைபேசி முன்பதிவு',
+      whatsapp: 'வாட்ஸ்அப் முன்பதிவு',
+      online: 'இணைய முன்பதிவு',
+    } as Record<VisitSourceId, string>,
+    timing: 'வருகை நேரம்',
+    timings: {
+      now: 'இப்போது',
+      scheduled: 'முன்பதிவு',
+    } as Record<VisitTimingId, string>,
+    date: 'விருப்ப தேதி',
+    lookup: 'தேடு',
+    knownFound: (visits: number) =>
+      `மாதிரி பழைய வாடிக்கையாளர் கிடைத்தார் (${visits} மாதிரி வருகைகள்).`,
+    newCustomer: 'புதிய மாதிரி வாடிக்கையாளர் — பெயரை உள்ளிடவும்.',
+    sampleHint: 'மாதிரி எண்கள்:',
+    serviceTitle: 'சேவைகளைத் தேர்வு செய்யவும்',
+    searchPlaceholder: 'ஆங்கிலம் அல்லது தமிழில் தேடுங்கள்...',
+    selectedCount: (n: number, mins: number) =>
+      `${n} தேர்வு · மொத்தம் ${mins} நிமிடம்`,
+    noResults: 'பொருந்தும் மாதிரி சேவைகள் இல்லை.',
+    mins: 'நிமி',
+    total: 'மொத்தம்',
+    back: 'பின்',
+    next: 'தொடரவும்',
+    paymentTitle: 'பணம் சரிபார்ப்பு',
+    subtotal: 'கூட்டுத்தொகை',
+    discount: 'தள்ளுபடி (₹)',
+    discountHint: 'அதிகபட்சம் 2 தசம இடங்கள் (முழு பைசாவில் கணக்கிடப்படும்).',
+    method: 'பணம் செலுத்தும் முறை',
+    methods: {
+      cash: 'ரொக்கம்',
+      upi: 'UPI',
+      card: 'அட்டை',
+    } as Record<VisitPaymentMethodId, string>,
+    confirmPayment:
+      'முழுத் தொகையும் பெறப்பட்டது என்பதை உறுதிசெய்கிறேன் (மாதிரி மட்டும்).',
+    previewCta: 'ரசீதைப் பார்க்கவும்',
+    receiptBanner: 'டிஜிட்டல் ரசீது · மாதிரி முன்னோட்டம்',
+    receiptSubBrand: 'பியூட்டி சலூன் & அகாடமி',
+    receiptNoLabel: 'முன்னோட்ட எண்',
+    customerLabel: 'வாடிக்கையாளர்',
+    durationLabel: 'மதிப்பிடப்பட்ட நேரம்',
+    paidDemo: 'பணம் பெறப்பட்டது — மாதிரி முன்னோட்டம்',
+    thanks: 'BE BLUSH-ஐ தேர்வு செய்ததற்கு நன்றி.',
+    deliveryNote:
+      'அதிகாரப்பூர்வ ரசீது எண், PDF பதிவிறக்கம் மற்றும் வாட்ஸ்அப் பகிர்வு அடுத்த கட்டத்தில் இணைக்கப்படும்.',
+    restart: 'மற்றொரு முன்னோட்டம்',
+    switchLang: 'English',
+    errors: {
+      invalidPhone: 'சரியான 10 இலக்க இந்திய கைபேசி எண்ணை உள்ளிடவும்.',
+      invalidName: 'வாடிக்கையாளர் பெயரை உள்ளிடவும் (குறைந்தது 2 எழுத்துகள்).',
+      invalidDate: 'முன்பதிவு வருகைக்குத் தேதியைத் தேர்வு செய்யவும்.',
+      chooseService: 'தொடர குறைந்தது ஒரு சேவையைத் தேர்வு செய்யவும்.',
+      invalidDiscount: 'தள்ளுபடி ₹0 முதல் கூட்டுத்தொகை வரை இருக்க வேண்டும் (அதிகபட்சம் 2 தசமம்).',
+      confirmPayment: 'ரசீதைப் பார்க்கும் முன் முழுத் தொகையும் பெறப்பட்டதை உறுதிசெய்யவும்.',
+    } as Record<VisitValidationErrorKey, string>,
+  },
+} as const;
+
+export function getVisitReceiptCopy(lang: PortalLanguage) {
+  return VISIT_RECEIPT_COPY[lang];
+}

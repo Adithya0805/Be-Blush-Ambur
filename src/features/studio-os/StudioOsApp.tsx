@@ -26,6 +26,11 @@ const ServicesModule = lazy(() =>
     default: m.ServicesModule,
   }))
 );
+const NewVisitDrawer = lazy(() =>
+  import('./modules/visits/NewVisitDrawer').then((m) => ({
+    default: m.NewVisitDrawer,
+  }))
+);
 const AdminReportsTab = lazy(() =>
   import('../../components/admin/AdminReportsTab').then((m) => ({
     default: m.AdminReportsTab,
@@ -107,6 +112,7 @@ export const StudioOsApp: React.FC<StudioOsAppProps> = ({
 
   const [activeModule, setActiveModule] = useState<StudioModuleId>('overview');
   const [notifOpen, setNotifOpen] = useState<boolean>(false);
+  const [newVisitOpen, setNewVisitOpen] = useState<boolean>(false);
   const [appointmentSeed, setAppointmentSeed] = useState<AppointmentFilterPresetSeed | null>(null);
   const [calendarSeed, setCalendarSeed] = useState<CalendarSeedNavigation | null>(null);
 
@@ -214,6 +220,7 @@ export const StudioOsApp: React.FC<StudioOsAppProps> = ({
       onRefresh={realtime.manualRefresh}
       onOpenNotifications={() => setNotifOpen(true)}
       onNewBooking={() => openWalkIn()}
+      onNewVisit={() => setNewVisitOpen(true)}
       onOpenWebsite={handleOpenWebsite}
       onSignOut={() => void auth.signOut()}
     >
@@ -471,6 +478,17 @@ export const StudioOsApp: React.FC<StudioOsAppProps> = ({
         }}
         onRefresh={realtime.manualRefresh}
       />
+
+      {newVisitOpen && (
+        <Suspense fallback={null}>
+          <NewVisitDrawer
+            open={newVisitOpen}
+            lang={lang}
+            onChangeLang={setLang}
+            onClose={() => setNewVisitOpen(false)}
+          />
+        </Suspense>
+      )}
 
       <WalkInBookingModal
         isOpen={walkInOpen}

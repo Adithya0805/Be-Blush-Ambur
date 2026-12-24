@@ -1,10 +1,11 @@
 import React from 'react';
-import { Bell, LogOut, Menu, Plus } from 'lucide-react';
+import { Bell, LogOut, Menu, Plus, ReceiptText } from 'lucide-react';
 import { BeBlushOfficialLogo } from '../../../../components/BeBlushOfficialLogo';
 import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import type { PortalLanguage } from '../../../../onboarding/types';
 import { STUDIO_NAV_ITEMS } from '../../config/navigation';
 import { getStudioOsCopy } from '../../i18n/studioOsI18n';
+import { getVisitReceiptCopy } from '../../modules/visits/visitReceiptI18n';
 import type { DataFreshnessState, StudioModuleId } from '../../types';
 import { DataFreshnessIndicator } from '../ui';
 import { MODULE_ICONS } from './StudioSidebar';
@@ -19,6 +20,7 @@ interface MobileHeaderProps {
   onRefresh: () => void;
   onOpenNotifications: () => void;
   onNewBooking: () => void;
+  onNewVisit?: () => void;
   onSignOut: () => void;
 }
 
@@ -32,9 +34,11 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   onRefresh,
   onOpenNotifications,
   onNewBooking,
+  onNewVisit,
   onSignOut,
 }) => {
   const copy = getStudioOsCopy(lang);
+  const visitCopy = getVisitReceiptCopy(lang);
 
   return (
     <header className="lg:hidden sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-[#E2E8E5] px-3 py-2 space-y-2">
@@ -93,6 +97,17 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
         />
         <LanguageSwitcher lang={lang} onChange={onChangeLang} />
       </div>
+
+      {onNewVisit && (
+        <button
+          type="button"
+          onClick={onNewVisit}
+          className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-[#C9A96E] hover:bg-[#b8975b] text-[#062619] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B3D2E] focus-visible:ring-offset-1"
+        >
+          <ReceiptText className="w-4 h-4 shrink-0" />
+          <span className="truncate">{visitCopy.quickAction}</span>
+        </button>
+      )}
     </header>
   );
 };

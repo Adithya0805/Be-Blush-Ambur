@@ -23,6 +23,7 @@ interface StudioOsShellProps {
   onRefresh: () => void;
   onOpenNotifications: () => void;
   onNewBooking: () => void;
+  onNewVisit?: () => void;
   onOpenWebsite: () => void;
   onSignOut: () => void;
   children: React.ReactNode;
@@ -42,6 +43,7 @@ export const StudioOsShell: React.FC<StudioOsShellProps> = ({
   onRefresh,
   onOpenNotifications,
   onNewBooking,
+  onNewVisit,
   onOpenWebsite,
   onSignOut,
   children,
@@ -101,6 +103,7 @@ export const StudioOsShell: React.FC<StudioOsShellProps> = ({
           onRefresh={onRefresh}
           onOpenNotifications={onOpenNotifications}
           onNewBooking={onNewBooking}
+          onNewVisit={onNewVisit}
           onOpenWebsite={onOpenWebsite}
           onSignOut={onSignOut}
         />
@@ -115,6 +118,7 @@ export const StudioOsShell: React.FC<StudioOsShellProps> = ({
           onRefresh={onRefresh}
           onOpenNotifications={onOpenNotifications}
           onNewBooking={onNewBooking}
+          onNewVisit={onNewVisit}
           onSignOut={onSignOut}
         />
 

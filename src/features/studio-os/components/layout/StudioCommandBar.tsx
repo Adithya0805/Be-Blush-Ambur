@@ -1,8 +1,9 @@
 import React from 'react';
-import { Bell, ExternalLink, LogOut, Plus } from 'lucide-react';
+import { Bell, ExternalLink, LogOut, Plus, ReceiptText } from 'lucide-react';
 import { LanguageSwitcher } from '../../../../components/LanguageSwitcher';
 import type { PortalLanguage } from '../../../../onboarding/types';
 import { getStudioOsCopy } from '../../i18n/studioOsI18n';
+import { getVisitReceiptCopy } from '../../modules/visits/visitReceiptI18n';
 import type { DataFreshnessState } from '../../types';
 import { AdminButton, DataFreshnessIndicator } from '../ui';
 
@@ -17,6 +18,7 @@ interface StudioCommandBarProps {
   onRefresh: () => void;
   onOpenNotifications: () => void;
   onNewBooking: () => void;
+  onNewVisit?: () => void;
   onOpenWebsite: () => void;
   onSignOut: () => void;
 }
@@ -32,10 +34,12 @@ export const StudioCommandBar: React.FC<StudioCommandBarProps> = ({
   onRefresh,
   onOpenNotifications,
   onNewBooking,
+  onNewVisit,
   onOpenWebsite,
   onSignOut,
 }) => {
   const copy = getStudioOsCopy(lang);
+  const visitCopy = getVisitReceiptCopy(lang);
   const istDateLabel = new Date().toLocaleDateString(lang === 'ta' ? 'ta-IN' : 'en-IN', {
     timeZone: 'Asia/Kolkata',
     weekday: 'short',
@@ -84,6 +88,16 @@ export const StudioCommandBar: React.FC<StudioCommandBarProps> = ({
             </span>
           )}
         </button>
+
+        {onNewVisit && (
+          <AdminButton
+            variant="gold"
+            onClick={onNewVisit}
+            icon={<ReceiptText className="w-4 h-4" />}
+          >
+            {visitCopy.quickAction}
+          </AdminButton>
+        )}
 
         <AdminButton
           variant="primary"
