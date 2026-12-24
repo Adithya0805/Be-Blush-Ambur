@@ -1,4 +1,5 @@
 import type { CatalogServiceRecord } from './serviceCatalogRules';
+import type { AtomicCatalogueChangeEntry, CataloguePublishOutcome } from './cataloguePublishingService';
 import { planCatalogueChanges } from './catalogueChangePlan';
 
 export interface CatalogueDraftSession {
@@ -6,6 +7,19 @@ export interface CatalogueDraftSession {
   base: CatalogServiceRecord[];
   current: CatalogServiceRecord[];
   draft: CatalogServiceRecord[];
+}
+
+export interface PendingCataloguePublish {
+  epoch: number;
+  requestId: string;
+  approvedBase: CatalogServiceRecord[];
+  approvedDraft: CatalogServiceRecord[];
+  submittedEntries: AtomicCatalogueChangeEntry[];
+  status: 'unknown-outcome' | 'network-error' | 'refresh-failed' | 'reconciliation-required';
+  affectedIds?: string[];
+  mismatchedIds?: string[];
+  message: string;
+  lastOutcome?: CataloguePublishOutcome;
 }
 const copyRows = (rows: readonly CatalogServiceRecord[]) => rows.map(row => ({ ...row }));
 
@@ -95,7 +109,55 @@ export function rebaseCatalogueDraftItemToCurrent(
 }
 
 let workspace: CatalogueDraftSession | null = null;
-export function clearCatalogueDraftSession(): void { workspace = null; }
+let pendingPublishSession: PendingCataloguePublish | null = null;
+const activePublishEpochs = new Set<number>();
+
+export function clearPendingCataloguePublish(): void {
+  pendingPublishSession = null;
+}
+
+export function readPendingCataloguePublish(epoch: number): PendingCataloguePublish | null {
+  return pendingPublishSession?.epoch === epoch ? pendingPublishSession : null;
+}
+
+export function savePendingCataloguePublish(
+  pending: PendingCataloguePublish,
+  activeEpoch: number
+): boolean {
+  if (pending.epoch !== activeEpoch) return false;
+  pendingPublishSession = {
+    ...pending,
+    approvedBase: copyRows(pending.approvedBase),
+    approvedDraft: copyRows(pending.approvedDraft),
+    submittedEntries: pending.submittedEntries.map((entry) => ({
+      kind: entry.kind,
+      id: entry.id,
+      expected: entry.expected ? { ...entry.expected } : null,
+      after: { ...entry.after },
+    })),
+  };
+  return true;
+}
+
+export function acquireCataloguePublishLock(epoch: number): boolean {
+  if (activePublishEpochs.has(epoch)) return false;
+  activePublishEpochs.add(epoch);
+  return true;
+}
+
+export function releaseCataloguePublishLock(epoch: number): void {
+  activePublishEpochs.delete(epoch);
+}
+
+export function isCataloguePublishInFlight(epoch: number): boolean {
+  return activePublishEpochs.has(epoch);
+}
+
+export function clearCatalogueDraftSession(): void {
+  workspace = null;
+  pendingPublishSession = null;
+  activePublishEpochs.clear();
+}
 export function readCatalogueDraftSession(epoch: number): CatalogueDraftSession | null {
   return workspace?.epoch === epoch ? workspace : null;
 }
