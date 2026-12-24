@@ -654,7 +654,7 @@ try {
         '-t',
         '-A',
         '-c',
-        "SELECT count(*) FROM public.bookings WHERE customer_phone = '919444400004';",
+        "SELECT count(*) FROM public.bookings WHERE customer_phone = public.normalize_indian_phone('9444400004');",
       ],
       { encoding: 'utf8' }
     ).trim()
